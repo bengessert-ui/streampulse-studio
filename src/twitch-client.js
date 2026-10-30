@@ -18,6 +18,8 @@ const TWITCH_SCOPES = [
   'moderator:manage:chat_settings',
   'moderator:manage:announcements',
   'moderator:manage:shoutouts',
+  'moderator:read:followers',
+  'user:read:follows',
   'user:read:broadcast'
 ].join(' ');
 
@@ -223,6 +225,20 @@ class TwitchManager extends EventEmitter {
         if (folRes.ok) {
           const folData = await folRes.json();
           followerCount = (folData && folData.total) || 0;
+        }
+
+        // Fallback: Wenn Helix 401/403 liefert oder 0 ergibt, hole echte öffentliche Followerzahl via DecAPI
+        if (!followerCount || followerCount === 0) {
+          try {
+            const decRes = await fetch(`https://decapi.me/twitch/followcount/${encodeURIComponent(data.login)}`);
+            if (decRes.ok) {
+              const countTxt = (await decRes.text()).trim();
+              const parsed = parseInt(countTxt, 10);
+              if (!isNaN(parsed) && parsed >= 0) {
+                followerCount = parsed;
+              }
+            }
+          } catch (decErr) {}
         }
       } catch (e) {}
 
@@ -626,11 +642,37 @@ class TwitchManager extends EventEmitter {
     if (!this.client || this.status !== 'connected') {
       throw new Error('Nicht mit einem Twitch-Chat verbunden.');
     }
-    if (!this.isAuthenticated) {
-      throw new Error('Bitte melde dich zuerst unter "🔑 Login & Moderation" an, um im Chat zu schreiben.');
-    }
     const msg = String(text || '').trim();
     if (!msg) return;
+
+    // Erlaube Befehle (z.B. !airhorn, !bruh, !discord etc.) auch im Gast-Modus zur lokalen Ausführung & Test
+    if (!this.isAuthenticated) {
+      if (msg.startsWith('!')) {
+        const payload = {
+          id: `local-${Date.now()}`,
+          channel: this.currentChannel,
+          username: 'Gast (Du)',
+          login: 'gast',
+          userId: 'local-guest',
+          color: '#38bdf8',
+          badges: ['VIP'],
+          isBroadcaster: true,
+          isMod: true,
+          originalText: msg,
+          rawMessage: msg,
+          translatedText: msg,
+          translatedMessage: msg,
+          wasTranslated: false,
+          isTranslated: false,
+          detectedLang: 'de',
+          sourceLang: 'de',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        this.emit('message', payload);
+        return;
+      }
+      throw new Error('Bitte melde dich zuerst unter "🔑 Twitch-Profil" an, um öffentliche Nachrichten auf Twitch zu schreiben. Chat-Befehle mit ! funktionieren auch ohne Login.');
+    }
 
     await this.client.say(this.currentChannel, msg);
 
@@ -958,25 +1000,33 @@ class TwitchManager extends EventEmitter {
   async getFollowedChannels() {
     const settings = settingsManager.get();
     let channels = [];
-    const favorites = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels : [];
+    const favorites = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels.map((c) => String(c).toLowerCase()) : [];
 
-    // 1. If logged in with Twitch token, fetch official followed channels from Helix
+    // 1. If logged in with Twitch token, fetch official followed channels from Helix (mit Pagination)
     if (this.isAuthenticated && this.authInfo && this.authInfo.userId) {
       try {
         const { headers } = await this.getHelixHeaders();
-        const res = await fetch(`https://api.twitch.tv/helix/channels/followed?user_id=${encodeURIComponent(this.authInfo.userId)}&first=100`, { headers });
-        if (res.ok) {
+        let cursor = '';
+        let pages = 0;
+        do {
+          const url = `https://api.twitch.tv/helix/channels/followed?user_id=${encodeURIComponent(this.authInfo.userId)}&first=100${cursor ? `&after=${encodeURIComponent(cursor)}` : ''}`;
+          const res = await fetch(url, { headers });
+          if (!res.ok) break;
           const data = await res.json();
           if (data && Array.isArray(data.data)) {
-            channels = data.data.map((item) => ({
-              id: item.broadcaster_id,
-              login: item.broadcaster_login,
-              displayName: item.broadcaster_name,
-              followedAt: item.followed_at,
-              isFavorite: favorites.includes(item.broadcaster_login.toLowerCase())
-            }));
+            data.data.forEach((item) => {
+              channels.push({
+                id: item.broadcaster_id,
+                login: item.broadcaster_login.toLowerCase(),
+                displayName: item.broadcaster_name,
+                followedAt: item.followed_at,
+                isFavorite: favorites.includes(item.broadcaster_login.toLowerCase())
+              });
+            });
           }
-        }
+          cursor = (data && data.pagination && data.pagination.cursor) || '';
+          pages++;
+        } while (cursor && pages < 5); // Bis zu 500 gefolgte Kanäle laden
       } catch (err) {
         console.warn('[Twitch] Gefolgte Kanäle via Helix abrufen fehlgeschlagen:', err.message);
       }
@@ -984,8 +1034,37 @@ class TwitchManager extends EventEmitter {
 
     // 2. If no channels from Helix (guest mode or unauthenticated), populate with favorites + default channels
     if (channels.length === 0) {
-      const defaultList = ['crew_sun79', 'montanablack', 'trymacs', 'papaplatte', 'eliasn97'];
-      const combined = Array.from(new Set([...favorites, ...defaultList]));
+      const defaultList = [
+        'crew_sun79',
+        'realgodwalk',
+        'papaplatte',
+        'montanablack',
+        'trymacs',
+        'eliasn97',
+        'rewinside',
+        'gronkh',
+        'amar',
+        'rezo',
+        'stegi',
+        'letshugotv',
+        'rohat',
+        'filow',
+        'knossi',
+        'bastighg',
+        'viktorsharp',
+        'hugo',
+        'xqc',
+        'ibai',
+        'hasanabi',
+        'tarik',
+        'shroud',
+        'pokimane',
+        'sodapoppin',
+        'kaicenat',
+        'jasonthorhall',
+        'theprimeagen'
+      ];
+      const combined = Array.from(new Set([...favorites, ...defaultList.map((c) => c.toLowerCase())]));
       channels = combined.map((ch) => ({
         id: null,
         login: ch.toLowerCase(),
@@ -994,13 +1073,25 @@ class TwitchManager extends EventEmitter {
       }));
     }
 
-    // 3. Enrich live status for channels
+    // 3. Ensure active channel is always represented
+    if (settings.channel && !channels.some((c) => c.login === settings.channel.toLowerCase())) {
+      channels.unshift({
+        id: null,
+        login: settings.channel.toLowerCase(),
+        displayName: settings.channel,
+        isFavorite: true
+      });
+    }
+
+    // 4. Enrich live status for channels
     if (this.isAuthenticated && this.authInfo) {
       try {
         const { headers } = await this.getHelixHeaders();
         const logins = channels.map((c) => c.login);
-        const queryParams = logins.slice(0, 100).map((l) => `user_login=${encodeURIComponent(l)}`).join('&');
-        if (queryParams) {
+        for (let i = 0; i < logins.length; i += 100) {
+          const slice = logins.slice(i, i + 100);
+          const queryParams = slice.map((l) => `user_login=${encodeURIComponent(l)}`).join('&');
+          if (!queryParams) continue;
           const streamsRes = await fetch(`https://api.twitch.tv/helix/streams?${queryParams}`, { headers });
           if (streamsRes.ok) {
             const streamsData = await streamsRes.json();
@@ -1020,30 +1111,19 @@ class TwitchManager extends EventEmitter {
                 ch.thumbnailUrl = live.thumbnail_url
                   ? live.thumbnail_url.replace('{width}', '440').replace('{height}', '248')
                   : `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
-              } else {
+              } else if (ch.isLive === undefined) {
                 ch.isLive = false;
                 ch.viewerCount = 0;
-                ch.gameName = '';
-                ch.title = 'Offline';
-                ch.thumbnailUrl = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
               }
             });
           }
         }
-      } catch (e) {
-        console.warn('[Twitch] Streams status enrichment error:', e.message);
+      } catch (err) {
+        console.warn('[Twitch] Stream-Status abrufen fehlgeschlagen:', err.message);
       }
-    } else {
-      channels.forEach((ch) => {
-        ch.isLive = false;
-        ch.viewerCount = 0;
-        ch.gameName = '';
-        ch.title = '';
-        ch.thumbnailUrl = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
-      });
     }
 
-    // Sort: Live streams first (by viewer count descending), then favorites, then alphabetical
+    // Sort: Live channels first (by viewer count descending), then favorites, then alphabetical
     channels.sort((a, b) => {
       if (a.isLive && !b.isLive) return -1;
       if (!a.isLive && b.isLive) return 1;

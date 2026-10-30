@@ -13,47 +13,28 @@
   <!-- TOP HEADER BAR -->
   <header class="topbar">
     <div class="brand">
+      <button type="button" id="toggleSidebarBtn" class="topbar-toggle-sidebar-btn" title="Menü ein- / ausklappen (Seitenleiste)">
+        <span class="hamburger-icon">☰</span>
+      </button>
       <div class="brand-pulse-logo">
-        <img src="icon.svg" alt="StreamPulse Logo">
+        <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge">v3.0.0 PRO</span></h1>
-        <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite • TTS • Soundboard • Bot • OBS</p>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge">v3.1.0</span></h1>
+        <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
 
     <div class="topbar-QuickActions">
-      <div id="connectionPill" class="conn-pill disconnected">
+      <div id="connectionPill" class="conn-pill disconnected" title="Kanal-Verbindungsstatus">
         <span class="dot"></span>
         <span id="connText">Nicht verbunden</span>
-      </div>
-      <div id="authBadgePill" class="auth-pill" title="Twitch Account Status">
-        🔒 Gast-Modus
       </div>
       <button type="button" id="topbarEmergencyMuteBtn" class="top-btn-emergency" title="Notfall-Mute (F8): Sprachausgabe &amp; Soundboard sofort stoppen">
         🛑 Notfall-Stop (F8)
       </button>
-      <div class="topbar-theme-selector" title="Schnell-Theme für die App wählen">
-        <span class="theme-icon">🎨</span>
-        <select id="quickThemeSelect" class="quick-theme-dropdown">
-          <option value="twitch_violet">🟣 Twitch Violet</option>
-          <option value="cyberpunk">⚡ Cyberpunk Neon</option>
-          <option value="midnight_oled">🌌 Midnight OLED</option>
-          <option value="emerald_matrix">🌲 Emerald Stream</option>
-          <option value="sunset_flame">🔥 Sunset Flame</option>
-          <option value="royal_gold">👑 Royal VIP Gold</option>
-          <option value="ice_blizzard">🧊 Ice Blizzard</option>
-          <option value="synthwave">🌆 80s Synthwave</option>
-          <option value="custom">🛠️ Benutzerdefiniert</option>
-        </select>
-      </div>
-      <button id="topbarUpdateBtn" class="top-btn" title="Klicken für Update-Prüfung &amp; Info-Tab">
-        <span id="topbarUpdateIcon">🔄</span> <span id="topbarVersionText">v3.0.0</span>
-      </button>
-      <button id="quickPopupToggleBtn" class="top-btn active">🔔 Popups: AN</button>
-      <button id="toggleOverlayBtn" class="top-btn primary">💬 Overlay öffnen</button>
-      <button id="toggleInAppStreamBtn" class="top-btn secondary" title="Twitch Live Stream direkt in der App einblenden">📺 Stream (App)</button>
-      <button id="togglePipStreamBtn" class="top-btn secondary" title="Stream als schwebendes Picture-in-Picture Fenster öffnen">🪟 Stream (PiP)</button>
+      <button id="quickPopupToggleBtn" class="top-btn active" title="Bildschirm-Popups aktivieren / deaktivieren">🔔 Popups: AN</button>
+      <button id="toggleOverlayBtn" class="top-btn primary" title="Chat-Overlay öffnen / schließen">💬 Overlay öffnen</button>
     </div>
   </header>
 
@@ -61,21 +42,28 @@
   <div class="workspace" id="appWorkspace">
     <!-- LEFT SIDEBAR NAVIGATION -->
     <aside class="sidebar" id="appSidebar">
-      <!-- GRUPPE 1: STREAM & AUDIO -->
-      <div class="sidebar-section-divider">STREAM &amp; AUDIO</div>
+      <!-- GRUPPE 1: AUDIO & SPRACHE -->
+      <div class="sidebar-section-divider">AUDIO &amp; SPRACHE</div>
       <button class="nav-btn active" data-tab="tab-voice">
-        <span class="nav-icon">📡</span>
+        <span class="nav-icon">🗣️</span>
         <span>Kanal &amp; TTS-Stimme</span>
-      </button>
-      <button class="nav-btn" data-tab="tab-followed">
-        <span class="nav-icon">📺</span>
-        <span>Gefolgte Kanäle</span>
-        <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
       </button>
       <button class="nav-btn" data-tab="tab-soundboard">
         <span class="nav-icon">🔊</span>
         <span>Soundboard</span>
         <span class="nav-badge-pill">35+</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-filters">
+        <span class="nav-icon">🛡️</span>
+        <span>Filter &amp; Sprachen</span>
+      </button>
+
+      <!-- GRUPPE 2: STREAM & OVERLAYS -->
+      <div class="sidebar-section-divider">STREAM &amp; OVERLAYS</div>
+      <button class="nav-btn" data-tab="tab-followed">
+        <span class="nav-icon">📺</span>
+        <span>Gefolgte Kanäle</span>
+        <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
       </button>
       <button class="nav-btn" data-tab="tab-popups">
         <span class="nav-icon">🔔</span>
@@ -85,8 +73,12 @@
         <span class="nav-icon">💬</span>
         <span>Chat-Overlay</span>
       </button>
+      <button class="nav-btn" data-tab="tab-obs">
+        <span class="nav-icon">🎬</span>
+        <span>OBS Studio</span>
+      </button>
 
-      <!-- GRUPPE 2: BOT & REGIE -->
+      <!-- GRUPPE 3: BOT & REGIE -->
       <div class="sidebar-section-divider">BOT &amp; REGIE</div>
       <button class="nav-btn" data-tab="tab-bot">
         <span class="nav-icon">🤖</span>
@@ -100,33 +92,30 @@
         <span class="nav-icon">📊</span>
         <span>Stream-Statistiken</span>
       </button>
-      <button class="nav-btn" data-tab="tab-obs">
-        <span class="nav-icon">🎬</span>
-        <span>OBS Studio</span>
-      </button>
-
-      <!-- GRUPPE 3: SYSTEM & DESIGN -->
-      <div class="sidebar-section-divider">SYSTEM &amp; DESIGN</div>
       <button class="nav-btn" data-tab="tab-hotkeys">
         <span class="nav-icon">⌨️</span>
-        <span>Tastatur-Hotkeys</span>
+        <span>In-Game Hotkeys</span>
       </button>
-      <button class="nav-btn" data-tab="tab-filters">
-        <span class="nav-icon">🛡️</span>
-        <span>Filter &amp; Sprachen</span>
-      </button>
+
+      <!-- GRUPPE 4: EINSTELLUNGEN -->
+      <div class="sidebar-section-divider">EINSTELLUNGEN</div>
       <button class="nav-btn" data-tab="tab-appearance">
         <span class="nav-icon">🎨</span>
-        <span>App-Design &amp; Themes</span>
+        <span>Design &amp; Themes</span>
       </button>
       <button class="nav-btn" data-tab="tab-auth">
         <span class="nav-icon">🔑</span>
         <span>Twitch-Profil</span>
       </button>
+      <button class="nav-btn" data-tab="tab-changelog">
+        <span class="nav-icon">📜</span>
+        <span>Changelog</span>
+        <span class="nav-badge-pill" style="background:#10b981;">v3.1</span>
+      </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.1</span>
       </button>
 
       <div class="sidebar-footer">
@@ -153,7 +142,10 @@
         </div>
 
         <div class="card highlight-card">
-          <h3>🎯 Twitch-Kanal verbinden</h3>
+          <div class="card-title-row">
+            <h3>🎯 Twitch-Kanal verbinden</h3>
+            <span id="channelConnectStatusBanner" class="channel-status-pill disconnected">⚪ Nicht verbunden</span>
+          </div>
           <div class="channel-connect-row">
             <input type="text" id="channelInput" placeholder="Kanalname oder Twitch-Link (z.B. crew_sun79)" value="crew_sun79">
             <button id="connectBtn" class="btn primary">Verbinden</button>
@@ -1358,37 +1350,45 @@
           <div class="hotkey-card" style="border-left: 4px solid #ef4444;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🛑 Notfall-Mute (TTS Stop)</span>
-              <span class="hotkey-key">F8</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordEmergencyMute" data-setting="hotkeyEmergencyMute" title="Klicken, um eine neue Taste zu drücken">F8</button>
             </div>
-            <p class="hotkey-desc">Bricht das aktuelle TTS-Audio sofort ab und leert die Sprachwarteschlange. Perfekt, wenn jemand etwas Unangemessenes schreibt.</p>
-            <button type="button" class="btn secondary mini-btn" id="btnTestEmergencyMute" style="align-self:flex-start;">Testen</button>
+            <p class="hotkey-desc">Bricht das aktuelle TTS-Audio sofort ab und leert die Sprachwarteschlange. Klicke auf die Taste, um ein beliebiges Kürzel festzulegen.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn" id="btnTestEmergencyMute">Testen</button>
+            </div>
           </div>
 
           <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">💬 Chat-Overlay umschalten</span>
-              <span class="hotkey-key">F9</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordToggleOverlay" data-setting="hotkeyToggleOverlay" title="Klicken, um eine neue Taste zu drücken">F9</button>
             </div>
             <p class="hotkey-desc">Schaltet das schwebende Chat-Overlay auf deinem Bildschirm sofort ein oder aus, ohne das Spiel zu unterbrechen.</p>
-            <button type="button" class="btn secondary mini-btn" id="btnTestToggleOverlay" style="align-self:flex-start;">Testen</button>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn" id="btnTestToggleOverlay">Testen</button>
+            </div>
           </div>
 
           <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🎬 Twitch Sofort-Clip</span>
-              <span class="hotkey-key">F10</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordCreateClip" data-setting="hotkeyCreateClip" title="Klicken, um eine neue Taste zu drücken">F10</button>
             </div>
             <p class="hotkey-desc">Erstellt direkt einen Twitch-Clip der letzten 30 Sekunden deines Streams (funktioniert wenn mit Twitch angemeldet).</p>
-            <button type="button" class="btn secondary mini-btn" id="btnTestCreateClip" style="align-self:flex-start;">Testen</button>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn" id="btnTestCreateClip">Testen</button>
+            </div>
           </div>
 
           <div class="hotkey-card" style="border-left: 4px solid #f59e0b;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">⏸️ TTS Pause / Fortsetzen</span>
-              <span class="hotkey-key">F7</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordPauseTTS" data-setting="hotkeyPauseResumeTTS" title="Klicken, um eine neue Taste zu drücken">F7</button>
             </div>
-            <p class="hotkey-desc">Pausiert die Sprachausgabe vorübergehend (z.B. während Zwischensequenzen oder wichtiger Dialoge) und setzt sie wieder fort.</p>
-            <button type="button" class="btn secondary mini-btn" id="btnTestPauseTts" style="align-self:flex-start;">Testen</button>
+            <p class="hotkey-desc">Pausiert die Sprachausgabe vorübergehend (z.B. während Zwischensequenzen) und setzt sie wieder fort.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn" id="btnTestPauseTts">Testen</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1746,6 +1746,69 @@
         </div>
       </section>
 
+      <!-- TAB: CHANGELOG & VERSIONSHISTORIE -->
+      <section id="tab-changelog" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>📜 Versions-Changelog &amp; Neuheiten</h2>
+            <p>Vollständige Übersicht aller Updates, neuen Funktionen und Verbesserungen von StreamPulse Studio.</p>
+          </div>
+        </div>
+
+        <div class="changelog-container">
+          <!-- RELEASE v3.1.0 -->
+          <div class="changelog-release-card highlight-release">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge current">v3.1.0 (Aktuell)</div>
+              <span class="changelog-date">31. Oktober 2026</span>
+            </div>
+            <h3>🚀 Großes Feature- &amp; Usability-Update</h3>
+            <ul class="changelog-list">
+              <li>🔊 <strong>Echte 35+ Soundboard-Bibliothek:</strong> 100% echte Audio-Clips (MLG Airhorn, Bruh, Sad Trombone, Ronaldo SIU, Papatastisch, Sheesh, Emotional Damage, Tanzverbot, Marcel D'Avis, Kranplätze, Retro Mario Coin, 1-Up etc.) statt Synthesizer-Pfiffe!</li>
+              <li>⌨️ <strong>Frei belegbare In-Game Hotkeys:</strong> Alle Shortcuts (Notfall-Mute, Overlay Toggle, Clip, TTS Pause) können jetzt per Klick auf jede beliebige Taste gelegt werden.</li>
+              <li>💬 <strong>Chat TAB-Vervollständigung:</strong> Drücke im Chatfeld einfach <code>TAB</code>, um Befehle (<code>!airhorn</code>, <code>!discord</code> etc.) oder Usernamen automatisch zu vervollständigen!</li>
+              <li>⬆️ <strong>Pfeiltasten-Historie:</strong> Mit <code>Pfeil-oben</code> und <code>Pfeil-unten</code> kannst du zuvor gesendete Nachrichten blitzschnell wieder abrufen.</li>
+              <li>🤖 <strong>Lokale Befehlsausführung:</strong> Chat-Befehle und Sound-Trigger lösen jetzt auch im Gast-Modus zuverlässig aus.</li>
+              <li>📺 <strong>Gefolgte Kanäle Radar &amp; Hover-Vorschau:</strong> Live-Übersicht aller gefolgten Streamer mit hochauflösendem 16:9 Hover-Vorschaubild, echter Follower-Zahl und 1-Klick Aktionen.</li>
+              <li>🍔 <strong>Ausklappbare Seitenleiste:</strong> Neues Menü-Icon (☰) in der Leiste klappt die Seitenleiste sanft ein und aus für maximalen Bildschirmplatz.</li>
+              <li>🧹 <strong>Aufgeräumte Menüleiste:</strong> Unnötige Schalter entfernt, klar strukturiert und luftig.</li>
+              <li>🎬 <strong>OBS Studio v5 Direktanbindung:</strong> Native IPv4-Verbindung auf 127.0.0.1 mit Hilfestellung zur Aktivierung.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.0.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.0.0</div>
+              <span class="changelog-date">30. Oktober 2026</span>
+            </div>
+            <h3>🌟 Rebranding zu StreamPulse Studio &amp; Großes Redesign</h3>
+            <ul class="changelog-list">
+              <li>💎 Brandneues App-Icon und modernes Glassmorphism Dark-Design.</li>
+              <li>Luftige 3-Spalten Workspace-Architektur mit anpassbaren Breiten.</li>
+              <li>Integrierter Chat-Bot mit automatischen Intervall-Timern.</li>
+              <li>Live Stream-Statistiken (Uptime, Nachrichten pro Minute, Leaderboard, Emote-Wall).</li>
+              <li>OBS Studio WebSocket v5 Regiepult.</li>
+              <li>KI-Chat-Zusammenfassung („Was habe ich verpasst?“).</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v2.5.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v2.5.0</div>
+              <span class="changelog-date">28. Oktober 2026</span>
+            </div>
+            <h3>⚡ Multi-Channel Tabs &amp; Auto-Update</h3>
+            <ul class="changelog-list">
+              <li>Paralleles Beobachten mehrerer Twitch-Kanäle in Tabs.</li>
+              <li>Automatischer Update-Check via GitHub Releases.</li>
+              <li>Transparenter Geister-Modus für das In-Game Chat-Overlay.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 8: INFO & LIVE-UPDATES -->
       <section id="tab-info" class="tab-pane">
         <div class="pane-header">
@@ -1767,7 +1830,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.0.0</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.1.0</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Chat-TTS, Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -1843,41 +1906,21 @@
           </div>
         </div>
 
-        <div class="grid-2">
-          <!-- GITHUB REPOSITORY & AUTO-UPDATE SETTINGS -->
-          <div class="card">
-            <h3>🌐 GitHub-Repository &amp; Update-Quelle</h3>
-            <p class="hint">Dein verbundenes GitHub-Repository, von dem automatische Updates bezogen werden:</p>
-
-            <div class="form-group">
-              <label>Aktives GitHub-Repository</label>
-              <div class="row-gap">
-                <input type="text" id="infoRepoInput" value="bengessert-ui/twitch-chat-tts" readonly>
-                <button type="button" id="infoOpenGitHubBtn" class="btn secondary">🔗 Auf GitHub ansehen</button>
-              </div>
-            </div>
-
-            <div class="checks-grid" style="margin-top: 12px;">
-              <label>
-                <input type="checkbox" id="infoAutoCheckToggle" checked>
-                Automatisch beim Start nach Updates suchen
-              </label>
-            </div>
-          </div>
-
-          <!-- FEATURES & SHORTCUTS OVERVIEW -->
-          <div class="card">
-            <h3>⚡ Übersicht aller App-Funktionen</h3>
-            <ul class="info-feature-list">
-              <li>🔊 <strong>Edge Neural TTS:</strong> Ultra-realistische deutsche &amp; internationale Stimmen ohne Roboter-Klang.</li>
-              <li>🌍 <strong>Auto-Übersetzer:</strong> Übersetzt fremdsprachige Chat-Nachrichten sofort ins Deutsche.</li>
-              <li>🔔 <strong>Bildschirm-Popups:</strong> Frei verschiebbar mit der Maus, stufenlos in Größe anpassbar.</li>
-              <li>💬 <strong>Chat-Overlay:</strong> Vollständig transparent, immersiver Geister-Modus, immer im Vordergrund.</li>
-              <li>🪟 <strong>Stream PiP:</strong> Schwebendes Bild-im-Bild Fenster mit Transparenz &amp; Gamer Click-Through.</li>
-              <li>🎛️ <strong>Streamer-Dashboard:</strong> Titel &amp; Spiel ändern, 1-Klick Clips, Highlights &amp; Raids.</li>
-              <li>🌟 <strong>Chat-Addons:</strong> Native Unterstützung für 7TV, BetterTTV und FrankerFaceZ Emotes.</li>
-            </ul>
-          </div>
+        <!-- FEATURES & SHORTCUTS OVERVIEW -->
+        <div class="card" style="margin-top: 16px;">
+          <h3>⚡ Übersicht aller App-Funktionen &amp; Highlights</h3>
+          <ul class="info-feature-list" style="margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
+            <li>🔊 <strong>Edge Neural TTS:</strong> Ultra-realistische deutsche &amp; internationale Stimmen ohne Roboter-Klang.</li>
+            <li>🎵 <strong>35+ Real Soundboard:</strong> MLG Airhorn, Sad Trombone, Bruh, Sheesh, SIU, Retro Coin &amp; viele mehr.</li>
+            <li>🌍 <strong>Auto-Übersetzer:</strong> Übersetzt fremdsprachige Chat-Nachrichten sofort ins Deutsche.</li>
+            <li>🔔 <strong>Bildschirm-Popups:</strong> Frei verschiebbar mit der Maus, stufenlos in Größe anpassbar.</li>
+            <li>💬 <strong>Chat-Overlay:</strong> Vollständig transparent, immersiver Geister-Modus, immer im Vordergrund.</li>
+            <li>⌨️ <strong>In-Game Shortcuts:</strong> Notfall-Mute (F8), Overlay (F9), Clips (F10) frei konfigurierbar.</li>
+            <li>🪟 <strong>Stream PiP:</strong> Schwebendes Bild-im-Bild Fenster mit Transparenz &amp; Gamer Click-Through.</li>
+            <li>🎛️ <strong>Streamer-Dashboard:</strong> Titel &amp; Spiel ändern, 1-Klick Clips, Highlights &amp; Raids.</li>
+            <li>🎬 <strong>OBS Studio v5:</strong> Szenenwechsel &amp; Live-Streaming Steuerung direkt im Studio.</li>
+            <li>🌟 <strong>Chat-Addons:</strong> Native Unterstützung für 7TV, BetterTTV und FrankerFaceZ Emotes.</li>
+          </ul>
         </div>
       </section>
 

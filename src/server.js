@@ -440,7 +440,7 @@ app.post('/api/update/install', (req, res) => {
 app.get('/api/streamer/channel-info', async (req, res) => {
   try {
     const info = await twitchManager.getChannelInformation();
-    res.json({ ok: true, info });
+    res.json({ ok: true, info, data: info });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -450,7 +450,7 @@ app.patch('/api/streamer/channel-info', async (req, res) => {
   try {
     await twitchManager.modifyChannelInformation(null, req.body || {});
     const updated = await twitchManager.getChannelInformation();
-    res.json({ ok: true, success: true, info: updated });
+    res.json({ ok: true, success: true, info: updated, data: updated });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -459,7 +459,7 @@ app.patch('/api/streamer/channel-info', async (req, res) => {
 app.get('/api/streamer/live-info', async (req, res) => {
   try {
     const live = await twitchManager.getLiveStreamInfo();
-    res.json({ ok: true, live, isLive: Boolean(live) });
+    res.json({ ok: true, live, data: live, isLive: Boolean(live) });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -537,7 +537,17 @@ app.post('/api/channel', async (req, res) => {
       if (currentFavs.length > 12) currentFavs.pop();
     }
 
-    const updated = settingsManager.save({ channel: clean, favoriteChannels: currentFavs });
+    const curJoined = settingsManager.get().joinedChannels || [];
+    const joinedSet = new Set(curJoined.map((c) => c.toLowerCase()));
+    joinedSet.add(clean.toLowerCase());
+    const newJoined = Array.from(joinedSet);
+
+    const updated = settingsManager.save({
+      channel: clean,
+      favoriteChannels: currentFavs,
+      joinedChannels: newJoined,
+      activeChatTab: clean
+    });
     broadcast('settingsUpdated', updated);
 
     await twitchManager.connect(clean, true);

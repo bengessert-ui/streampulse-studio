@@ -1,18 +1,18 @@
 // ==========================================================================
-// BUILT-IN SOUNDBOARD LIBRARY (35+ SOUNDS)
-// Kategorien: Meme & Viral, Retro Gaming, Stream Alerts, Fun & Voice
+// STREAMPULSE STUDIO - ECHTE SOUNDBOARD SOUND-BIBLIOTHEK (35 SOUNDS)
+// Echte Audio-Dateien (MP3/WAV) aus public/sounds/ • 100% Offline & Authentisch
 // ==========================================================================
 
 const BUILTIN_SOUNDS = [
-  // --- MEME & VIRAL ---
+  // --- VIRALE MEMES & KLASSIKER ---
   {
     id: 'airhorn',
-    name: 'Airhorn Fanfare',
+    name: 'MLG Airhorn',
     icon: '📢',
     category: 'meme',
     triggers: ['!airhorn', '!horn', 'airhorn'],
-    synthType: 'airhorn',
-    desc: 'Klassisches MLG / Hype Airhorn Fanfare'
+    audioSrc: '/sounds/airhorn.mp3',
+    desc: 'Originales Hype MLG Airhorn Fanfare'
   },
   {
     id: 'bruh',
@@ -20,17 +20,8 @@ const BUILTIN_SOUNDS = [
     icon: '🗿',
     category: 'meme',
     triggers: ['!bruh', 'bruh'],
-    synthType: 'bruh',
-    desc: 'Tiefer trockener Bruh-Sound'
-  },
-  {
-    id: 'wow',
-    name: 'Anime Wow',
-    icon: '✨',
-    category: 'meme',
-    triggers: ['!wow', 'wow'],
-    synthType: 'wow',
-    desc: 'Heller glitzernder Wow-Akkord'
+    audioSrc: '/sounds/bruh.mp3',
+    desc: 'Das weltbekannte tiefe Bruh'
   },
   {
     id: 'fail',
@@ -38,296 +29,320 @@ const BUILTIN_SOUNDS = [
     icon: '🎺',
     category: 'meme',
     triggers: ['!fail', '!rip', 'rip', 'fail'],
-    synthType: 'fail',
+    audioSrc: '/sounds/fail.mp3',
     desc: 'Traurige Posaune Womp-Womp-Waa'
   },
   {
-    id: 'gg',
-    name: 'GG Fanfare',
-    icon: '🏆',
-    category: 'meme',
-    triggers: ['!gg', 'gg', 'good game'],
-    synthType: 'gg',
-    desc: 'Epischer Sieg-Akkord für gute Runden'
-  },
-  {
-    id: 'rimshot',
-    name: 'Ba-Dum-Tss (Joke)',
-    icon: '🥁',
-    category: 'meme',
-    triggers: ['!joke', '!rimshot', 'badumtss'],
-    synthType: 'rimshot',
-    desc: 'Schlagzeug-Pointe für Flachwitze'
-  },
-  {
     id: 'sheesh',
-    name: 'Sheesh Pitch',
+    name: 'Sheesh',
     icon: '🥶',
     category: 'meme',
     triggers: ['!sheesh', 'sheesh'],
-    synthType: 'sheesh',
-    desc: 'Aufsteigender Hype Sheesh-Ton'
+    audioSrc: '/sounds/sheesh.mp3',
+    desc: 'Originaler Sheesh Sound'
   },
   {
-    id: 'nani',
-    name: 'Nani?! Shock',
-    icon: '⚡',
+    id: 'siu',
+    name: 'Ronaldo SIUUU',
+    icon: '⚽',
     category: 'meme',
-    triggers: ['!nani', '!what', 'nani'],
-    synthType: 'nani',
-    desc: 'Dramatischer Anime-Schock-Akkord'
+    triggers: ['!siu', '!siuu', 'siu'],
+    audioSrc: '/sounds/siu.mp3',
+    desc: 'Cristiano Ronaldo SIUUU Jubel'
   },
   {
-    id: 'sus',
-    name: 'Sus / Among Us',
-    icon: '📮',
+    id: 'papatastisch',
+    name: 'Papatastisch',
+    icon: '👑',
     category: 'meme',
-    triggers: ['!sus', 'sus', 'impostor'],
-    synthType: 'sus',
-    desc: 'Unheimlicher Staccato-Klang'
+    triggers: ['!papatastisch', '!papa'],
+    audioSrc: '/sounds/papatastisch.mp3',
+    desc: 'Papatastisch Meme von Papaplatte'
   },
   {
     id: 'emotional',
     name: 'Emotional Damage',
     icon: '💔',
     category: 'meme',
-    triggers: ['!emotional', '!damage'],
-    synthType: 'emotional',
-    desc: 'Dramatischer Streicher-Crash'
-  },
-
-  // --- RETRO GAMING & ARCADE ---
-  {
-    id: 'coin',
-    name: '8-Bit Retro Coin',
-    icon: '🪙',
-    category: 'gaming',
-    triggers: ['!coin', 'coin', '!gold'],
-    synthType: 'coin',
-    desc: 'Klassische Super Mario Arcade-Münze'
+    triggers: ['!damage', '!emotional'],
+    audioSrc: '/sounds/emotional_damage.mp3',
+    desc: 'Originaler Emotional Damage Ausruf'
   },
   {
-    id: '1up',
-    name: '1-Up / Level Up',
-    icon: '🍄',
-    category: 'gaming',
-    triggers: ['!level', '!1up', '!levelup'],
-    synthType: '1up',
-    desc: 'Fröhliche aufsteigende Arpeggio-Tonleiter'
+    id: 'egal',
+    name: 'Michael Wendler Egal',
+    icon: '🤷',
+    category: 'meme',
+    triggers: ['!egal'],
+    audioSrc: '/sounds/egal.mp3',
+    desc: 'Egal! Wendler Meme'
   },
   {
-    id: 'victory',
-    name: 'Victory Jingle',
-    icon: '👑',
-    category: 'gaming',
-    triggers: ['!win', '!victory', 'win'],
-    synthType: 'victory',
-    desc: '8-Bit RPG Sieges-Hymne'
+    id: 'directed_by',
+    name: 'Directed by Robert',
+    icon: '🎬',
+    category: 'meme',
+    triggers: ['!directed', '!curb'],
+    audioSrc: '/sounds/directed_by.mp3',
+    desc: 'Curb Your Enthusiasm Meme Outro'
   },
   {
-    id: 'gameover',
-    name: 'Game Over / Death',
-    icon: '☠️',
-    category: 'gaming',
-    triggers: ['!death', '!gameover', 'tot'],
-    synthType: 'gameover',
-    desc: 'Absteigende 8-Bit Todes-Tonleiter'
+    id: 'marcel_davis',
+    name: 'Marcel D\'Avis 1&1',
+    icon: '📞',
+    category: 'meme',
+    triggers: ['!marcel', '!1und1'],
+    audioSrc: '/sounds/marcel_davis.mp3',
+    desc: 'Hallo ich bin Marcel D\'Avis von 1&1'
   },
   {
-    id: 'laser',
-    name: 'Sci-Fi Laser Gun',
-    icon: '🔫',
-    category: 'gaming',
-    triggers: ['!laser', '!pew', 'pewpew'],
-    synthType: 'laser',
-    desc: 'Schneller Pew-Pew Laser-Schuss'
+    id: 'kranplaetze',
+    name: 'Kranplätze Verdichten',
+    icon: '🏗️',
+    category: 'meme',
+    triggers: ['!kran', '!ronny'],
+    audioSrc: '/sounds/kranplaetze.mp3',
+    desc: 'Kranplätze müssen verdichtet sein!'
   },
   {
-    id: 'explosion',
-    name: 'Mega Explosion',
-    icon: '💥',
-    category: 'gaming',
-    triggers: ['!boom', '!explosion', 'boom'],
-    synthType: 'explosion',
-    desc: 'Wuchtiger Bassexplosions-Klang'
-  },
-  {
-    id: 'hitmarker',
-    name: 'Hitmarker Click',
-    icon: '🎯',
-    category: 'gaming',
-    triggers: ['!hit', 'hitmarker'],
-    synthType: 'hitmarker',
-    desc: 'Befriedigender Shooter-Treffer-Tick'
-  },
-  {
-    id: 'headshot',
-    name: 'Headshot Ding',
-    icon: '🏹',
-    category: 'gaming',
-    triggers: ['!headshot', 'headshot'],
-    synthType: 'headshot',
-    desc: 'Metallisches Klingeln für Headshots'
-  },
-  {
-    id: 'punch',
-    name: 'Heavy Smack / Punch',
-    icon: '🥊',
-    category: 'gaming',
-    triggers: ['!punch', '!bonk', 'punch'],
-    synthType: 'punch',
-    desc: 'Kräftiger Comic-Schlag-Sound'
-  },
-  {
-    id: 'jump',
-    name: 'Retro Jump',
-    icon: '🦘',
-    category: 'gaming',
-    triggers: ['!jump', 'hop'],
-    synthType: 'jump',
-    desc: 'Kurzer aufsteigender Sprung-Bogen'
-  },
-
-  // --- STREAM ALERTS & CHIMES ---
-  {
-    id: 'bell',
-    name: 'Ding-Dong Chime',
-    icon: '🔔',
-    category: 'alerts',
-    triggers: ['!bell', '!dingdong', 'dingdong'],
-    synthType: 'bell',
-    desc: 'Saubere zweistimmige Türklingel'
-  },
-  {
-    id: 'discord',
-    name: 'Discord Ping',
-    icon: '💬',
-    category: 'alerts',
-    triggers: ['!ping', '!discordping', 'ping'],
-    synthType: 'discord',
-    desc: 'Der bekannte kurze Benachrichtigungston'
-  },
-  {
-    id: 'bits',
-    name: 'Twitch Bits Sparkle',
-    icon: '💎',
-    category: 'alerts',
-    triggers: ['!bits', '!cheer', 'bits'],
-    synthType: 'bits',
-    desc: 'Glitzernde Kristall-Akkorde für Spenden'
-  },
-  {
-    id: 'train',
-    name: 'Hype Train Whistle',
-    icon: '🚂',
-    category: 'alerts',
-    triggers: ['!train', '!hypetrain', 'hype'],
-    synthType: 'train',
-    desc: 'Dampflok-Pfeife für Hype-Trains'
-  },
-  {
-    id: 'money',
-    name: 'Cha-Ching Cash',
-    icon: '💰',
-    category: 'alerts',
-    triggers: ['!cash', '!money', 'stonks'],
-    synthType: 'money',
-    desc: 'Registrierkassen-Klick und Münzklingeln'
-  },
-  {
-    id: 'tada',
-    name: 'Tadaa Fanfare',
-    icon: '🎉',
-    category: 'alerts',
-    triggers: ['!tada', '!tadaa', 'tada'],
-    synthType: 'tada',
-    desc: 'Fröhlicher Enthüllungs-Tusch'
-  },
-  {
-    id: 'secret',
-    name: 'Secret Unlocked',
-    icon: '🗝️',
-    category: 'alerts',
-    triggers: ['!secret', '!quest'],
-    synthType: 'secret',
-    desc: 'Zelda-artiges Rätsel-Lösungs-Jingle'
-  },
-
-  // --- FUN, VOICE & FX ---
-  {
-    id: 'applause',
-    name: 'Crowd Applause',
+    id: 'tanzverbot',
+    name: 'Tanzi Klatscht',
     icon: '👏',
-    category: 'fun',
-    triggers: ['!applause', '!cheers', 'klatsch'],
-    synthType: 'applause',
-    desc: 'Jubel und Beifall aus dem Publikum'
+    category: 'meme',
+    triggers: ['!tanzi', '!klatschen'],
+    audioSrc: '/sounds/tanzverbot.mp3',
+    desc: 'Tanzverbot Klatschen Meme'
   },
   {
-    id: 'evillaugh',
-    name: 'Evil Laugh (Muahaha)',
-    icon: '😈',
-    category: 'fun',
-    triggers: ['!evil', '!muahaha'],
-    synthType: 'evillaugh',
-    desc: 'Finsteres 8-Bit Bösewicht-Lachen'
+    id: 'bodenlos',
+    name: 'Bodenlos',
+    icon: '🤦',
+    category: 'meme',
+    triggers: ['!bodenlos'],
+    audioSrc: '/sounds/bodenlos.mp3',
+    desc: 'Jugendwort des Jahres: Bodenlos!'
+  },
+  {
+    id: 'digga',
+    name: 'Digga Was?!',
+    icon: '🧢',
+    category: 'meme',
+    triggers: ['!digga'],
+    audioSrc: '/sounds/digga.mp3',
+    desc: 'Digga Sprachsound'
+  },
+  {
+    id: 'sus',
+    name: 'Among Us Sus',
+    icon: '📮',
+    category: 'meme',
+    triggers: ['!sus', '!impostor', 'sus'],
+    audioSrc: '/sounds/sus.mp3',
+    desc: 'Among Us Sabotage / Sus Sting'
+  },
+  {
+    id: 'alarm',
+    name: 'Alarm Stufe Rot',
+    icon: '🚨',
+    category: 'meme',
+    triggers: ['!alarm'],
+    audioSrc: '/sounds/alarm.mp3',
+    desc: 'Alarm! Alarm! Sirene'
+  },
+  {
+    id: 'quack',
+    name: 'Ente Quack',
+    icon: '🦆',
+    category: 'meme',
+    triggers: ['!quack', '!ente'],
+    audioSrc: '/sounds/quack.mp3',
+    desc: 'Lustiges Quietschenten-Quaken'
   },
   {
     id: 'boing',
     name: 'Cartoon Boing',
     icon: '🌀',
-    category: 'fun',
-    triggers: ['!boing', 'boing'],
-    synthType: 'boing',
-    desc: 'Federnder Cartoon-Gummiband-Sound'
-  },
-  {
-    id: 'scratch',
-    name: 'Record Scratch',
-    icon: '💿',
-    category: 'fun',
-    triggers: ['!scratch', '!pause', 'halt'],
-    synthType: 'scratch',
-    desc: 'Plötzlicher DJ-Vinyl-Stopp'
-  },
-  {
-    id: 'alarm',
-    name: 'Red Alert Siren',
-    icon: '🚨',
-    category: 'fun',
-    triggers: ['!alarm', '!siren', 'panik'],
-    synthType: 'alarm',
-    desc: 'Wobbelnde Sci-Fi Notfall-Sirene'
-  },
-  {
-    id: 'crickets',
-    name: 'Awkward Crickets',
-    icon: '🦗',
-    category: 'fun',
-    triggers: ['!crickets', '!grillen', 'peinlich'],
-    synthType: 'crickets',
-    desc: 'Zirpen bei peinlicher Stille'
-  },
-  {
-    id: 'drama',
-    name: 'Dun-Dun-Dun Dramatic',
-    icon: '🎬',
-    category: 'fun',
-    triggers: ['!drama', '!dundundun'],
-    synthType: 'drama',
-    desc: 'Drei dramatische Donnerschläge'
+    category: 'meme',
+    triggers: ['!boing'],
+    audioSrc: '/sounds/boing.mp3',
+    desc: 'Klassische Cartoon Sprungfeder'
   },
   {
     id: 'fart',
-    name: 'Funny Wet Squeak',
+    name: 'Meme Furz',
     icon: '💨',
-    category: 'fun',
-    triggers: ['!wet', '!oops', 'upsi'],
-    synthType: 'fart',
-    desc: 'Witziger kurzer Cartoon-Quietscher'
+    category: 'meme',
+    triggers: ['!fart', '!furz'],
+    audioSrc: '/sounds/fart.mp3',
+    desc: 'Trockener Meme Furz-Sound'
+  },
+  {
+    id: 'laugh',
+    name: 'Sitcom Lachen',
+    icon: '😂',
+    category: 'meme',
+    triggers: ['!laugh', '!lol', '!haha'],
+    audioSrc: '/sounds/laugh.mp3',
+    desc: 'Publikum lacht über deinen Witz'
+  },
+  {
+    id: 'wow',
+    name: 'Anime Wow',
+    icon: '✨',
+    category: 'meme',
+    triggers: ['!wow', 'wow'],
+    audioSrc: '/sounds/wow.mp3',
+    desc: 'Kultiger Anime Wow Sound'
+  },
+  {
+    id: 'yeet',
+    name: 'Yeet!',
+    icon: '🚀',
+    category: 'meme',
+    triggers: ['!yeet'],
+    audioSrc: '/sounds/yeet.mp3',
+    desc: 'Kraftvolles YEET!'
+  },
+  {
+    id: 'buzzer',
+    name: 'Wrong Buzzer',
+    icon: '❌',
+    category: 'meme',
+    triggers: ['!buzzer', '!falsch'],
+    audioSrc: '/sounds/buzzer.mp3',
+    desc: 'Quizshow Falsch-Buzzer'
+  },
+
+  // --- STREAM ALERTS & REACTION ---
+  {
+    id: 'cash',
+    name: 'Ka-Ching (Spende)',
+    icon: '💰',
+    category: 'alert',
+    triggers: ['!cash', '!money', '!spende'],
+    audioSrc: '/sounds/cash.mp3',
+    desc: 'Registrierkasse Ka-Ching'
+  },
+  {
+    id: 'win',
+    name: 'Sieges-Jingle',
+    icon: '🏆',
+    category: 'alert',
+    triggers: ['!win', '!gg', '!gewonnen'],
+    audioSrc: '/sounds/win.mp3',
+    desc: 'Sieg-Fanfare für gewonnene Runden'
+  },
+  {
+    id: 'drama',
+    name: 'Inception Drama Braam',
+    icon: '⚡',
+    category: 'alert',
+    triggers: ['!drama', '!omg'],
+    audioSrc: '/sounds/drama.mp3',
+    desc: 'Dramatischer Inception Bass-Hit'
+  },
+  {
+    id: 'siren',
+    name: 'Polizei Sirene',
+    icon: '🚓',
+    category: 'alert',
+    triggers: ['!siren', '!police'],
+    audioSrc: '/sounds/siren.mp3',
+    desc: 'Amerikanische Polizei-Sirene'
+  },
+  {
+    id: 'applause',
+    name: 'Applaus & Jubel',
+    icon: '👏',
+    category: 'alert',
+    triggers: ['!clap', '!applaus'],
+    audioSrc: '/sounds/applause.mp3',
+    desc: 'Beifall des Publikums'
+  },
+  {
+    id: 'ding',
+    name: 'Service Glocke',
+    icon: '🔔',
+    category: 'alert',
+    triggers: ['!ding'],
+    audioSrc: '/sounds/ding.mp3',
+    desc: 'Heller Ding-Glockenton'
+  },
+  {
+    id: 'drumroll',
+    name: 'Trommelwirbel',
+    icon: '🥁',
+    category: 'alert',
+    triggers: ['!drumroll', '!trommel'],
+    audioSrc: '/sounds/drumroll.mp3',
+    desc: 'Spannender Trommelwirbel'
+  },
+
+  // --- RETRO GAMING & 8-BIT ---
+  {
+    id: 'coin',
+    name: '8-Bit Retro Coin',
+    icon: '🪙',
+    category: 'retro',
+    triggers: ['!coin', 'münze'],
+    audioSrc: '/sounds/coin.wav',
+    desc: 'Mario-Style 8-Bit Münz-Aufheben'
+  },
+  {
+    id: 'levelup',
+    name: '8-Bit Level Up',
+    icon: '⭐',
+    category: 'retro',
+    triggers: ['!levelup', '!level'],
+    audioSrc: '/sounds/levelup.wav',
+    desc: 'Retro RPG Levelaufstieg Fanfare'
+  },
+  {
+    id: 'laser',
+    name: 'Laser Blaster',
+    icon: '🔫',
+    category: 'retro',
+    triggers: ['!laser', '!pew'],
+    audioSrc: '/sounds/laser.wav',
+    desc: 'Arcade Space Invaders Laser Schuss'
+  },
+  {
+    id: 'jump',
+    name: 'Retro Sprung',
+    icon: '🦘',
+    category: 'retro',
+    triggers: ['!jump', '!hop'],
+    audioSrc: '/sounds/jump.wav',
+    desc: 'Klassischer Plattformer-Sprung'
+  },
+  {
+    id: 'gameover',
+    name: 'Retro Game Over',
+    icon: '☠️',
+    category: 'retro',
+    triggers: ['!gameover'],
+    audioSrc: '/sounds/gameover.wav',
+    desc: 'Klassischer Game Over Jingle'
   }
 ];
 
+function getAllBuiltinSounds() {
+  return BUILTIN_SOUNDS;
+}
+
+function findSoundById(id) {
+  return BUILTIN_SOUNDS.find((s) => s.id === id);
+}
+
+function findSoundByTrigger(triggerText) {
+  if (!triggerText) return null;
+  const clean = triggerText.trim().toLowerCase();
+  return BUILTIN_SOUNDS.find((s) => s.triggers && s.triggers.some((t) => t.toLowerCase() === clean));
+}
+
 module.exports = {
-  BUILTIN_SOUNDS
+  BUILTIN_SOUNDS,
+  getAllBuiltinSounds,
+  findSoundById,
+  findSoundByTrigger
 };

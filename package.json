@@ -1,8 +1,8 @@
 {
   "name": "streampulse-studio",
   "productName": "StreamPulse Studio",
-  "version": "3.0.0",
-  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 35+ Soundboard, Chat-Bot, Popups, Overlay & OBS Studio Regie",
+  "version": "3.1.0",
+  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 35+ Real Soundboard, Chat-Bot, Popups, Overlay & OBS Studio Regie",
   "author": "StreamPulse",
   "repository": {
     "type": "git",

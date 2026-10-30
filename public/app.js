@@ -582,6 +582,17 @@ function populateSettingsUI(s) {
 
   // Globale Tastatur-Hotkeys
   setCheck('hotkeysEnabledToggle', s.hotkeysEnabled !== false);
+  syncHotkeysUI(s);
+
+  // Sidebar collapsed state
+  const appSb = document.getElementById('appSidebar');
+  if (appSb) {
+    if (s.sidebarCollapsed) {
+      appSb.classList.add('collapsed');
+    } else {
+      appSb.classList.remove('collapsed');
+    }
+  }
 
   // Chat Addons & Emotes
   setCheck('emotes7tvToggle', s.emotes7tv !== false);
@@ -1306,8 +1317,10 @@ async function loadStreamerDashboard() {
       fetch('/api/streamer/live-info').then((r) => r.json()).catch(() => ({ ok: false }))
     ]);
 
-    if (infoRes.ok && infoRes.data) {
-      const info = infoRes.data;
+    const info = (infoRes.ok && (infoRes.data || infoRes.info)) ? (infoRes.data || infoRes.info) : null;
+    const live = (liveRes.ok && (liveRes.data || liveRes.live)) ? (liveRes.data || liveRes.live) : null;
+
+    if (info) {
       if (channelNameEl) channelNameEl.textContent = info.broadcaster_name || settings.authDisplayName || settings.authUsername || 'Mein Kanal';
       if (titleInput && (!document.activeElement || document.activeElement !== titleInput)) {
         titleInput.value = info.title || '';
@@ -1321,11 +1334,10 @@ async function loadStreamerDashboard() {
         langSelect.value = info.broadcaster_language;
       }
     } else {
-      if (channelNameEl) channelNameEl.textContent = settings.authDisplayName || settings.authUsername || 'Nicht verbunden (Bitte in Tab Login anmelden)';
+      if (channelNameEl) channelNameEl.textContent = settings.authDisplayName || settings.authUsername || settings.channel || 'Kanal';
     }
 
-    if (liveRes.ok && liveRes.data && liveRes.data.is_live) {
-      const live = liveRes.data;
+    if (live && live.is_live) {
       if (liveIndicatorEl) {
         liveIndicatorEl.textContent = '🔴 LIVE';
         liveIndicatorEl.className = 'live-indicator-pill live';
@@ -1347,7 +1359,22 @@ async function loadStreamerDashboard() {
     }
 
     if (followersEl) {
-      followersEl.textContent = Number(settings.authFollowerCount || 0).toLocaleString();
+      const count = (info && info.followerCount !== undefined) ? info.followerCount : (settings.authFollowerCount || 0);
+      followersEl.textContent = Number(count).toLocaleString();
+
+      if (count === 0) {
+        const targetUser = settings.authUsername || settings.channel || 'realgodwalk';
+        fetch(`https://decapi.me/twitch/followcount/${encodeURIComponent(targetUser)}`)
+          .then((r) => r.text())
+          .then((txt) => {
+            const parsed = parseInt(txt.trim(), 10);
+            if (!isNaN(parsed) && parsed >= 0) {
+              settings.authFollowerCount = parsed;
+              followersEl.textContent = Number(parsed).toLocaleString();
+            }
+          })
+          .catch(() => {});
+      }
     }
     if (badgeEl) {
       const bt = settings.authBroadcasterType || '';
@@ -2090,6 +2117,10 @@ function triggerEmergencyStopClient(callApi = true) {
   if (nowSpeaking) nowSpeaking.textContent = '🛑 Notfall-Stop: Warteschlange geleert.';
   updateQueueUI();
 
+  if (window.soundEngine && typeof window.soundEngine.stopAll === 'function') {
+    window.soundEngine.stopAll();
+  }
+
   if (window.soundEngine && window.soundEngine.ctx) {
     window.soundEngine.ctx.suspend().then(() => {
       setTimeout(() => {
@@ -2360,6 +2391,125 @@ async function toggleChannelFavorite(channelLogin, currentlyFav) {
     }
   } catch (err) {
     showToast('Fehler beim Aktualisieren: ' + err.message, '#ef4444');
+  }
+}
+
+// ==========================================================================
+// IN-GAME HOTKEYS & RECORDER
+// ==========================================================================
+let activeHotkeyRecorder = null;
+
+function syncHotkeysUI(s) {
+  if (!s) return;
+  const muteBtn = document.getElementById('btnRecordEmergencyMute');
+  const overlayBtn = document.getElementById('btnRecordToggleOverlay');
+  const clipBtn = document.getElementById('btnRecordCreateClip');
+  const pauseBtn = document.getElementById('btnRecordPauseTTS');
+  const toggle = document.getElementById('hotkeysEnabledToggle');
+
+  if (muteBtn) muteBtn.textContent = s.hotkeyEmergencyMute || 'F8';
+  if (overlayBtn) overlayBtn.textContent = s.hotkeyToggleOverlay || 'F9';
+  if (clipBtn) clipBtn.textContent = s.hotkeyCreateClip || 'F10';
+  if (pauseBtn) pauseBtn.textContent = s.hotkeyPauseResumeTTS || 'F7';
+  if (toggle) toggle.checked = s.hotkeysEnabled !== false;
+}
+
+function setupHotkeyRecorders() {
+  const recordButtons = [
+    document.getElementById('btnRecordEmergencyMute'),
+    document.getElementById('btnRecordToggleOverlay'),
+    document.getElementById('btnRecordCreateClip'),
+    document.getElementById('btnRecordPauseTTS')
+  ].filter(Boolean);
+
+  recordButtons.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (activeHotkeyRecorder && activeHotkeyRecorder !== btn) {
+        activeHotkeyRecorder.classList.remove('recording');
+        syncHotkeysUI(settings);
+      }
+      activeHotkeyRecorder = btn;
+      btn.classList.add('recording');
+      btn.textContent = '⌨️ Taste drücken...';
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!activeHotkeyRecorder) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      activeHotkeyRecorder.classList.remove('recording');
+      syncHotkeysUI(settings);
+      activeHotkeyRecorder = null;
+      showToast('Hotkey-Änderung abgebrochen', '#f59e0b');
+      return;
+    }
+
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const parts = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+
+    let key = e.key.toUpperCase();
+    if (e.code.startsWith('Key')) key = e.code.replace('Key', '').toUpperCase();
+    else if (e.code.startsWith('Digit')) key = e.code.replace('Digit', '');
+    else if (e.code.startsWith('F') && !isNaN(e.code.slice(1))) key = e.code;
+    else if (e.key === ' ') key = 'Space';
+
+    parts.push(key);
+    const accelerator = parts.join('+');
+    const settingKey = activeHotkeyRecorder.dataset.setting;
+
+    activeHotkeyRecorder.classList.remove('recording');
+    activeHotkeyRecorder.textContent = accelerator;
+    activeHotkeyRecorder = null;
+
+    saveSettingsPatch({ [settingKey]: accelerator }, true);
+    showToast(`⌨️ Hotkey aktualisiert: ${accelerator}`, '#00f5d4');
+  });
+
+  // Hotkey Test Buttons
+  const testMute = document.getElementById('btnTestEmergencyMute');
+  if (testMute) testMute.addEventListener('click', () => triggerEmergencyStopClient());
+
+  const testOverlay = document.getElementById('btnTestToggleOverlay');
+  if (testOverlay) testOverlay.addEventListener('click', () => {
+    fetch('/api/overlay/toggle', { method: 'POST' }).then(() => showToast('Chat-Overlay umgeschaltet!'));
+  });
+
+  const testClip = document.getElementById('btnTestCreateClip');
+  if (testClip) testClip.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/streamer/clip', { method: 'POST' });
+      const d = await res.json();
+      if (d.ok) showToast('🎬 Sofort-Clip erfolgreich erstellt!', '#10b981');
+      else showToast(d.error || 'Clip fehlgeschlagen', '#ef4444');
+    } catch (err) {
+      showToast('Clip fehlgeschlagen', '#ef4444');
+    }
+  });
+
+  const testPause = document.getElementById('btnTestPauseTts');
+  if (testPause) testPause.addEventListener('click', () => {
+    const next = !settings.ttsEnabled;
+    saveSettingsPatch({ ttsEnabled: next }, true);
+    showToast(next ? '🔊 TTS aktiviert' : '⏸️ TTS pausiert', next ? '#10b981' : '#f59e0b');
+  });
+
+  const hotkeysToggle = document.getElementById('hotkeysEnabledToggle');
+  if (hotkeysToggle) {
+    hotkeysToggle.addEventListener('change', (e) => {
+      saveSettingsPatch({ hotkeysEnabled: e.target.checked }, true);
+    });
   }
 }
 
@@ -2795,12 +2945,141 @@ function bindUIEvents() {
     });
   });
 
-  // Live Chat Send Form
+  // Sidebar Toggle Button
+  const toggleSidebarBtn = document.getElementById('toggleSidebarBtn');
+  if (toggleSidebarBtn) {
+    toggleSidebarBtn.addEventListener('click', () => {
+      const sb = document.getElementById('appSidebar');
+      if (sb) {
+        const isCollapsed = sb.classList.toggle('collapsed');
+        saveSettingsPatch({ sidebarCollapsed: isCollapsed }, true);
+      }
+    });
+  }
+
+  // Setup Hotkey Recorders
+  setupHotkeyRecorders();
+
+  // Live Chat Send Form, Message History & TAB Autocompletion
+  const sendChatInput = document.getElementById('sendChatInput');
+  const chatHistory = [];
+  let historyIndex = -1;
+  let historyDraft = '';
+
+  const CHAT_COMMAND_SUGGESTIONS = [
+    '!airhorn', '!bruh', '!fail', '!sheesh', '!siu', '!papatastisch',
+    '!emotional', '!egal', '!marceldavis', '!kranplaetze', '!tanzverbot',
+    '!bodenlos', '!digga', '!sus', '!alarm', '!quack', '!boing', '!fart',
+    '!laugh', '!wow', '!yeet', '!buzzer', '!cash', '!win', '!gg', '!drama',
+    '!siren', '!clap', '!ding', '!drumroll', '!coin', '!levelup', '!laser',
+    '!jump', '!gameover', '!discord', '!dc', '!socials', '!streamer', '!tts', '!yt', '!help'
+  ];
+
+  let tabCompletionMatches = [];
+  let tabCompletionIndex = 0;
+  let tabPrefix = '';
+  let tabWordStart = 0;
+
+  if (sendChatInput) {
+    sendChatInput.addEventListener('keydown', (e) => {
+      // 1. History Navigation (ArrowUp / ArrowDown)
+      if (e.key === 'ArrowUp') {
+        if (chatHistory.length > 0) {
+          e.preventDefault();
+          if (historyIndex === -1) {
+            historyDraft = sendChatInput.value;
+            historyIndex = 0;
+          } else if (historyIndex < chatHistory.length - 1) {
+            historyIndex++;
+          }
+          sendChatInput.value = chatHistory[historyIndex];
+          setTimeout(() => sendChatInput.setSelectionRange(sendChatInput.value.length, sendChatInput.value.length), 0);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowDown') {
+        if (historyIndex !== -1) {
+          e.preventDefault();
+          if (historyIndex > 0) {
+            historyIndex--;
+            sendChatInput.value = chatHistory[historyIndex];
+          } else {
+            historyIndex = -1;
+            sendChatInput.value = historyDraft;
+          }
+          setTimeout(() => sendChatInput.setSelectionRange(sendChatInput.value.length, sendChatInput.value.length), 0);
+        }
+        return;
+      }
+
+      // 2. TAB Autocompletion
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const text = sendChatInput.value;
+        const cursorPos = sendChatInput.selectionStart;
+
+        const leftOfCursor = text.slice(0, cursorPos);
+        const lastSpace = leftOfCursor.lastIndexOf(' ');
+        const currentWordStart = lastSpace === -1 ? 0 : lastSpace + 1;
+        const currentWord = leftOfCursor.slice(currentWordStart);
+
+        if (!currentWord) return;
+
+        if (tabCompletionMatches.length === 0 || tabWordStart !== currentWordStart || !currentWord.toLowerCase().startsWith(tabPrefix.toLowerCase())) {
+          tabPrefix = currentWord;
+          tabWordStart = currentWordStart;
+          tabCompletionIndex = 0;
+
+          let pool = [];
+          if (tabPrefix.startsWith('!')) {
+            pool = CHAT_COMMAND_SUGGESTIONS;
+          } else {
+            const chatters = Array.from(document.querySelectorAll('#liveChatList .chat-author'))
+              .map((el) => el.textContent.trim().replace(/^[@:]+/, ''))
+              .filter(Boolean);
+            const uniqueChatters = Array.from(new Set(chatters));
+            pool = tabPrefix.startsWith('@')
+              ? uniqueChatters.map((u) => '@' + u)
+              : uniqueChatters;
+          }
+
+          tabCompletionMatches = pool.filter((item) =>
+            item.toLowerCase().startsWith(tabPrefix.toLowerCase())
+          );
+        }
+
+        if (tabCompletionMatches.length > 0) {
+          const match = tabCompletionMatches[tabCompletionIndex % tabCompletionMatches.length];
+          tabCompletionIndex++;
+          const before = text.slice(0, tabWordStart);
+          const after = text.slice(cursorPos);
+          sendChatInput.value = before + match + (after.startsWith(' ') ? '' : ' ') + after;
+          const newPos = (before + match + ' ').length;
+          sendChatInput.setSelectionRange(newPos, newPos);
+        }
+        return;
+      }
+
+      // Reset TAB completion state on any typing
+      if (e.key !== 'Shift') {
+        tabCompletionMatches = [];
+        tabCompletionIndex = 0;
+      }
+    });
+  }
+
   document.getElementById('sendChatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const inp = document.getElementById('sendChatInput');
     const message = inp.value.trim();
     if (!message) return;
+
+    chatHistory.unshift(message);
+    if (chatHistory.length > 50) chatHistory.pop();
+    historyIndex = -1;
+    historyDraft = '';
+
     inp.value = '';
     const res = await fetch('/api/chat/send', {
       method: 'POST',
@@ -2809,7 +3088,7 @@ function bindUIEvents() {
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast(data.error || 'Bitte melde dich erst im Tab "Login & Moderation" an!', '#ef4444');
+      showToast(data.error || 'Nachricht konnte nicht gesendet werden', '#ef4444');
     }
   });
 

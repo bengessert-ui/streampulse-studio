@@ -9,6 +9,27 @@ class SoundEngine {
     this.masterGain = null;
     this.audioCache = new Map();
     this.volume = 0.8;
+    this.activeAudios = new Set();
+  }
+
+  stopAll() {
+    this.activeAudios.forEach((a) => {
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch (e) {}
+    });
+    this.activeAudios.clear();
+    if (this.ctx && this.masterGain) {
+      try {
+        this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        setTimeout(() => {
+          if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+          }
+        }, 120);
+      } catch (e) {}
+    }
   }
 
   initContext() {
@@ -351,7 +372,12 @@ class SoundEngine {
     try {
       const audio = new Audio(src);
       audio.volume = this.volume;
-      audio.play().catch((err) => console.warn('Audio play failed:', err));
+      this.activeAudios.add(audio);
+      audio.onended = () => this.activeAudios.delete(audio);
+      audio.play().catch((err) => {
+        this.activeAudios.delete(audio);
+        console.warn('Audio play failed:', err);
+      });
     } catch (e) {
       console.warn('Audio error:', e);
     }

@@ -111,6 +111,7 @@ const DEFAULT_SETTINGS = {
   hotkeyToggleOverlay: 'F9',
   hotkeyCreateClip: 'F10',
   hotkeyPauseResumeTTS: 'F7',
+  sidebarCollapsed: false,
 
   // Soundboard & Chat-SFX (Große Bibliothek)
   soundboardEnabled: true,
@@ -128,7 +129,7 @@ const DEFAULT_SETTINGS = {
 
   // OBS Studio WebSocket Integration (v5)
   obsEnabled: false,
-  obsHost: 'localhost',
+  obsHost: '127.0.0.1',
   obsPort: 4455,
   obsPassword: '',
   obsAutoConnect: false,

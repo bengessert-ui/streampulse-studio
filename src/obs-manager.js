@@ -26,20 +26,25 @@ class ObsManager extends EventEmitter {
     }
 
     const s = this.getSettings();
-    const host = s.obsHost || 'localhost';
+    let host = s.obsHost || '127.0.0.1';
+    if (host === 'localhost') host = '127.0.0.1';
     const port = Number(s.obsPort) || 4455;
     const url = `ws://${host}:${port}`;
+
+    this.lastError = null;
 
     try {
       this.ws = new WebSocket(url);
     } catch (err) {
       console.warn('[OBS] Connection init error:', err.message);
+      this.lastError = `Verbindung fehlgeschlagen: ${err.message}`;
       this.emit('status', this.getStatus());
       return;
     }
 
     this.ws.on('open', () => {
-      console.log('[OBS] WebSocket connection opened');
+      console.log('[OBS] WebSocket connection opened to', url);
+      this.lastError = null;
     });
 
     this.ws.on('message', (data) => {
@@ -58,6 +63,7 @@ class ObsManager extends EventEmitter {
 
     this.ws.on('error', (err) => {
       console.warn('[OBS] Socket error:', err.message);
+      this.lastError = `OBS nicht erreichbar (${err.message}). Bitte prüfe in OBS unter 'Werkzeuge' > 'WebSocket-Servereinstellungen', ob der Server aktiviert ist (Port 4455).`;
       this.connected = false;
       this.emit('status', this.getStatus());
     });
@@ -222,7 +228,8 @@ class ObsManager extends EventEmitter {
       scenes: this.scenes,
       isStreaming: this.isStreaming,
       isRecording: this.isRecording,
-      micMuted: this.micMuted
+      micMuted: this.micMuted,
+      lastError: this.lastError
     };
   }
 }

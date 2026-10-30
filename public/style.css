@@ -3069,3 +3069,191 @@ input:checked + .slider:before {
   background: rgba(255, 255, 255, 0.1);
   border-color: var(--primary);
 }
+
+/* ==========================================================================
+   COLLAPSIBLE SIDEBAR & HAMBURGER TOGGLE
+   ========================================================================== */
+.topbar-toggle-sidebar-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-main);
+  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 18px;
+  transition: all 0.2s ease;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+.topbar-toggle-sidebar-btn:hover {
+  background: rgba(145, 70, 255, 0.2);
+  border-color: #9146ff;
+  color: #fff;
+  transform: scale(1.05);
+}
+
+.sidebar {
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s ease, padding 0.25s ease;
+}
+
+.sidebar.collapsed {
+  width: 68px !important;
+  min-width: 68px !important;
+  padding: 16px 6px;
+}
+.sidebar.collapsed .sidebar-section-divider {
+  display: none;
+}
+.sidebar.collapsed .nav-btn span:not(.nav-icon),
+.sidebar.collapsed .nav-btn .nav-badge-pill {
+  display: none !important;
+}
+.sidebar.collapsed .nav-btn {
+  justify-content: center;
+  padding: 12px 0;
+  border-radius: 10px;
+}
+.sidebar.collapsed .nav-btn .nav-icon {
+  margin: 0;
+  font-size: 20px;
+}
+
+/* ==========================================================================
+   CHANGELOG TAB & VERSION HISTORY
+   ========================================================================== */
+.changelog-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 900px;
+  margin-top: 16px;
+}
+.changelog-release-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius, 12px);
+  padding: 24px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.changelog-release-card:hover {
+  border-color: rgba(145, 70, 255, 0.4);
+}
+.changelog-release-card.highlight-release {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.05) 0%, var(--bg-card) 100%);
+}
+.changelog-release-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.changelog-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(145, 70, 255, 0.2);
+  color: #c4b5fd;
+  border: 1px solid rgba(145, 70, 255, 0.4);
+}
+.changelog-tag-badge.current {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.5);
+}
+.changelog-date {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.changelog-list {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.changelog-list li {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-main);
+  padding-left: 22px;
+  position: relative;
+}
+.changelog-list li::before {
+  content: '•';
+  position: absolute;
+  left: 6px;
+  color: #9146ff;
+  font-weight: bold;
+}
+
+/* ==========================================================================
+   IN-GAME HOTKEYS & RECORDING BUTTONS
+   ========================================================================== */
+.hotkeys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.hotkey-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius, 12px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.hotkey-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.hotkey-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: #fff;
+}
+.hotkey-record-btn {
+  min-width: 68px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #00f5d4;
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.hotkey-record-btn:hover {
+  background: rgba(0, 245, 212, 0.15);
+  border-color: #00f5d4;
+}
+.hotkey-record-btn.recording {
+  background: #ef4444 !important;
+  color: #fff !important;
+  border-color: #fca5a5 !important;
+  animation: pulse-glow 1s infinite alternate;
+}
+.hotkey-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
