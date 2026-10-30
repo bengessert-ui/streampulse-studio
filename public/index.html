@@ -67,6 +67,11 @@
         <span class="nav-icon">📡</span>
         <span>Kanal &amp; TTS-Stimme</span>
       </button>
+      <button class="nav-btn" data-tab="tab-followed">
+        <span class="nav-icon">📺</span>
+        <span>Gefolgte Kanäle</span>
+        <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
+      </button>
       <button class="nav-btn" data-tab="tab-soundboard">
         <span class="nav-icon">🔊</span>
         <span>Soundboard</span>
@@ -169,7 +174,18 @@
 
             <div class="form-group">
               <label>Stimme auswählen</label>
-              <select id="voiceSelect"></select>
+              <select id="voiceSelect">
+                <option value="de-DE-KatjaNeural">Katja (Weiblich - Deutsch) (de-DE)</option>
+                <option value="de-DE-ConradNeural">Conrad (Männlich - Deutsch) (de-DE)</option>
+                <option value="de-DE-KillianNeural">Killian (Männlich - Deutsch) (de-DE)</option>
+                <option value="de-DE-AmalaNeural">Amala (Weiblich - Deutsch) (de-DE)</option>
+                <option value="de-DE-FlorianMultilingualNeural">Florian (Männlich - Multilingual) (de-DE)</option>
+                <option value="de-DE-SeraphinaMultilingualNeural">Seraphina (Weiblich - Multilingual) (de-DE)</option>
+                <option value="de-AT-IngridNeural">Ingrid (Österreich - Weiblich) (de-AT)</option>
+                <option value="de-AT-JonasNeural">Jonas (Österreich - Männlich) (de-AT)</option>
+                <option value="de-CH-LeniNeural">Leni (Schweiz - Weiblich) (de-CH)</option>
+                <option value="de-CH-JanNeural">Jan (Schweiz - Männlich) (de-CH)</option>
+              </select>
             </div>
 
             <div class="form-group">
@@ -333,6 +349,42 @@
               <button type="button" id="openOverlayQuickBtn" class="btn primary">💬 Chat-Overlay öffnen</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB: GEFOLGTE KANÄLE & STREAM RADAR -->
+      <section id="tab-followed" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>📺 Gefolgte Kanäle &amp; Live-Stream Radar</h2>
+            <p>Echtzeit-Übersicht deiner Lieblingskanäle mit interaktiver Hover-Live-Vorschau und 1-Klick-Aktionen.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="btnRefreshFollowedChannels" class="btn secondary">🔄 Aktualisieren</button>
+          </div>
+        </div>
+
+        <!-- RADAR CONTROLS & ADD BAR -->
+        <div class="card highlight-card">
+          <div class="followed-toolbar-row">
+            <div class="followed-search-box">
+              <input type="text" id="followedSearchInput" placeholder="🔍 Kanal suchen oder filtern...">
+            </div>
+            <div class="followed-filter-pills" id="followedFilterPills">
+              <button type="button" class="filter-pill active" data-filter="all">🌟 Alle (<span id="followedCountAll">0</span>)</button>
+              <button type="button" class="filter-pill" data-filter="live">🔴 Live (<span id="followedCountLive">0</span>)</button>
+              <button type="button" class="filter-pill" data-filter="favs">⭐ Favoriten (<span id="followedCountFavs">0</span>)</button>
+            </div>
+            <div class="followed-add-box">
+              <input type="text" id="followedAddChannelInput" placeholder="Kanal hinzufügen...">
+              <button type="button" id="followedAddChannelBtn" class="btn primary">➕ Merken</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CHANNELS GRID CONTAINER -->
+        <div class="followed-channels-grid" id="followedChannelsGrid">
+          <div class="loading-channels-hint">Lade Kanäle &amp; Live-Status...</div>
         </div>
       </section>
 

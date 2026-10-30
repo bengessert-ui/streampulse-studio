@@ -58,6 +58,8 @@ function switchToTab(tabId) {
   });
   if (tabId === 'tab-streamer') {
     loadStreamerDashboard();
+  } else if (tabId === 'tab-followed') {
+    loadFollowedChannels();
   } else if (tabId === 'tab-info') {
     refreshInfoTab();
   } else if (tabId === 'tab-soundboard') {
@@ -929,22 +931,36 @@ async function connectToChannel(chName) {
 }
 
 // LOAD VOICES & DISPLAYS & AUDIO DEVICES
-async function loadVoices() {
+async function loadVoices(customList) {
   try {
-    const res = await fetch('/api/voices');
-    const data = await res.json();
-    voicesList = data.voices || [];
+    let list = customList;
+    if (!Array.isArray(list) || list.length === 0) {
+      const res = await fetch('/api/voices');
+      if (res.ok) {
+        const data = await res.json();
+        list = data.voices;
+      }
+    }
+    if (Array.isArray(list) && list.length > 0) {
+      voicesList = list;
+      const sel = document.getElementById('voiceSelect');
+      if (sel) {
+        sel.innerHTML = '';
+        voicesList.forEach((v) => {
+          const opt = document.createElement('option');
+          opt.value = v.id;
+          opt.textContent = `${v.label || v.name || v.id} (${v.lang || 'de-DE'})`;
+          sel.appendChild(opt);
+        });
+      }
+    }
     const sel = document.getElementById('voiceSelect');
-    if (!sel) return;
-    sel.innerHTML = '';
-    voicesList.forEach((v) => {
-      const opt = document.createElement('option');
-      opt.value = v.id;
-      opt.textContent = `${v.label} (${v.lang})`;
-      sel.appendChild(opt);
-    });
-    if (settings.voice) sel.value = settings.voice;
-  } catch (e) {}
+    if (sel && settings.voice) {
+      sel.value = settings.voice;
+    }
+  } catch (e) {
+    console.warn('loadVoices error:', e);
+  }
 }
 
 async function loadDisplays() {
@@ -2138,6 +2154,215 @@ async function fetchAiSummary() {
   }
 }
 
+// ==========================================================================
+// FOLLOWED CHANNELS RADAR & HOVER STREAM PREVIEW CONTROLLER
+// ==========================================================================
+let allFollowedChannels = [];
+let currentFollowedFilter = 'all';
+let followedSearchQuery = '';
+
+async function loadFollowedChannels(forceRefresh = false) {
+  const grid = document.getElementById('followedChannelsGrid');
+  if (grid && (!allFollowedChannels || allFollowedChannels.length === 0)) {
+    grid.innerHTML = '<div class="loading-channels-hint">📡 Scanne gefolgte Kanäle &amp; Live-Streams...</div>';
+  }
+
+  try {
+    const res = await fetch('/api/channels/followed');
+    const data = await res.json();
+    if (data.ok && Array.isArray(data.channels)) {
+      allFollowedChannels = data.channels;
+    }
+  } catch (err) {
+    console.warn('[Followed] Fehler beim Laden:', err);
+  }
+
+  updateFollowedCounts();
+  renderFollowedChannels();
+}
+
+function updateFollowedCounts() {
+  const allCount = allFollowedChannels.length;
+  const liveCount = allFollowedChannels.filter((c) => c.isLive).length;
+  const favCount = allFollowedChannels.filter((c) => c.isFavorite).length;
+
+  const elAll = document.getElementById('followedCountAll');
+  const elLive = document.getElementById('followedCountLive');
+  const elFavs = document.getElementById('followedCountFavs');
+  const badge = document.getElementById('followedLiveCountBadge');
+
+  if (elAll) elAll.textContent = allCount;
+  if (elLive) elLive.textContent = liveCount;
+  if (elFavs) elFavs.textContent = favCount;
+  if (badge) {
+    badge.textContent = liveCount > 0 ? `${liveCount} Live` : 'Radar';
+    badge.style.background = liveCount > 0 ? '#ef4444' : 'rgba(255, 255, 255, 0.15)';
+    badge.style.color = '#fff';
+  }
+}
+
+function renderFollowedChannels() {
+  const grid = document.getElementById('followedChannelsGrid');
+  if (!grid) return;
+
+  const q = followedSearchQuery.trim().toLowerCase();
+  const filtered = allFollowedChannels.filter((c) => {
+    if (currentFollowedFilter === 'live' && !c.isLive) return false;
+    if (currentFollowedFilter === 'favs' && !c.isFavorite) return false;
+    if (q) {
+      const matchName = (c.displayName || '').toLowerCase().includes(q) || (c.login || '').toLowerCase().includes(q);
+      const matchGame = (c.gameName || '').toLowerCase().includes(q);
+      const matchTitle = (c.title || '').toLowerCase().includes(q);
+      if (!matchName && !matchGame && !matchTitle) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-channels-hint">
+        <p>Keine passenden Kanäle gefunden.</p>
+        <p style="font-size:12px; margin-top:6px; opacity:0.7;">Füge oben einfach einen beliebigen Kanalnamen hinzu oder melde dich im Twitch-Profil an!</p>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = '';
+  filtered.forEach((ch) => {
+    const card = document.createElement('div');
+    card.className = `followed-card ${ch.isLive ? 'is-live' : ''}`;
+
+    const thumbSrc = ch.thumbnailUrl || `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
+    const avatarLetter = (ch.displayName || ch.login || '?')[0].toUpperCase();
+    const viewersText = ch.isLive ? `🔴 LIVE (${Number(ch.viewerCount || 0).toLocaleString()})` : '⚫ Offline';
+
+    card.innerHTML = `
+      <div class="followed-thumb-wrap">
+        <img class="followed-thumb-img" src="${thumbSrc}" alt="${ch.displayName}" onerror="this.src='https://vod-secure.twitch.tv/_404/404_processing_320x180.png'">
+        <div class="followed-thumb-overlay">
+          <div class="followed-thumb-top">
+            <span class="followed-status-badge ${ch.isLive ? 'live' : 'offline'}">${viewersText}</span>
+            <button type="button" class="followed-fav-star-btn ${ch.isFavorite ? 'is-fav' : ''}" title="${ch.isFavorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}">
+              ${ch.isFavorite ? '★' : '☆'}
+            </button>
+          </div>
+          <div class="followed-hover-actions">
+            <button type="button" class="followed-hover-btn primary btn-quick-connect" title="Chat &amp; Vorlesen sofort verbinden">
+              💬 Chat &amp; TTS
+            </button>
+            <button type="button" class="followed-hover-btn btn-quick-inapp" title="In-App Stream einblenden">
+              📺 In-App
+            </button>
+            <button type="button" class="followed-hover-btn btn-quick-pip" title="Picture-in-Picture Stream öffnen">
+              🪟 PiP
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="followed-card-body">
+        <div class="followed-streamer-row">
+          <div class="followed-avatar-circle">${avatarLetter}</div>
+          <div class="followed-streamer-meta">
+            <div class="followed-streamer-name">@${ch.displayName || ch.login}</div>
+            <div class="followed-game-tag">${ch.gameName ? `🎮 ${ch.gameName}` : (ch.isLive ? '🎮 Twitch Stream' : 'Schläft')}</div>
+          </div>
+        </div>
+        <div class="followed-stream-title" title="${ch.title || ''}">${ch.title || 'Kein Stream-Titel aktiv'}</div>
+      </div>
+
+      <div class="followed-card-footer">
+        <button type="button" class="footer-btn btn-footer-connect">💬 Verbinden</button>
+        <button type="button" class="footer-btn btn-footer-external">🔗 Twitch.tv ↗</button>
+      </div>
+    `;
+
+    const favBtn = card.querySelector('.followed-fav-star-btn');
+    if (favBtn) {
+      favBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await toggleChannelFavorite(ch.login, ch.isFavorite);
+      });
+    }
+
+    const connectBtn1 = card.querySelector('.btn-quick-connect');
+    if (connectBtn1) {
+      connectBtn1.addEventListener('click', (e) => {
+        e.stopPropagation();
+        connectToChannel(ch.login);
+        switchToTab('tab-voice');
+      });
+    }
+
+    const inAppBtn = card.querySelector('.btn-quick-inapp');
+    if (inAppBtn) {
+      inAppBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        updateInAppStreamState(true, ch.login);
+        showToast(`📺 Stream #${ch.login} in der App geladen!`, '#00f5d4');
+      });
+    }
+
+    const pipBtn = card.querySelector('.btn-quick-pip');
+    if (pipBtn) {
+      pipBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await fetch('/api/stream-pip/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel: ch.login })
+        });
+        showToast(`🪟 Picture-in-Picture für #${ch.login} geöffnet!`, '#00f5d4');
+      });
+    }
+
+    const footerConnect = card.querySelector('.btn-footer-connect');
+    if (footerConnect) {
+      footerConnect.addEventListener('click', (e) => {
+        e.stopPropagation();
+        connectToChannel(ch.login);
+      });
+    }
+
+    const footerExt = card.querySelector('.btn-footer-external');
+    if (footerExt) {
+      footerExt.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await fetch('/api/open-external', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: `https://twitch.tv/${ch.login}` })
+        });
+      });
+    }
+
+    grid.appendChild(card);
+  });
+}
+
+async function toggleChannelFavorite(channelLogin, currentlyFav) {
+  const url = currentlyFav ? '/api/channels/followed/remove' : '/api/channels/followed/add';
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: channelLogin })
+    });
+    if (res.ok) {
+      const idx = allFollowedChannels.findIndex((c) => c.login.toLowerCase() === channelLogin.toLowerCase());
+      if (idx !== -1) {
+        allFollowedChannels[idx].isFavorite = !currentlyFav;
+      }
+      updateFollowedCounts();
+      renderFollowedChannels();
+      showToast(currentlyFav ? `Kanal #${channelLogin} aus Favoriten entfernt` : `⭐ #${channelLogin} zu Favoriten hinzugefügt!`);
+    }
+  } catch (err) {
+    showToast('Fehler beim Aktualisieren: ' + err.message, '#ef4444');
+  }
+}
+
 // BIND ALL UI CONTROLS
 function bindUIEvents() {
   // Channel connect
@@ -2158,6 +2383,51 @@ function bindUIEvents() {
       showToast(`⭐ #${ch} als Favorit gespeichert!`);
     }
   });
+
+  // Followed Channels & Radar Events
+  const searchFollowed = document.getElementById('followedSearchInput');
+  if (searchFollowed) {
+    searchFollowed.addEventListener('input', (e) => {
+      followedSearchQuery = e.target.value;
+      renderFollowedChannels();
+    });
+  }
+
+  document.querySelectorAll('#followedFilterPills .filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('#followedFilterPills .filter-pill').forEach((p) => p.classList.remove('active'));
+      pill.classList.add('active');
+      currentFollowedFilter = pill.dataset.filter || 'all';
+      renderFollowedChannels();
+    });
+  });
+
+  const addFollowedBtn = document.getElementById('followedAddChannelBtn');
+  const addFollowedInput = document.getElementById('followedAddChannelInput');
+  const handleAddFollowed = async () => {
+    if (!addFollowedInput) return;
+    const val = cleanChannelInput(addFollowedInput.value);
+    if (!val) return;
+    addFollowedInput.value = '';
+    await toggleChannelFavorite(val, false);
+    await loadFollowedChannels(true);
+  };
+  if (addFollowedBtn) addFollowedBtn.addEventListener('click', handleAddFollowed);
+  if (addFollowedInput) {
+    addFollowedInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleAddFollowed();
+    });
+  }
+
+  const btnRefreshFollowed = document.getElementById('btnRefreshFollowedChannels');
+  if (btnRefreshFollowed) {
+    btnRefreshFollowed.addEventListener('click', async () => {
+      btnRefreshFollowed.classList.add('spinning');
+      await loadFollowedChannels(true);
+      setTimeout(() => btnRefreshFollowed.classList.remove('spinning'), 500);
+      showToast('Live-Status aktualisiert!');
+    });
+  }
 
   // Topbar quick actions
   document.getElementById('quickPopupToggleBtn').addEventListener('click', () => {
@@ -3562,7 +3832,7 @@ function connectWebSocket() {
           if (list) list.innerHTML = '';
           payload.data.history.slice(-40).forEach((m) => appendLiveChatMessage(m));
         }
-        loadVoices();
+        loadVoices(payload.data.voices);
         loadDisplays();
         loadAudioDevices();
       } else if (payload.type === 'status') {
@@ -3747,5 +4017,7 @@ setInterval(async () => {
   } catch (e) {}
 }, 3000);
 
+loadVoices();
+loadFollowedChannels();
 bindUIEvents();
 connectWebSocket();

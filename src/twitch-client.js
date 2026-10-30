@@ -955,6 +955,107 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
+  async getFollowedChannels() {
+    const settings = settingsManager.get();
+    let channels = [];
+    const favorites = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels : [];
+
+    // 1. If logged in with Twitch token, fetch official followed channels from Helix
+    if (this.isAuthenticated && this.authInfo && this.authInfo.userId) {
+      try {
+        const { headers } = await this.getHelixHeaders();
+        const res = await fetch(`https://api.twitch.tv/helix/channels/followed?user_id=${encodeURIComponent(this.authInfo.userId)}&first=100`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.data)) {
+            channels = data.data.map((item) => ({
+              id: item.broadcaster_id,
+              login: item.broadcaster_login,
+              displayName: item.broadcaster_name,
+              followedAt: item.followed_at,
+              isFavorite: favorites.includes(item.broadcaster_login.toLowerCase())
+            }));
+          }
+        }
+      } catch (err) {
+        console.warn('[Twitch] Gefolgte Kanäle via Helix abrufen fehlgeschlagen:', err.message);
+      }
+    }
+
+    // 2. If no channels from Helix (guest mode or unauthenticated), populate with favorites + default channels
+    if (channels.length === 0) {
+      const defaultList = ['crew_sun79', 'montanablack', 'trymacs', 'papaplatte', 'eliasn97'];
+      const combined = Array.from(new Set([...favorites, ...defaultList]));
+      channels = combined.map((ch) => ({
+        id: null,
+        login: ch.toLowerCase(),
+        displayName: ch,
+        isFavorite: favorites.includes(ch.toLowerCase())
+      }));
+    }
+
+    // 3. Enrich live status for channels
+    if (this.isAuthenticated && this.authInfo) {
+      try {
+        const { headers } = await this.getHelixHeaders();
+        const logins = channels.map((c) => c.login);
+        const queryParams = logins.slice(0, 100).map((l) => `user_login=${encodeURIComponent(l)}`).join('&');
+        if (queryParams) {
+          const streamsRes = await fetch(`https://api.twitch.tv/helix/streams?${queryParams}`, { headers });
+          if (streamsRes.ok) {
+            const streamsData = await streamsRes.json();
+            const liveMap = new Map();
+            if (streamsData && Array.isArray(streamsData.data)) {
+              streamsData.data.forEach((s) => liveMap.set(s.user_login.toLowerCase(), s));
+            }
+
+            channels.forEach((ch) => {
+              const live = liveMap.get(ch.login.toLowerCase());
+              if (live) {
+                ch.isLive = true;
+                ch.viewerCount = live.viewer_count;
+                ch.gameName = live.game_name || 'Just Chatting';
+                ch.title = live.title || '';
+                ch.startedAt = live.started_at;
+                ch.thumbnailUrl = live.thumbnail_url
+                  ? live.thumbnail_url.replace('{width}', '440').replace('{height}', '248')
+                  : `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
+              } else {
+                ch.isLive = false;
+                ch.viewerCount = 0;
+                ch.gameName = '';
+                ch.title = 'Offline';
+                ch.thumbnailUrl = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('[Twitch] Streams status enrichment error:', e.message);
+      }
+    } else {
+      channels.forEach((ch) => {
+        ch.isLive = false;
+        ch.viewerCount = 0;
+        ch.gameName = '';
+        ch.title = '';
+        ch.thumbnailUrl = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
+      });
+    }
+
+    // Sort: Live streams first (by viewer count descending), then favorites, then alphabetical
+    channels.sort((a, b) => {
+      if (a.isLive && !b.isLive) return -1;
+      if (!a.isLive && b.isLive) return 1;
+      if (a.isLive && b.isLive) return (b.viewerCount || 0) - (a.viewerCount || 0);
+      if (a.isFavorite && !b.isFavorite) return -1;
+      if (!a.isFavorite && b.isFavorite) return 1;
+      return a.displayName.localeCompare(b.displayName);
+    });
+
+    return channels;
+  }
+
   generateUserColor(username) {
     const colors = [
       '#FF4500', '#2E8B57', '#00CED1', '#FF69B4', '#1E90FF',

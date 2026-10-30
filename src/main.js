@@ -5,6 +5,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const { startServer, registerWindowControllers, triggerEmergencyStop } = require('./server');
 const settingsManager = require('./settings-manager');
+const twitchManager = require('./twitch-client');
 
 let mainWindow = null;
 let overlayWindow = null;

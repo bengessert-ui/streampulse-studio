@@ -540,12 +540,51 @@ app.post('/api/channel', async (req, res) => {
     const updated = settingsManager.save({ channel: clean, favoriteChannels: currentFavs });
     broadcast('settingsUpdated', updated);
 
-    const force = twitchManager.currentChannel !== clean;
-    await twitchManager.connect(clean, force);
+    await twitchManager.connect(clean, true);
     broadcast('status', twitchManager.getStatus());
     res.json({ ok: true, success: true, channel: clean, status: twitchManager.getStatus() });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
+  }
+});
+
+app.get('/api/channels/followed', async (req, res) => {
+  try {
+    const list = await twitchManager.getFollowedChannels();
+    res.json({ ok: true, channels: list });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/channels/followed/add', (req, res) => {
+  try {
+    const raw = req.body && req.body.channel;
+    const clean = twitchManager.extractChannelName(raw);
+    if (!clean) return res.status(400).json({ ok: false, error: 'Ungültiger Kanalname' });
+    const currentFavs = settingsManager.get().favoriteChannels || [];
+    if (!currentFavs.includes(clean)) {
+      currentFavs.unshift(clean);
+    }
+    const updated = settingsManager.save({ favoriteChannels: currentFavs });
+    broadcast('settingsUpdated', updated);
+    res.json({ ok: true, favoriteChannels: currentFavs });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/channels/followed/remove', (req, res) => {
+  try {
+    const raw = req.body && req.body.channel;
+    const clean = twitchManager.extractChannelName(raw);
+    if (!clean) return res.status(400).json({ ok: false, error: 'Ungültiger Kanalname' });
+    const currentFavs = (settingsManager.get().favoriteChannels || []).filter((c) => c !== clean);
+    const updated = settingsManager.save({ favoriteChannels: currentFavs });
+    broadcast('settingsUpdated', updated);
+    res.json({ ok: true, favoriteChannels: currentFavs });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
   }
 });
 
