@@ -7,6 +7,11 @@ const twitchManager = require('./twitch-client');
 const settingsManager = require('./settings-manager');
 const emotesManager = require('./emotes-manager');
 const updateManager = require('./update-manager');
+const soundboardManager = require('./soundboard-manager');
+const botManager = require('./bot-manager');
+const statsManager = require('./stats-manager');
+const obsManager = require('./obs-manager');
+const chatSummarizer = require('./chat-summarizer');
 const { TtsEngine, GERMAN_VOICES } = require('./tts-engine');
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3333;
@@ -75,11 +80,31 @@ twitchManager.on('authSuccess', (authData) => {
   broadcast('status', twitchManager.getStatus());
 });
 
+// Hook up Soundboard, Bot, Stats & OBS event broadcasts
+soundboardManager.on('playSound', (soundData) => broadcast('playSound', soundData));
+botManager.on('botReply', (replyData) => broadcast('botReply', replyData));
+botManager.on('timerFired', (timerData) => broadcast('timerFired', timerData));
+statsManager.on('statsUpdated', (statsData) => broadcast('statsUpdated', statsData));
+obsManager.on('status', (obsStatus) => broadcast('obsStatus', obsStatus));
+
+// Start bot background interval timers
+botManager.init();
+
 twitchManager.on('chatMessage', (msg) => {
   recentMessages.push(msg);
   if (recentMessages.length > MAX_RECENT) {
     recentMessages.shift();
   }
+
+  // Update live stream statistics
+  statsManager.recordMessage(msg);
+
+  // Check Soundboard triggers
+  soundboardManager.checkChatForTrigger(msg.message, msg);
+
+  // Check Bot commands
+  botManager.checkMessage(msg.message, msg);
+
   broadcast('chatMessage', msg);
 });
 
@@ -124,6 +149,9 @@ app.post('/api/settings', async (req, res) => {
   if (windowControllers.updateAutostart) {
     windowControllers.updateAutostart(updated);
   }
+  if (windowControllers.updateHotkeys) {
+    windowControllers.updateHotkeys(updated);
+  }
 
   // If manual token was updated, validate & reconnect
   if (req.body && req.body.authOAuthToken !== undefined && req.body.authOAuthToken !== prevAuthToken) {
@@ -136,6 +164,122 @@ app.post('/api/settings', async (req, res) => {
   }
 
   res.json({ ok: true, success: true, settings: updated });
+});
+
+// ==========================================================================
+// STREAMPULSE - NEW API ENDPOINTS: SOUNDBOARD, BOT, STATS, OBS, AI SUMMARY
+// ==========================================================================
+
+// Soundboard API
+app.get('/api/soundboard/sounds', (req, res) => {
+  res.json(soundboardManager.getAllSounds());
+});
+
+app.post('/api/soundboard/play', (req, res) => {
+  const { soundId, isManual } = req.body || {};
+  const result = soundboardManager.triggerSound(soundId, 'Streamer', isManual !== false);
+  res.json(result);
+});
+
+app.post('/api/soundboard/custom', (req, res) => {
+  const created = soundboardManager.addCustomSound(req.body || {});
+  broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+  res.json({ ok: true, sound: created });
+});
+
+app.delete('/api/soundboard/custom/:id', (req, res) => {
+  soundboardManager.deleteCustomSound(req.params.id);
+  broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+  res.json({ ok: true });
+});
+
+// Chat-Bot & Befehle API
+app.get('/api/bot/commands', (req, res) => {
+  res.json(botManager.getCommands());
+});
+
+app.post('/api/bot/commands', (req, res) => {
+  const saved = botManager.saveCommands(req.body.commands || []);
+  res.json({ ok: true, commands: saved });
+});
+
+app.get('/api/bot/timers', (req, res) => {
+  res.json(botManager.getTimers());
+});
+
+app.post('/api/bot/timers', (req, res) => {
+  const saved = botManager.saveTimers(req.body.timers || []);
+  res.json({ ok: true, timers: saved });
+});
+
+// Live-Stream Statistiken API
+app.get('/api/stats', (req, res) => {
+  res.json(statsManager.getStats());
+});
+
+app.post('/api/stats/reset', (req, res) => {
+  statsManager.reset();
+  broadcast('statsUpdated', statsManager.getStats());
+  res.json({ ok: true });
+});
+
+// OBS Studio WebSocket Integration API
+app.get('/api/obs/status', (req, res) => {
+  res.json(obsManager.getStatus());
+});
+
+app.post('/api/obs/connect', (req, res) => {
+  obsManager.connect();
+  res.json({ ok: true });
+});
+
+app.post('/api/obs/disconnect', (req, res) => {
+  obsManager.disconnect();
+  res.json({ ok: true });
+});
+
+app.post('/api/obs/scene', async (req, res) => {
+  try {
+    await obsManager.setScene(req.body.sceneName);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/stream', async (req, res) => {
+  try {
+    const active = await obsManager.toggleStream();
+    res.json({ ok: true, active });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/record', async (req, res) => {
+  try {
+    const active = await obsManager.toggleRecord();
+    res.json({ ok: true, active });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// KI-Chat-Zusammenfassung API
+app.post('/api/chat/summarize', (req, res) => {
+  const channel = settingsManager.get().channel || 'Streamer';
+  const summary = chatSummarizer.summarize(recentMessages, channel);
+  res.json({ ok: true, summary });
+});
+
+// Emergency Stop API
+function triggerEmergencyStop() {
+  broadcast('emergencyStop', { timestamp: Date.now() });
+}
+
+app.post('/api/tts/emergency-stop', (req, res) => {
+  triggerEmergencyStop();
+  res.json({ ok: true });
 });
 
 // Multi-Channel Tabs API
@@ -693,10 +837,16 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({
     type: 'init',
     data: {
-      version: pkg.version || '2.5.0',
+      version: pkg.version || '3.0.0',
+      productName: pkg.productName || 'StreamPulse Studio',
       settings: settingsManager.get(),
       status: twitchManager.getStatus(),
       updateStatus: updateManager.getStatus(),
+      soundboardSounds: soundboardManager.getAllSounds(),
+      botCommands: botManager.getCommands(),
+      botTimers: botManager.getTimers(),
+      stats: statsManager.getStats(),
+      obsStatus: obsManager.getStatus(),
       history: recentMessages,
       voices: GERMAN_VOICES
     }
@@ -762,7 +912,8 @@ module.exports = {
   app,
   server,
   startServer,
-  registerWindowControllers
+  registerWindowControllers,
+  triggerEmergencyStop
 };
 
 if (require.main === module) {

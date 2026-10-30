@@ -1,9 +1,9 @@
-const { app, BrowserWindow, session, screen, shell, Tray, Menu } = require('electron');
+const { app, BrowserWindow, session, screen, shell, Tray, Menu, globalShortcut } = require('electron');
 const path = require('path');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-const { startServer, registerWindowControllers } = require('./server');
+const { startServer, registerWindowControllers, triggerEmergencyStop } = require('./server');
 const settingsManager = require('./settings-manager');
 
 let mainWindow = null;
@@ -98,16 +98,83 @@ function computePopupBounds(settings) {
   return { x, y, width, height };
 }
 
+function registerGlobalHotkeys(settings) {
+  try {
+    globalShortcut.unregisterAll();
+    if (!settings || settings.hotkeysEnabled === false) {
+      return;
+    }
+
+    const muteKey = settings.hotkeyEmergencyMute || 'F8';
+    const overlayKey = settings.hotkeyToggleOverlay || 'F9';
+    const clipKey = settings.hotkeyCreateClip || 'F10';
+    const pauseKey = settings.hotkeyPauseResumeTTS || 'F7';
+
+    // Emergency Stop / Mute (F8)
+    if (muteKey) {
+      try {
+        globalShortcut.register(muteKey, () => {
+          console.log(`[Hotkeys] ${muteKey} gedrückt: Notfall-Mute / TTS Stop!`);
+          if (typeof triggerEmergencyStop === 'function') {
+            triggerEmergencyStop();
+          }
+        });
+      } catch (e) {}
+    }
+
+    // Toggle Overlay (F9)
+    if (overlayKey) {
+      try {
+        globalShortcut.register(overlayKey, () => {
+          console.log(`[Hotkeys] ${overlayKey} gedrückt: Overlay umschalten`);
+          toggleOverlayWindow();
+        });
+      } catch (e) {}
+    }
+
+    // Create Clip (F10)
+    if (clipKey) {
+      try {
+        globalShortcut.register(clipKey, async () => {
+          console.log(`[Hotkeys] ${clipKey} gedrückt: Sofort-Clip erstellen`);
+          try {
+            const twitchManager = require('./twitch-client');
+            if (twitchManager && typeof twitchManager.createClip === 'function') {
+              await twitchManager.createClip();
+            }
+          } catch (e) {
+            console.warn('[Hotkeys] Clip creation error:', e);
+          }
+        });
+      } catch (e) {}
+    }
+
+    // Pause/Resume TTS (F7)
+    if (pauseKey) {
+      try {
+        globalShortcut.register(pauseKey, () => {
+          const current = settingsManager.get();
+          const nextState = !current.ttsEnabled;
+          settingsManager.save({ ttsEnabled: nextState });
+          console.log(`[Hotkeys] ${pauseKey} gedrückt: TTS ist nun ${nextState ? 'AKTIV' : 'PAUSIERT'}`);
+        });
+      } catch (e) {}
+    }
+  } catch (err) {
+    console.warn('[Hotkeys] Error registering shortcuts:', err.message);
+  }
+}
+
 async function createMainWindow() {
   const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
   const settings = settingsManager.get();
 
   mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 900,
-    minWidth: 1020,
-    minHeight: 700,
-    title: 'Twitch Chat TTS, Übersetzer & Mod-Suite v2.1',
+    width: 1380,
+    height: 920,
+    minWidth: 1040,
+    minHeight: 720,
+    title: 'StreamPulse Studio v3.0 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -173,7 +240,7 @@ function createTray() {
   const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
   try {
     tray = new Tray(iconPath);
-    tray.setToolTip('Twitch Chat TTS, Popups & Stream Suite');
+    tray.setToolTip('StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite');
     updateTrayMenu();
 
     tray.on('double-click', () => {
@@ -202,7 +269,7 @@ function updateTrayMenu() {
   if (!tray) return;
   const settings = settingsManager.get();
   const contextMenu = Menu.buildFromTemplate([
-    { label: '🎙️ Twitch Chat TTS v2.1', enabled: false },
+    { label: '⚡ StreamPulse Studio v3.0', enabled: false },
     { label: `Kanal: #${settings.channel || 'crew_sun79'}`, enabled: false },
     { type: 'separator' },
     {
@@ -632,6 +699,7 @@ registerWindowControllers({
   closeAuthWindow: closeAuthWindow,
   updateTray: updateTrayMenu,
   updateAutostart: updateAutostartSettings,
+  updateHotkeys: registerGlobalHotkeys,
   appQuit: () => {
     isQuitting = true;
     app.quit();
@@ -640,6 +708,12 @@ registerWindowControllers({
 
 app.on('before-quit', () => {
   isQuitting = true;
+});
+
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll();
+  } catch (e) {}
 });
 
 app.whenReady().then(async () => {
@@ -658,6 +732,7 @@ app.whenReady().then(async () => {
 
   const initialSettings = settingsManager.get();
   updateAutostartSettings(initialSettings);
+  registerGlobalHotkeys(initialSettings);
   createTray();
   await checkTwitchSessionCookies();
 

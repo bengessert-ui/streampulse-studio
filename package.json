@@ -1,9 +1,9 @@
 {
-  "name": "twitch-chat-tts",
-  "productName": "Twitch Chat TTS",
-  "version": "2.5.0",
-  "description": "Twitch Chat TTS Vorleser, Übersetzer, On-Screen Popups, Rahmenloses Overlay & Mod-Suite",
-  "author": "TwitchChatTTS",
+  "name": "streampulse-studio",
+  "productName": "StreamPulse Studio",
+  "version": "3.0.0",
+  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 35+ Soundboard, Chat-Bot, Popups, Overlay & OBS Studio Regie",
+  "author": "StreamPulse",
   "repository": {
     "type": "git",
     "url": "https://github.com/bengessert-ui/twitch-chat-tts.git"
@@ -18,8 +18,8 @@
     "build:all": "electron-builder --win nsis portable"
   },
   "build": {
-    "appId": "com.twitch.tts.translator",
-    "productName": "Twitch Chat TTS",
+    "appId": "com.streampulse.studio",
+    "productName": "StreamPulse Studio",
     "publish": [
       {
         "provider": "github",
@@ -53,13 +53,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Twitch Chat TTS",
+      "shortcutName": "StreamPulse Studio",
       "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
     "portable": {
-      "artifactName": "Twitch-Chat-TTS-Portable.exe"
+      "artifactName": "StreamPulse-Studio-Portable.exe"
     },
     "files": [
       "src/**/*",

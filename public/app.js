@@ -60,6 +60,14 @@ function switchToTab(tabId) {
     loadStreamerDashboard();
   } else if (tabId === 'tab-info') {
     refreshInfoTab();
+  } else if (tabId === 'tab-soundboard') {
+    renderSoundboard();
+  } else if (tabId === 'tab-bot') {
+    refreshBotTab();
+  } else if (tabId === 'tab-stats') {
+    refreshStatsTab();
+  } else if (tabId === 'tab-obs') {
+    refreshObsTab();
   }
 }
 
@@ -547,6 +555,31 @@ function populateSettingsUI(s) {
   setCheck('autoCheckUpdatesToggle', s.autoCheckUpdates !== false);
   setVal('infoRepoInput', s.updateRepo || 'bengessert-ui/twitch-chat-tts');
   setCheck('infoAutoCheckToggle', s.autoCheckUpdates !== false);
+
+  // Soundboard & Master Volume
+  setVal('soundboardVolumeSlider', s.soundboardVolume ?? 80);
+  setText('soundboardVolumeVal', `${s.soundboardVolume ?? 80}%`);
+  setVal('soundboardCooldownInput', s.soundboardCooldown ?? 4);
+  setVal('soundboardRoleSelect', s.soundboardRole || 'all');
+  setCheck('soundboardChatTriggersToggle', s.soundboardChatTriggersEnabled !== false);
+  if (window.soundEngine) {
+    window.soundEngine.setVolume((s.soundboardVolume ?? 80) / 100);
+  }
+
+  // Rollen & Berechtigungen & Anti-Spam
+  setVal('ttsAllowedRolesSelect', s.ttsAllowedRoles || 'all');
+  setVal('ttsMaxPerUserPerMinuteInput', s.ttsMaxPerUserPerMinute || 0);
+  setCheck('ttsChannelPointsOnlyToggle', !!s.ttsChannelPointsOnly);
+  setVal('ttsChannelPointsRewardTitleInput', s.ttsChannelPointsRewardTitle || '');
+
+  // OBS Studio Einstellungen
+  setVal('obsHostInput', s.obsHost || 'localhost');
+  setVal('obsPortInput', s.obsPort || 4455);
+  setVal('obsPasswordInput', s.obsPassword || '');
+  setCheck('obsAutoConnectToggle', !!s.obsAutoConnect);
+
+  // Globale Tastatur-Hotkeys
+  setCheck('hotkeysEnabledToggle', s.hotkeysEnabled !== false);
 
   // Chat Addons & Emotes
   setCheck('emotes7tvToggle', s.emotes7tv !== false);
@@ -1362,7 +1395,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '2.5.0';
+let currentAppVersion = '3.0.0';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 
@@ -1390,7 +1423,7 @@ function updateAppVersionUI(ver) {
 
   const navInfoSubtext = document.getElementById('navInfoSubtext');
   if (navInfoSubtext && !navInfoSubtext.dataset.hasUpdate) {
-    navInfoSubtext.textContent = `Version ${vText} & Updates`;
+    navInfoSubtext.textContent = vText;
   }
 }
 
@@ -1693,6 +1726,415 @@ async function executeUpdateInstall() {
         b.textContent = '🔄 Jetzt neu starten & Installation abschließen';
       }
     });
+  }
+}
+
+// ==========================================================================
+// STREAMPULSE - SOUNDBOARD, BOT, STATS, OBS & AI SUMMARY CONTROLLERS
+// ==========================================================================
+
+// --- SOUNDBOARD CONTROLLER ---
+let allSoundboardSounds = [];
+let currentSoundCat = 'all';
+let currentSoundSearch = '';
+
+function renderSoundboard(sounds = allSoundboardSounds, cat = currentSoundCat, query = currentSoundSearch) {
+  if (Array.isArray(sounds) && sounds.length > 0) {
+    allSoundboardSounds = sounds;
+  }
+  const grid = document.getElementById('soundboardGrid');
+  if (!grid) return;
+
+  const q = String(query || '').toLowerCase().trim();
+  const filtered = allSoundboardSounds.filter((s) => {
+    const matchesCat = cat === 'all' || s.category === cat;
+    if (!matchesCat) return false;
+    if (!q) return true;
+    const nameMatch = (s.name || '').toLowerCase().includes(q);
+    const triggerMatch = Array.isArray(s.triggers) && s.triggers.some((t) => t.toLowerCase().includes(q));
+    return nameMatch || triggerMatch;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 24px; text-align: center;">Keine Sounds gefunden.</div>';
+    return;
+  }
+
+  grid.innerHTML = '';
+  filtered.forEach((snd) => {
+    const card = document.createElement('div');
+    card.className = 'sound-card';
+    card.dataset.soundId = snd.id;
+
+    const mainTrigger = Array.isArray(snd.triggers) && snd.triggers.length > 0 ? snd.triggers[0] : '!sound';
+
+    card.innerHTML = `
+      <div class="sound-card-header">
+        <span class="sound-card-icon">${snd.icon || '🔊'}</span>
+        <span class="sound-play-badge">▶️ Play</span>
+      </div>
+      <div class="sound-card-name" title="${snd.name}">${snd.name}</div>
+      <span class="sound-card-trigger" title="Chat-Befehl">${mainTrigger}</span>
+    `;
+
+    card.addEventListener('click', () => {
+      if (window.soundEngine) {
+        window.soundEngine.playSound(snd);
+      }
+      card.classList.add('playing');
+      setTimeout(() => card.classList.remove('playing'), 600);
+
+      fetch('/api/soundboard/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ soundId: snd.id, isManual: true })
+      }).catch(() => {});
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+async function refreshSoundboardTab() {
+  try {
+    const res = await fetch('/api/soundboard/sounds');
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      allSoundboardSounds = data;
+      renderSoundboard();
+    }
+  } catch (e) {
+    console.warn('Soundboard load error:', e);
+  }
+}
+
+// --- BOT & COMMANDS CONTROLLER ---
+let currentBotCommands = [];
+let currentBotTimers = [];
+
+function renderBotCommands(commands = currentBotCommands) {
+  currentBotCommands = commands || [];
+  const list = document.getElementById('botCommandsList');
+  if (!list) return;
+
+  if (currentBotCommands.length === 0) {
+    list.innerHTML = '<div class="hint" style="padding:16px; text-align:center;">Keine Chat-Befehle vorhanden. Klicke oben auf "+ Neuer Befehl".</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  currentBotCommands.forEach((cmd, idx) => {
+    const item = document.createElement('div');
+    item.className = 'leaderboard-item';
+    item.innerHTML = `
+      <div style="font-family:'JetBrains Mono', monospace; font-weight:800; color:var(--accent); min-width:80px;">${cmd.trigger}</div>
+      <div style="flex:1; font-size:12px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${cmd.response}</div>
+      <span class="hint">${cmd.cooldown || 5}s CD</span>
+      <button type="button" class="q-btn danger delete-cmd-btn" data-idx="${idx}" title="Löschen" style="margin-left:8px;">🗑️</button>
+    `;
+    item.querySelector('.delete-cmd-btn').addEventListener('click', () => {
+      currentBotCommands.splice(idx, 1);
+      saveBotCommands();
+    });
+    list.appendChild(item);
+  });
+}
+
+function renderBotTimers(timers = currentBotTimers) {
+  currentBotTimers = timers || [];
+  const list = document.getElementById('botTimersList');
+  if (!list) return;
+
+  if (currentBotTimers.length === 0) {
+    list.innerHTML = '<div class="hint" style="padding:16px; text-align:center;">Keine Intervall-Timer eingerichtet.</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  currentBotTimers.forEach((t, idx) => {
+    const item = document.createElement('div');
+    item.className = 'leaderboard-item';
+    item.innerHTML = `
+      <input type="checkbox" class="timer-enable-chk" ${t.enabled ? 'checked' : ''} data-idx="${idx}">
+      <div style="font-weight:700; color:#fff; min-width:120px;">${t.name}</div>
+      <div style="flex:1; font-size:12px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.message}</div>
+      <span class="hint">alle ${t.intervalMinutes || 20}m</span>
+      <button type="button" class="q-btn danger delete-timer-btn" data-idx="${idx}" title="Löschen" style="margin-left:8px;">🗑️</button>
+    `;
+    item.querySelector('.timer-enable-chk').addEventListener('change', (e) => {
+      currentBotTimers[idx].enabled = e.target.checked;
+      saveBotTimers();
+    });
+    item.querySelector('.delete-timer-btn').addEventListener('click', () => {
+      currentBotTimers.splice(idx, 1);
+      saveBotTimers();
+    });
+    list.appendChild(item);
+  });
+}
+
+async function saveBotCommands() {
+  renderBotCommands();
+  try {
+    await fetch('/api/bot/commands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commands: currentBotCommands })
+    });
+    showToast('✅ Chat-Befehle gespeichert!');
+  } catch (e) {}
+}
+
+async function saveBotTimers() {
+  renderBotTimers();
+  try {
+    await fetch('/api/bot/timers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timers: currentBotTimers })
+    });
+    showToast('✅ Intervall-Timer gespeichert!');
+  } catch (e) {}
+}
+
+async function refreshBotTab() {
+  try {
+    const [cRes, tRes] = await Promise.all([
+      fetch('/api/bot/commands'),
+      fetch('/api/bot/timers')
+    ]);
+    const cmds = await cRes.json();
+    const tmrs = await tRes.json();
+    renderBotCommands(cmds);
+    renderBotTimers(tmrs);
+  } catch (e) {}
+}
+
+// --- STREAM-STATISTIKEN CONTROLLER ---
+let statsSessionStart = Date.now();
+
+function formatDuration(sec) {
+  const s = Math.floor(sec || 0);
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(hrs)}:${p(mins)}:${p(secs)}`;
+}
+
+function updateStatsUI(st) {
+  if (!st) return;
+  if (st.sessionStartTime) statsSessionStart = st.sessionStartTime;
+
+  setText('statsTotalMsgsVal', st.totalMessages || 0);
+  setText('statsMpmVal', (st.messagesPerMinute || 0).toFixed(1));
+  setText('statsChattersVal', st.uniqueChattersCount || 0);
+
+  // Leaderboard
+  const lbList = document.getElementById('statsLeaderboardList');
+  if (lbList && Array.isArray(st.topChatters)) {
+    if (st.topChatters.length === 0) {
+      lbList.innerHTML = '<div class="hint" style="padding:14px; text-align:center;">Noch keine Chat-Aktivität aufgezeichnet.</div>';
+    } else {
+      lbList.innerHTML = '';
+      st.topChatters.forEach((ch, idx) => {
+        const item = document.createElement('div');
+        item.className = 'leaderboard-item';
+        let badgeIcon = '';
+        if (ch.badges?.isBroadcaster) badgeIcon = '👑';
+        else if (ch.badges?.isMod) badgeIcon = '⚔️';
+        else if (ch.badges?.isVip) badgeIcon = '💎';
+        else if (ch.badges?.isSub) badgeIcon = '⭐';
+
+        item.innerHTML = `
+          <span class="leaderboard-rank">${idx + 1}.</span>
+          <span class="leaderboard-name" style="color:${ch.color || '#fff'}">${badgeIcon} ${ch.displayName || ch.username}</span>
+          <span class="leaderboard-count">${ch.count} Nachrichten</span>
+        `;
+        lbList.appendChild(item);
+      });
+    }
+  }
+
+  // Emotes Wall
+  const emList = document.getElementById('statsEmotesList');
+  if (emList && Array.isArray(st.topEmotes)) {
+    if (st.topEmotes.length === 0) {
+      emList.innerHTML = '<div class="hint" style="padding:14px; text-align:center;">Noch keine Emotes verwendet.</div>';
+    } else {
+      emList.innerHTML = '';
+      st.topEmotes.forEach((em) => {
+        const item = document.createElement('div');
+        item.className = 'leaderboard-item';
+        const imgHtml = em.url ? `<img src="${em.url}" style="width:24px; height:24px; object-fit:contain; vertical-align:middle;">` : '🌟';
+        item.innerHTML = `
+          <span>${imgHtml}</span>
+          <strong style="flex:1; font-family:'JetBrains Mono', monospace; font-size:12px; color:#cbd5e1;">${em.code}</strong>
+          <span class="leaderboard-count">${em.count}x</span>
+        `;
+        emList.appendChild(item);
+      });
+    }
+  }
+}
+
+async function refreshStatsTab() {
+  try {
+    const res = await fetch('/api/stats');
+    const json = await res.json();
+    updateStatsUI(json);
+  } catch (e) {}
+}
+
+// Live uptime timer ticker
+setInterval(() => {
+  const diffSec = Math.max(0, Math.floor((Date.now() - statsSessionStart) / 1000));
+  const el = document.getElementById('statsUptimeVal');
+  if (el) el.textContent = formatDuration(diffSec);
+}, 1000);
+
+// --- OBS STUDIO CONTROLLER ---
+function updateObsUI(obs) {
+  if (!obs) return;
+  const badge = document.getElementById('obsConnectionBadge');
+  const connBtn = document.getElementById('btnConnectObs');
+  const disconnBtn = document.getElementById('btnDisconnectObs');
+  const sceneText = document.getElementById('obsActiveSceneText');
+  const scenesGrid = document.getElementById('obsScenesGrid');
+  const streamBtn = document.getElementById('btnObsToggleStream');
+  const recBtn = document.getElementById('btnObsToggleRecord');
+
+  if (obs.connected) {
+    if (badge) {
+      badge.className = 'conn-pill connected';
+      badge.innerHTML = '<span class="dot"></span> Verbunden mit OBS';
+    }
+    if (connBtn) connBtn.style.display = 'none';
+    if (disconnBtn) disconnBtn.style.display = 'inline-block';
+    if (sceneText) sceneText.textContent = `Aktive Szene: ${obs.currentScene || 'Keine'}`;
+
+    if (streamBtn) {
+      streamBtn.classList.toggle('active', !!obs.isStreaming);
+      streamBtn.textContent = obs.isStreaming ? '🛑 Stream beenden' : '📡 Stream starten';
+    }
+    if (recBtn) {
+      recBtn.classList.toggle('active', !!obs.isRecording);
+      recBtn.textContent = obs.isRecording ? '🛑 Aufnahme beenden' : '⏺️ Aufnahme starten';
+    }
+
+    if (scenesGrid && Array.isArray(obs.scenes)) {
+      scenesGrid.innerHTML = '';
+      obs.scenes.forEach((sc) => {
+        const card = document.createElement('div');
+        card.className = `obs-scene-card ${sc === obs.currentScene ? 'active' : ''}`;
+        card.textContent = sc;
+        card.addEventListener('click', async () => {
+          try {
+            await fetch('/api/obs/scene', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sceneName: sc })
+            });
+            showToast(`🎬 OBS Szene gewechselt: ${sc}`);
+          } catch (e) {}
+        });
+        scenesGrid.appendChild(card);
+      });
+    }
+  } else {
+    if (badge) {
+      badge.className = 'conn-pill disconnected';
+      badge.innerHTML = '<span class="dot"></span> Nicht verbunden';
+    }
+    if (connBtn) connBtn.style.display = 'inline-block';
+    if (disconnBtn) disconnBtn.style.display = 'none';
+    if (sceneText) sceneText.textContent = 'Aktive Szene: Nicht verbunden';
+    if (scenesGrid) {
+      scenesGrid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">Verbinde dich oben mit OBS Studio, um deine Szenen hier interaktiv anzuzeigen.</div>';
+    }
+  }
+}
+
+async function refreshObsTab() {
+  try {
+    const res = await fetch('/api/obs/status');
+    const json = await res.json();
+    updateObsUI(json);
+  } catch (e) {}
+}
+
+// --- EMERGENCY STOP CONTROLLER ---
+function triggerEmergencyStopClient(callApi = true) {
+  if (window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+  ttsQueue = [];
+  isSpeaking = false;
+  const nowSpeaking = document.getElementById('nowSpeakingBar');
+  if (nowSpeaking) nowSpeaking.textContent = '🛑 Notfall-Stop: Warteschlange geleert.';
+  updateQueueUI();
+
+  if (window.soundEngine && window.soundEngine.ctx) {
+    window.soundEngine.ctx.suspend().then(() => {
+      setTimeout(() => {
+        if (window.soundEngine.ctx) window.soundEngine.ctx.resume().catch(() => {});
+      }, 400);
+    }).catch(() => {});
+  }
+
+  showToast('🛑 Notfall-Stop aktiv: TTS & Soundboard gestoppt!', '#ef4444');
+
+  if (callApi) {
+    fetch('/api/tts/emergency-stop', { method: 'POST' }).catch(() => {});
+  }
+}
+
+// --- AI CHAT RECAP / SUMMARY CONTROLLER ---
+function openAiSummaryModal() {
+  const modal = document.getElementById('aiSummaryModal');
+  if (modal) modal.style.display = 'flex';
+  fetchAiSummary();
+}
+
+async function fetchAiSummary() {
+  const moodBadge = document.getElementById('aiSummaryMoodBadge');
+  const summaryText = document.getElementById('aiSummaryText');
+  const qList = document.getElementById('aiSummaryQuestionsList');
+
+  if (moodBadge) moodBadge.textContent = 'Analysiere Chat...';
+  if (summaryText) summaryText.textContent = 'Lese die letzten Nachrichten aus...';
+  if (qList) qList.innerHTML = '<div class="hint" style="padding:10px;">Scanne Fragen...</div>';
+
+  try {
+    const res = await fetch('/api/chat/summarize', { method: 'POST' });
+    const json = await res.json();
+    const sum = json.summary || {};
+
+    if (moodBadge) moodBadge.textContent = sum.mood || 'Ausgeglichen';
+    if (summaryText) {
+      summaryText.innerHTML = (sum.summaryText || 'Keine Zusammenfassung möglich.')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n\n/g, '<br><br>');
+    }
+
+    if (qList) {
+      if (Array.isArray(sum.questions) && sum.questions.length > 0) {
+        qList.innerHTML = '';
+        sum.questions.forEach((q) => {
+          const item = document.createElement('div');
+          item.className = 'leaderboard-item';
+          item.innerHTML = `
+            <strong style="color:var(--accent); font-size:12px;">@${q.user}:</strong>
+            <span style="font-size:12px; color:#f1f5f9; flex:1;">${q.question}</span>
+          `;
+          qList.appendChild(item);
+        });
+      } else {
+        qList.innerHTML = '<div class="hint" style="padding:10px;">Keine offenen Fragen an dich gefunden.</div>';
+      }
+    }
+  } catch (err) {
+    if (summaryText) summaryText.textContent = 'Fehler beim Abrufen der Zusammenfassung: ' + err.message;
   }
 }
 
@@ -2694,14 +3136,288 @@ function bindUIEvents() {
     });
   }
 
-  const infoAutoCheckToggle = document.getElementById('infoAutoCheckToggle');
-  if (infoAutoCheckToggle) {
-    infoAutoCheckToggle.addEventListener('change', (e) => {
-      saveSettingsPatch({ autoCheckUpdates: e.target.checked }, true);
-      const mainToggle = document.getElementById('autoCheckUpdatesToggle');
-      if (mainToggle) mainToggle.checked = e.target.checked;
+  // STREAMPULSE - EMERGENCY MUTE & HOTKEYS
+  const topbarMuteBtn = document.getElementById('topbarEmergencyMuteBtn');
+  if (topbarMuteBtn) {
+    topbarMuteBtn.addEventListener('click', () => triggerEmergencyStopClient(true));
+  }
+  const btnTestEmergencyMute = document.getElementById('btnTestEmergencyMute');
+  if (btnTestEmergencyMute) {
+    btnTestEmergencyMute.addEventListener('click', () => triggerEmergencyStopClient(true));
+  }
+  const btnTestToggleOverlay = document.getElementById('btnTestToggleOverlay');
+  if (btnTestToggleOverlay) {
+    btnTestToggleOverlay.addEventListener('click', () => toggleOverlayWindow());
+  }
+  const btnTestCreateClip = document.getElementById('btnTestCreateClip');
+  if (btnTestCreateClip) {
+    btnTestCreateClip.addEventListener('click', async () => {
+      showToast('🎬 Erstelle Twitch-Clip...', '#9146ff');
+      try {
+        const res = await fetch('/api/streamer/clip', { method: 'POST' });
+        const json = await res.json();
+        if (json.ok) showToast('✅ Clip erfolgreich erstellt!', '#10b981');
+        else showToast(`⚠️ Clip: ${json.error || 'Erfordert Twitch-Login'}`, '#f59e0b');
+      } catch (e) {
+        showToast('❌ Clip-Fehler: ' + e.message, '#ef4444');
+      }
     });
   }
+  const btnTestPauseTts = document.getElementById('btnTestPauseTts');
+  if (btnTestPauseTts) {
+    btnTestPauseTts.addEventListener('click', () => {
+      const next = !settings.ttsEnabled;
+      saveSettingsPatch({ ttsEnabled: next }, true);
+      showToast(next ? '🔊 TTS Vorlesen ist nun AKTIV' : '⏸️ TTS Vorlesen ist PAUSIERT', next ? '#10b981' : '#f59e0b');
+    });
+  }
+  const hotkeysToggle = document.getElementById('hotkeysEnabledToggle');
+  if (hotkeysToggle) {
+    hotkeysToggle.addEventListener('change', (e) => saveSettingsPatch({ hotkeysEnabled: e.target.checked }, true));
+  }
+
+  // STREAMPULSE - SOUNDBOARD UI BINDINGS
+  document.querySelectorAll('#soundboardCategoryBar .subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#soundboardCategoryBar .subtab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentSoundCat = btn.dataset.soundCat || 'all';
+      renderSoundboard();
+    });
+  });
+
+  const soundSearchInput = document.getElementById('soundboardSearchInput');
+  if (soundSearchInput) {
+    soundSearchInput.addEventListener('input', (e) => {
+      currentSoundSearch = e.target.value.trim();
+      renderSoundboard();
+    });
+  }
+
+  const soundVolSlider = document.getElementById('soundboardVolumeSlider');
+  if (soundVolSlider) {
+    soundVolSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value) || 0;
+      setText('soundboardVolumeVal', `${v}%`);
+      if (window.soundEngine) window.soundEngine.setVolume(v / 100);
+      saveSettingsPatch({ soundboardVolume: v });
+    });
+  }
+
+  const soundCdInput = document.getElementById('soundboardCooldownInput');
+  if (soundCdInput) {
+    soundCdInput.addEventListener('change', (e) => saveSettingsPatch({ soundboardCooldown: Number(e.target.value) || 4 }, true));
+  }
+
+  const soundRoleSelect = document.getElementById('soundboardRoleSelect');
+  if (soundRoleSelect) {
+    soundRoleSelect.addEventListener('change', (e) => saveSettingsPatch({ soundboardRole: e.target.value }, true));
+  }
+
+  const soundTriggersToggle = document.getElementById('soundboardChatTriggersToggle');
+  if (soundTriggersToggle) {
+    soundTriggersToggle.addEventListener('change', (e) => saveSettingsPatch({ soundboardChatTriggersEnabled: e.target.checked }, true));
+  }
+
+  const btnStopSounds = document.getElementById('btnStopAllSounds');
+  if (btnStopSounds) {
+    btnStopSounds.addEventListener('click', () => {
+      if (window.soundEngine && window.soundEngine.ctx) {
+        window.soundEngine.ctx.suspend().then(() => {
+          setTimeout(() => {
+            if (window.soundEngine.ctx) window.soundEngine.ctx.resume().catch(() => {});
+          }, 300);
+        }).catch(() => {});
+      }
+      showToast('⏹️ Alle Soundboard-Sounds gestoppt');
+    });
+  }
+
+  // Custom Sound Modal
+  const btnAddCustomSound = document.getElementById('btnAddCustomSoundBtn');
+  const customSoundModal = document.getElementById('customSoundModal');
+  const cancelCustomSound = document.getElementById('cancelCustomSoundBtn');
+  const saveCustomSound = document.getElementById('saveCustomSoundBtn');
+
+  if (btnAddCustomSound && customSoundModal) {
+    btnAddCustomSound.addEventListener('click', () => {
+      customSoundModal.style.display = 'flex';
+      setVal('customSoundNameInput', '');
+      setVal('customSoundTriggerInput', '!meinSound');
+      setVal('customSoundSrcInput', '');
+    });
+  }
+  if (cancelCustomSound && customSoundModal) {
+    cancelCustomSound.addEventListener('click', () => {
+      customSoundModal.style.display = 'none';
+    });
+  }
+  if (saveCustomSound && customSoundModal) {
+    saveCustomSound.addEventListener('click', async () => {
+      const name = (document.getElementById('customSoundNameInput')?.value || '').trim();
+      const trigger = (document.getElementById('customSoundTriggerInput')?.value || '').trim();
+      const audioSrc = (document.getElementById('customSoundSrcInput')?.value || '').trim();
+      if (!name) return showToast('⚠️ Bitte Namen für den Sound eingeben', '#f59e0b');
+
+      try {
+        const res = await fetch('/api/soundboard/custom', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, trigger, audioSrc })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          showToast(`✅ Eigener Sound "${name}" hinzugefügt!`, '#10b981');
+          customSoundModal.style.display = 'none';
+          refreshSoundboardTab();
+        }
+      } catch (err) {
+        showToast('❌ Fehler: ' + err.message, '#ef4444');
+      }
+    });
+  }
+
+  // STREAMPULSE - BOT & COMMANDS UI BINDINGS
+  document.querySelectorAll('#botSubtabBar .subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#botSubtabBar .subtab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const sub = btn.dataset.botSubtab;
+      const cmdPane = document.getElementById('botSubtabCommands');
+      const tmrPane = document.getElementById('botSubtabTimers');
+      const rolPane = document.getElementById('botSubtabRoles');
+      if (cmdPane) cmdPane.style.display = sub === 'commands' ? 'block' : 'none';
+      if (tmrPane) tmrPane.style.display = sub === 'timers' ? 'block' : 'none';
+      if (rolPane) rolPane.style.display = sub === 'roles' ? 'block' : 'none';
+    });
+  });
+
+  const btnAddBotCmd = document.getElementById('btnAddBotCommandBtn');
+  if (btnAddBotCmd) {
+    btnAddBotCmd.addEventListener('click', () => {
+      const trigger = prompt('Befehls-Name eingeben (z.B. !socials oder !discord):', '!');
+      if (!trigger || trigger.trim() === '!') return;
+      const response = prompt(`Antwort-Text für ${trigger} eingeben:`, 'Folgt mir gerne auf meinen Kanälen!');
+      if (!response) return;
+
+      currentBotCommands.push({
+        id: 'cmd_' + Date.now(),
+        trigger: trigger.trim(),
+        response: response.trim(),
+        cooldown: 10,
+        enabled: true
+      });
+      saveBotCommands();
+    });
+  }
+
+  const btnAddBotTmr = document.getElementById('btnAddBotTimerBtn');
+  if (btnAddBotTmr) {
+    btnAddBotTmr.addEventListener('click', () => {
+      const name = prompt('Name für den Timer (z.B. Discord-Reminder):', 'Discord-Reminder');
+      if (!name) return;
+      const msg = prompt('Nachricht, die in den Chat gesendet werden soll:', 'Kommt gerne auf unseren Discord-Server: https://discord.gg/...');
+      if (!msg) return;
+      const mins = Number(prompt('Intervall in Minuten:', '20')) || 20;
+
+      currentBotTimers.push({
+        id: 'timer_' + Date.now(),
+        name: name.trim(),
+        message: msg.trim(),
+        intervalMinutes: mins,
+        minChatLines: 4,
+        enabled: true
+      });
+      saveBotTimers();
+    });
+  }
+
+  // Rollen & Anti-Spam
+  const allowedRolesSelect = document.getElementById('ttsAllowedRolesSelect');
+  if (allowedRolesSelect) {
+    allowedRolesSelect.addEventListener('change', (e) => saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true));
+  }
+  const maxPerUserMin = document.getElementById('ttsMaxPerUserPerMinuteInput');
+  if (maxPerUserMin) {
+    maxPerUserMin.addEventListener('change', (e) => saveSettingsPatch({ ttsMaxPerUserPerMinute: Number(e.target.value) || 0 }, true));
+  }
+  const chPointsToggle = document.getElementById('ttsChannelPointsOnlyToggle');
+  if (chPointsToggle) {
+    chPointsToggle.addEventListener('change', (e) => saveSettingsPatch({ ttsChannelPointsOnly: e.target.checked }, true));
+  }
+  const chPointsTitle = document.getElementById('ttsChannelPointsRewardTitleInput');
+  if (chPointsTitle) {
+    chPointsTitle.addEventListener('change', (e) => saveSettingsPatch({ ttsChannelPointsRewardTitle: e.target.value.trim() }, true));
+  }
+
+  // STREAMPULSE - STATS RESET
+  const btnResetStats = document.getElementById('btnResetStats');
+  if (btnResetStats) {
+    btnResetStats.addEventListener('click', async () => {
+      if (confirm('Möchtest du die aktuellen Stream-Statistiken für heute zurücksetzen?')) {
+        await fetch('/api/stats/reset', { method: 'POST' });
+        showToast('🔄 Statistiken zurückgesetzt!');
+        refreshStatsTab();
+      }
+    });
+  }
+
+  // STREAMPULSE - OBS STUDIO UI BINDINGS
+  const btnConnectObs = document.getElementById('btnConnectObs');
+  if (btnConnectObs) {
+    btnConnectObs.addEventListener('click', async () => {
+      showToast('🔌 Verbinde mit OBS Studio...', '#9146ff');
+      await fetch('/api/obs/connect', { method: 'POST' });
+    });
+  }
+  const btnDisconnectObs = document.getElementById('btnDisconnectObs');
+  if (btnDisconnectObs) {
+    btnDisconnectObs.addEventListener('click', async () => {
+      await fetch('/api/obs/disconnect', { method: 'POST' });
+      showToast('OBS getrennt');
+    });
+  }
+  const obsHostInput = document.getElementById('obsHostInput');
+  if (obsHostInput) {
+    obsHostInput.addEventListener('change', (e) => saveSettingsPatch({ obsHost: e.target.value.trim() }, true));
+  }
+  const obsPortInput = document.getElementById('obsPortInput');
+  if (obsPortInput) {
+    obsPortInput.addEventListener('change', (e) => saveSettingsPatch({ obsPort: Number(e.target.value) || 4455 }, true));
+  }
+  const obsPasswordInput = document.getElementById('obsPasswordInput');
+  if (obsPasswordInput) {
+    obsPasswordInput.addEventListener('change', (e) => saveSettingsPatch({ obsPassword: e.target.value }, true));
+  }
+  const obsAutoConnectToggle = document.getElementById('obsAutoConnectToggle');
+  if (obsAutoConnectToggle) {
+    obsAutoConnectToggle.addEventListener('change', (e) => saveSettingsPatch({ obsAutoConnect: e.target.checked }, true));
+  }
+  const btnObsToggleStream = document.getElementById('btnObsToggleStream');
+  if (btnObsToggleStream) {
+    btnObsToggleStream.addEventListener('click', async () => {
+      await fetch('/api/obs/stream', { method: 'POST' });
+    });
+  }
+  const btnObsToggleRecord = document.getElementById('btnObsToggleRecord');
+  if (btnObsToggleRecord) {
+    btnObsToggleRecord.addEventListener('click', async () => {
+      await fetch('/api/obs/record', { method: 'POST' });
+    });
+  }
+
+  // STREAMPULSE - AI CHAT RECAP MODAL
+  const btnAiSummarize = document.getElementById('btnAiSummarizeChat');
+  if (btnAiSummarize) {
+    btnAiSummarize.addEventListener('click', () => openAiSummaryModal());
+  }
+  const closeAi1 = document.getElementById('closeAiSummaryBtn');
+  const closeAi2 = document.getElementById('closeAiSummaryBtn2');
+  const aiModal = document.getElementById('aiSummaryModal');
+  if (closeAi1 && aiModal) closeAi1.addEventListener('click', () => aiModal.style.display = 'none');
+  if (closeAi2 && aiModal) closeAi2.addEventListener('click', () => aiModal.style.display = 'none');
+  const refreshAiBtn = document.getElementById('refreshAiSummaryBtn');
+  if (refreshAiBtn) refreshAiBtn.addEventListener('click', () => fetchAiSummary());
 
   // Workspace Splitters & Width Sliders
   initWorkspaceResizers();
@@ -2833,6 +3549,14 @@ function connectWebSocket() {
         if (payload.data.updateStatus && payload.data.updateStatus.cachedUpdate) {
           handleUpdateStatus(payload.data.updateStatus.cachedUpdate);
         }
+        if (payload.data.soundboardSounds) {
+          allSoundboardSounds = payload.data.soundboardSounds;
+          renderSoundboard();
+        }
+        if (payload.data.botCommands) renderBotCommands(payload.data.botCommands);
+        if (payload.data.botTimers) renderBotTimers(payload.data.botTimers);
+        if (payload.data.stats) updateStatsUI(payload.data.stats);
+        if (payload.data.obsStatus) updateObsUI(payload.data.obsStatus);
         if (Array.isArray(payload.data.history)) {
           const list = document.getElementById('liveChatList');
           if (list) list.innerHTML = '';
@@ -2844,6 +3568,42 @@ function connectWebSocket() {
       } else if (payload.type === 'status') {
         if (payload.data && payload.data.version) updateAppVersionUI(payload.data.version);
         updateStatusUI(payload.data);
+      } else if (payload.type === 'playSound') {
+        if (window.soundEngine) {
+          window.soundEngine.playSound(payload.data);
+        }
+        const card = document.querySelector(`.sound-card[data-sound-id="${payload.data.soundId}"]`);
+        if (card) {
+          card.classList.add('playing');
+          setTimeout(() => card.classList.remove('playing'), 700);
+        }
+      } else if (payload.type === 'emergencyStop') {
+        triggerEmergencyStopClient(false);
+      } else if (payload.type === 'statsUpdated') {
+        updateStatsUI(payload.data);
+      } else if (payload.type === 'obsStatus') {
+        updateObsUI(payload.data);
+      } else if (payload.type === 'soundboardUpdated') {
+        allSoundboardSounds = payload.data;
+        renderSoundboard();
+      } else if (payload.type === 'botReply') {
+        appendLiveChatMessage({
+          username: 'StreamPulseBot',
+          displayName: '🤖 StreamPulse Bot',
+          color: '#00f5d4',
+          message: payload.data.reply,
+          timestamp: payload.data.timestamp || Date.now(),
+          isBot: true
+        });
+      } else if (payload.type === 'timerFired') {
+        appendLiveChatMessage({
+          username: 'StreamPulseTimer',
+          displayName: '⏱️ Timer-Ansage',
+          color: '#9146ff',
+          message: payload.data.message,
+          timestamp: payload.data.timestamp || Date.now(),
+          isBot: true
+        });
       } else if (payload.type === 'settingsUpdated') {
         populateSettingsUI(payload.data);
       } else if (payload.type === 'updateAvailable') {

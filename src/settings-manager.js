@@ -87,8 +87,12 @@ const DEFAULT_SETTINGS = {
   readUsername: true,
   usernameTemplate: '{user} sagt: {message}',
 
-  // Erweiterte TTS Filter & Regeln
-  ttsAllowedRoles: 'all', // 'all' | 'subs_vips_mods' | 'mods_only'
+  // Erweiterte TTS Filter & Rollen-Berechtigungen (Spam-Schutz & Kanalpunkte)
+  ttsAllowedRoles: 'all', // 'all' | 'followers_only' | 'subs_vips_mods' | 'mods_only' | 'whitelist_only'
+  ttsWhitelistUsers: [],
+  ttsChannelPointsOnly: false,
+  ttsChannelPointsRewardTitle: 'TTS Sprachnachricht',
+  ttsMaxPerUserPerMinute: 0, // 0 = unbegrenzt
   filterCommands: true,
   filterBots: true,
   botBlacklist: ['nightbot', 'streamelements', 'streamlabs', 'moobot', 'wizebot', 'fossabot', 'commanderroot', 'sery_bot'],
@@ -100,6 +104,34 @@ const DEFAULT_SETTINGS = {
   minLength: 2,
   maxLength: 200,
   userCooldownSeconds: 0,
+
+  // Globale Tastenkombinationen (In-Game Hotkeys)
+  hotkeysEnabled: true,
+  hotkeyEmergencyMute: 'F8',
+  hotkeyToggleOverlay: 'F9',
+  hotkeyCreateClip: 'F10',
+  hotkeyPauseResumeTTS: 'F7',
+
+  // Soundboard & Chat-SFX (Große Bibliothek)
+  soundboardEnabled: true,
+  soundboardVolume: 80,
+  soundboardCooldown: 4,
+  soundboardUserCooldown: 8,
+  soundboardRole: 'all', // 'all' | 'subs_vips_mods' | 'mods_only'
+  soundboardChatTriggersEnabled: true,
+  customSounds: [],
+
+  // Chat-Bot & Eigene Befehle & Timer
+  botEnabled: true,
+  botCommands: [],
+  botTimers: [],
+
+  // OBS Studio WebSocket Integration (v5)
+  obsEnabled: false,
+  obsHost: 'localhost',
+  obsPort: 4455,
+  obsPassword: '',
+  obsAutoConnect: false,
 
   // Übersetzer Einstellungen
   translateEnabled: true,
