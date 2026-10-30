@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitch Chat TTS, Popups, Overlay & Mod-Suite v2.0</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Poppins:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- TOP HEADER BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">🎙️</div>
+      <div>
+        <h1>Twitch Chat TTS &amp; Mod-Suite <span class="v-badge">v2.0 PRO</span></h1>
+        <p class="subtitle">Vorleser • Live-Übersetzer • On-Screen Popups • Rahmenloses Overlay • Moderation</p>
+      </div>
+    </div>
+
+    <div class="topbar-QuickActions">
+      <div id="connectionPill" class="conn-pill disconnected">
+        <span class="dot"></span>
+        <span id="connText">Nicht verbunden</span>
+      </div>
+      <div id="authBadgePill" class="auth-pill" title="Twitch Account Status">
+        🔒 Gast-Modus
+      </div>
+      <div class="topbar-theme-selector" title="Schnell-Theme für die App wählen">
+        <span class="theme-icon">🎨</span>
+        <select id="quickThemeSelect" class="quick-theme-dropdown">
+          <option value="twitch_violet">🟣 Twitch Violet</option>
+          <option value="cyberpunk">⚡ Cyberpunk Neon</option>
+          <option value="midnight_oled">🌌 Midnight OLED</option>
+          <option value="emerald_matrix">🌲 Emerald Stream</option>
+          <option value="sunset_flame">🔥 Sunset Flame</option>
+          <option value="royal_gold">👑 Royal VIP Gold</option>
+          <option value="ice_blizzard">🧊 Ice Blizzard</option>
+          <option value="synthwave">🌆 80s Synthwave</option>
+          <option value="custom">🛠️ Benutzerdefiniert</option>
+        </select>
+      </div>
+      <button id="updateNotificationBtn" class="top-btn update-pulse-btn" style="display:none;" title="Neues Update verfügbar! Hier klicken zum Aktualisieren">
+        🚀 Update verfügbar: <span id="updateHeaderVersionBadge">v2.5.0</span>
+      </button>
+      <button id="quickPopupToggleBtn" class="top-btn active">🔔 Popups: AN</button>
+      <button id="toggleOverlayBtn" class="top-btn primary">💬 Overlay öffnen</button>
+      <button id="toggleInAppStreamBtn" class="top-btn secondary" title="Twitch Live Stream direkt in der App einblenden">📺 Stream (App)</button>
+      <button id="togglePipStreamBtn" class="top-btn secondary" title="Stream als schwebendes Picture-in-Picture Fenster öffnen">🪟 Stream (PiP)</button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace" id="appWorkspace">
+    <!-- LEFT SIDEBAR NAVIGATION -->
+    <aside class="sidebar" id="appSidebar">
+      <div class="nav-group-label">HAUPTMENÜ</div>
+      <button class="nav-btn active" data-tab="tab-voice">
+        <span class="nav-icon">📡</span>
+        <div class="nav-text">
+          <strong>Kanal &amp; Stimme</strong>
+          <span>Twitch-Kanal, TTS &amp; Audio</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-popups">
+        <span class="nav-icon">🔔</span>
+        <div class="nav-text">
+          <strong>Bildschirm-Popups</strong>
+          <span>Position, Maus-Drag &amp; 10 Designs</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-overlay">
+        <span class="nav-icon">💬</span>
+        <div class="nav-text">
+          <strong>Chat-Overlay &amp; Rahmen</strong>
+          <span>Unsichtbarer Rahmen &amp; OBS</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-appearance">
+        <span class="nav-icon">🎨</span>
+        <div class="nav-text">
+          <strong>App-Design &amp; Themes</strong>
+          <span>Farben, Wallpaper &amp; Glow</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-streamer">
+        <span class="nav-icon">🎛️</span>
+        <div class="nav-text">
+          <strong>Streamer-Dashboard</strong>
+          <span>Titel, Spiel, Clips &amp; Regie</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-auth">
+        <span class="nav-icon">🔑</span>
+        <div class="nav-text">
+          <strong>Login &amp; Twitch-Profil</strong>
+          <span>Account, Avatar &amp; Mod-Tools</span>
+        </div>
+      </button>
+
+      <button class="nav-btn" data-tab="tab-filters">
+        <span class="nav-icon">🛡️</span>
+        <div class="nav-text">
+          <strong>Filter &amp; Übersetzer</strong>
+          <span>Bots, Blacklist &amp; Sprachen</span>
+        </div>
+      </button>
+
+      <div class="sidebar-footer">
+        <button id="testTtsQuickBtn" class="sidebar-action-btn">🔊 Test-Sprache abspielen</button>
+        <button id="testPopupQuickBtn" class="sidebar-action-btn secondary">✨ Test-Popup zeigen</button>
+      </div>
+    </aside>
+
+    <!-- RESIZER HANDLE: LEFT -->
+    <div class="workspace-resizer resizer-left" id="resizerLeft" title="Seitenleiste durch Ziehen mit der Maus vergrößern / verkleinern (Doppelklick für Standard 235px)">
+      <div class="resizer-knob"></div>
+    </div>
+
+    <!-- CENTER SETTINGS AREA -->
+    <main class="settings-area">
+
+      <!-- TAB 1: KANAL, STIMME & AUDIO -->
+      <section id="tab-voice" class="tab-pane active">
+        <div class="pane-header">
+          <div>
+            <h2>📡 Twitch-Kanal &amp; Sprachausgabe (TTS)</h2>
+            <p>Verbinde dich mit jedem beliebigen Twitch-Kanal und passe die Vorlesestimme an.</p>
+          </div>
+        </div>
+
+        <div class="card highlight-card">
+          <h3>🎯 Twitch-Kanal verbinden</h3>
+          <div class="channel-connect-row">
+            <input type="text" id="channelInput" placeholder="Kanalname oder Twitch-Link (z.B. crew_sun79)" value="crew_sun79">
+            <button id="connectBtn" class="btn primary">Verbinden</button>
+            <button id="saveFavBtn" class="btn secondary" title="Kanal als Favorit merken">⭐ Merken</button>
+          </div>
+          <div id="favoritesBar" class="chips-bar"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🗣️ Vorlese-Stimme (Neural TTS)</h3>
+              <label class="switch">
+                <input type="checkbox" id="ttsEnabledToggle" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>Stimme auswählen</label>
+              <select id="voiceSelect"></select>
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>Lautstärke</label>
+                <span id="volumeVal">85%</span>
+              </div>
+              <input type="range" id="volumeSlider" min="0" max="100" value="85">
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>Sprechtempo (Geschwindigkeit)</label>
+                <span id="rateVal">+5%</span>
+              </div>
+              <input type="range" id="rateSlider" min="-50" max="100" value="5">
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>Tonhöhe (Pitch)</label>
+                <span id="pitchVal">+0 Hz</span>
+              </div>
+              <input type="range" id="pitchSlider" min="-50" max="50" value="0">
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>🔊 Audio-Ausgang &amp; Ansage-Format</h3>
+
+            <div class="form-group">
+              <label>Ausgabegerät (Lautsprecher / Headset / Virtual Cable)</label>
+              <div class="row-gap">
+                <select id="audioDeviceSelect">
+                  <option value="default">Standard-Ausgabegerät (Windows)</option>
+                </select>
+                <button id="refreshAudioBtn" class="btn icon-btn" title="Audiogeräte neu suchen">🔄</button>
+              </div>
+            </div>
+
+            <div class="form-group check-row">
+              <label>
+                <input type="checkbox" id="readUsernameToggle" checked>
+                Benutzernamen vor der Nachricht vorlesen
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>Vorlese-Muster (Platzhalter: <code>{user}</code> und <code>{message}</code>)</label>
+              <input type="text" id="usernameTemplateInput" value="{user} sagt: {message}">
+            </div>
+
+            <hr class="sep">
+
+            <div class="form-group">
+              <label>Eigener Test-Text zum Ausprobieren</label>
+              <div class="row-gap">
+                <input type="text" id="customTestTextInput" value="Hallo! Die Sprachausgabe und alle Popups funktionieren perfekt!">
+                <button id="playCustomTestBtn" class="btn primary">▶️ Vorlesen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 14px;">
+          <!-- TRAY & WINDOWS AUTOSTART SETTINGS -->
+          <div class="card highlight-card">
+            <h3>🪟 Windows-Start &amp; Hintergrund-Verhalten (Tray)</h3>
+            <p class="hint">Lege fest, was beim Minimieren und Schließen passiert und ob die App beim PC-Start automatisch mitläuft:</p>
+            <div class="checks-grid">
+              <label>
+                <input type="checkbox" id="closeToTrayToggle" checked>
+                Beim Schließen (X) ins Tray minimieren
+              </label>
+              <label>
+                <input type="checkbox" id="minimizeToTrayToggle">
+                Beim Minimieren ins Tray verstecken
+              </label>
+              <label>
+                <input type="checkbox" id="autoStartWithWindowsToggle">
+                Mit Windows automatisch starten (Autostart)
+              </label>
+              <label>
+                <input type="checkbox" id="startMinimizedToggle">
+                Im Hintergrund minimiert starten
+              </label>
+            </div>
+          </div>
+
+          <!-- CHAT ADDONS & EMOTES SETTINGS -->
+          <div class="card highlight-card">
+            <h3>😀 Chat-Addons &amp; Emotes (7TV, BTTV, FFZ)</h3>
+            <p class="hint">Aktiviert beliebte Streamer-Emotes im Chat, im Overlay und in den On-Screen Popups:</p>
+            <div class="checks-grid">
+              <label>
+                <input type="checkbox" id="emotes7tvToggle" checked>
+                7TV Emotes anzeigen
+              </label>
+              <label>
+                <input type="checkbox" id="emotesBttvToggle" checked>
+                BetterTTV (BTTV) Emotes anzeigen
+              </label>
+              <label>
+                <input type="checkbox" id="emotesFfzToggle" checked>
+                FrankerFaceZ (FFZ) Emotes anzeigen
+              </label>
+              <label>
+                <input type="checkbox" id="filterEmoteSpamToggle">
+                Reinen Emote-Spam nicht vorlesen
+              </label>
+            </div>
+            <div class="form-group check-row" style="margin-top: 6px;">
+              <label>
+                <input type="checkbox" id="ttsActiveChannelOnlyToggle">
+                🔊 Nur den aktuell ausgewählten Kanal-Tab vorlesen
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 14px;">
+          <!-- STREAM PIP & FOREGROUND PINNING -->
+          <div class="card highlight-card">
+            <h3>🪟 Schwebender Stream-Player (PiP) &amp; Anpinnen</h3>
+            <p class="hint">Behalte den Twitch-Live-Stream immer im Vordergrund über deinen Games oder Desktop mit stufenloser Transparenz:</p>
+            <div class="checks-grid">
+              <label>
+                <input type="checkbox" id="streamPipAlwaysOnTopToggle" checked>
+                📌 Immer im Vordergrund anpinnen (Bleibt über Games)
+              </label>
+              <label>
+                <input type="checkbox" id="streamPipClickThroughToggle">
+                🔲 Mausklicks durchlassen (Click-Through für Gamer)
+              </label>
+            </div>
+            <div class="form-group" style="margin-top: 10px;">
+              <div class="label-val">
+                <label>👁️ Player-Transparenz (Deckkraft)</label>
+                <span id="streamPipOpacityVal">100%</span>
+              </div>
+              <input type="range" id="streamPipOpacitySlider" min="20" max="100" value="100">
+            </div>
+            <div class="row-gap" style="margin-top: 10px;">
+              <button type="button" id="openPipQuickBtn" class="btn primary">🪟 Stream PiP öffnen</button>
+              <button type="button" id="openInAppQuickBtn" class="btn secondary">📺 In App einblenden</button>
+            </div>
+          </div>
+
+          <!-- OVERLAY FOREGROUND PINNING -->
+          <div class="card highlight-card">
+            <h3>💬 Chat-Overlay Anpinnen &amp; Desktop-Modus</h3>
+            <p class="hint">Sorgt dafür, dass das rahmenlose Chat-Overlay immer ganz oben über allen Fenstern schwebt:</p>
+            <div class="checks-grid">
+              <label>
+                <input type="checkbox" id="overlayAlwaysOnTopToggleVoice" checked>
+                📌 Chat-Overlay immer im Vordergrund anpinnen
+              </label>
+            </div>
+            <p class="hint" style="margin-top: 8px;">Tipp: Du kannst das Overlay auch direkt in seiner Leiste mit dem Button <strong>📌 Gepinnt</strong> blitzschnell umschalten.</p>
+            <div class="row-gap" style="margin-top: 12px;">
+              <button type="button" id="openOverlayQuickBtn" class="btn primary">💬 Chat-Overlay öffnen</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: BILDSCHIRM-POPUPS -->
+      <section id="tab-popups" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🔔 On-Screen Bildschirm-Popups</h2>
+            <p>Lasse Chat-Nachrichten als stylische Benachrichtigung direkt auf deinem Bildschirm aufpoppen.</p>
+          </div>
+          <div class="header-actions">
+            <button id="triggerPopupTestBtn" class="btn accent">✨ Live Test-Popup auf Bildschirm zeigen</button>
+          </div>
+        </div>
+
+        <!-- LIVE INTERACTIVE POPUP PREVIEW -->
+        <div class="preview-stage-card">
+          <div class="preview-stage-header">
+            <span>👁️ LIVE-VORSCHAU (So sieht dein Popup aktuell aus)</span>
+            <label class="switch-inline">
+              <input type="checkbox" id="popupEnabledToggle" checked>
+              <span>Popups aktiviert</span>
+            </label>
+          </div>
+          <div class="preview-canvas" id="popupPreviewCanvas">
+            <div id="livePopupPreviewCard" class="popup-preview-item"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- POSITION & DRAG MODE -->
+          <div class="card">
+            <h3>📍 Bildschirm-Position &amp; Freie Maus-Platzierung</h3>
+            <p class="hint">Wähle eine der 9 Bildschirm-Zonen oder ziehe die Box frei mit der Maus an jede beliebige Stelle!</p>
+
+            <div class="pos-picker-wrap">
+              <div class="screen-grid-9" id="popupPosGrid">
+                <button type="button" class="pos-cell" data-pos="top-left">↖ Oben Links</button>
+                <button type="button" class="pos-cell" data-pos="top-center">⬆ Oben Mitte</button>
+                <button type="button" class="pos-cell active" data-pos="top-right">↗ Oben Rechts</button>
+                <button type="button" class="pos-cell" data-pos="middle-left">⬅ Mitte Links</button>
+                <button type="button" class="pos-cell" data-pos="middle-center">⏺ Zentrum</button>
+                <button type="button" class="pos-cell" data-pos="middle-right">➡ Mitte Rechts</button>
+                <button type="button" class="pos-cell" data-pos="bottom-left">↙ Unten Links</button>
+                <button type="button" class="pos-cell" data-pos="bottom-center">⬇ Unten Mitte</button>
+                <button type="button" class="pos-cell" data-pos="bottom-right">↘ Unten Rechts</button>
+              </div>
+            </div>
+
+            <div class="drag-mode-banner">
+              <div>
+                <strong>🖐️ Frei auf dem Bildschirm verschieben</strong>
+                <p>Blendet eine Verschiebe-Box ein, die du mit der Maus überall hinziehen kannst.</p>
+              </div>
+              <button type="button" id="startPopupDragBtn" class="btn primary">🖐️ Maus-Positionierung starten</button>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Monitor / Bildschirm</label>
+                <select id="popupDisplaySelect">
+                  <option value="0">Hauptbildschirm (Monitor 1)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Popup-Breite (px)</label>
+                <input type="number" id="popupWidthInput" min="260" max="1000" value="410">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Popup-Höhe / Stapel-Höhe (px)</label>
+                <input type="number" id="popupHeightInput" min="180" max="1200" value="560">
+              </div>
+              <div class="form-group">
+                <label>Popup-Größen Schnellauswahl</label>
+                <div class="row-gap" style="margin-top:2px;">
+                  <button type="button" class="btn secondary mini-btn" id="popupPresetSBtn">S (320px)</button>
+                  <button type="button" class="btn secondary mini-btn" id="popupPresetMBtn">M (410px)</button>
+                  <button type="button" class="btn secondary mini-btn" id="popupPresetLBtn">L (520px)</button>
+                  <button type="button" class="btn secondary mini-btn" id="popupPresetXLBtn">XL (640px)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Abstand X zum Rand (px)</label>
+                <input type="number" id="popupOffsetXInput" min="0" max="500" value="24">
+              </div>
+              <div class="form-group">
+                <label>Abstand Y zum Rand (px)</label>
+                <input type="number" id="popupOffsetYInput" min="0" max="500" value="24">
+              </div>
+            </div>
+          </div>
+
+          <!-- DESIGN, THEME & ANIMATION -->
+          <div class="card">
+            <h3>🎨 Design-Theme, Animation &amp; Rahmen</h3>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Design-Vorlage (10 Stile)</label>
+                <select id="popupStyleSelect">
+                  <option value="cyber_neon">⚡ Cyber Neon (Leuchtrahmen)</option>
+                  <option value="gaming_rgb">🌈 Gaming RGB (Animierter Regenbogen)</option>
+                  <option value="twitch_pro">💜 Twitch Pro (Clean &amp; Modern)</option>
+                  <option value="glass_frost">❄️ Glass Frost (Milchglas)</option>
+                  <option value="esports_hud">🎯 E-Sports HUD (Abgeschrägt)</option>
+                  <option value="comic_pop">💥 Comic Pop (Starker Kontrast)</option>
+                  <option value="gold_vip">👑 Gold VIP (Edel-Gold)</option>
+                  <option value="matrix_code">💻 Matrix Terminal (Hacker-Stil)</option>
+                  <option value="minimal_pill">💊 Minimal Pill (Kompakt &amp; Rund)</option>
+                  <option value="light_clean">☀️ Hell &amp; Clean (Weiß)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Einblende-Animation (8 Effekte)</label>
+                <select id="popupAnimationSelect">
+                  <option value="bounce">🏀 Bounce (Federnd)</option>
+                  <option value="slide">➡️ Slide (Reinrutschen)</option>
+                  <option value="elastic">ゴム Elastic (Gummi-Effekt)</option>
+                  <option value="zoom">🔍 Zoom-In (Vergrößern)</option>
+                  <option value="flip">🔄 3D Flip (Klappen)</option>
+                  <option value="glitch">⚡ Cyber Glitch</option>
+                  <option value="drop">⬇️ Drop-Down (Von oben)</option>
+                  <option value="fade">🌫️ Sanftes Einblenden</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Hintergrund 1</label>
+                <input type="color" id="popupBgColorInput" value="#121524">
+              </div>
+              <div class="form-group">
+                <label>Hintergrund 2 (Verlauf)</label>
+                <input type="color" id="popupBgColor2Input" value="#1f1638">
+              </div>
+              <div class="form-group">
+                <label>Rahmenfarbe</label>
+                <input type="color" id="popupBorderColorInput" value="#9146ff">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Hintergrund-Deckkraft</label>
+                  <span id="popupBgOpacityVal">92%</span>
+                </div>
+                <input type="range" id="popupBgOpacitySlider" min="0" max="100" value="92">
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Rahmen-Dicke (0 = Unsichtbar)</label>
+                  <span id="popupBorderWidthVal">2 px</span>
+                </div>
+                <input type="range" id="popupBorderWidthSlider" min="0" max="6" value="2">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Neon-Leuchtkraft (Glow)</label>
+                  <span id="popupGlowStrengthVal">16 px</span>
+                </div>
+                <input type="range" id="popupGlowStrengthSlider" min="0" max="35" value="16">
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Ecken-Rundung</label>
+                  <span id="popupBorderRadiusVal">14 px</span>
+                </div>
+                <input type="range" id="popupBorderRadiusSlider" min="0" max="30" value="14">
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Schriftgröße (px)</label>
+                <input type="number" id="popupFontSizeInput" min="12" max="32" value="16">
+              </div>
+              <div class="form-group">
+                <label>Anzeigedauer (Sek.)</label>
+                <input type="number" id="popupDurationInput" min="2" max="30" value="7">
+              </div>
+              <div class="form-group">
+                <label>Max. gleichzeitig</label>
+                <input type="number" id="popupMaxCountInput" min="1" max="10" value="4">
+              </div>
+            </div>
+
+            <div class="checks-grid">
+              <label><input type="checkbox" id="popupUseGradientToggle" checked> Farbverlauf nutzen</label>
+              <label><input type="checkbox" id="popupUseUserColorBorderToggle" checked> Rahmen in User-Farbe</label>
+              <label><input type="checkbox" id="popupShowAvatarToggle" checked> Avatar-Icon zeigen</label>
+              <label><input type="checkbox" id="popupShowBadgesToggle" checked> Kanal-Badges zeigen</label>
+              <label><input type="checkbox" id="popupShowTimerBarToggle" checked> Zeitbalken unten</label>
+              <label><input type="checkbox" id="popupClickThroughToggle" checked> Klick-Durchlässig (Für Games)</label>
+              <label><input type="checkbox" id="popupSoundEnabledToggle"> Sound-Effekt bei Popup</label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CHAT-OVERLAY & UNSICHTBARER RAHMEN -->
+      <section id="tab-overlay" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>💬 Chat-Overlay &amp; Unsichtbarer Rahmen</h2>
+            <p>Steuere das schwebende Chat-Fenster. Du kannst den Fenster-Rahmen und Hintergrund zu 100% unsichtbar machen!</p>
+          </div>
+          <div class="header-actions">
+            <button id="presetGhostOverlayBtn" class="btn accent">👻 Schnell-Preset: 100% Unsichtbarer Rahmen</button>
+            <button id="openOverlayBtn2" class="btn primary">💬 Overlay ein-/ausblenden</button>
+          </div>
+        </div>
+
+        <!-- LIVE OVERLAY PREVIEW -->
+        <div class="preview-stage-card">
+          <div class="preview-stage-header">
+            <span>👁️ LIVE OVERLAY-VORSCHAU (Rahmen, Kopfleiste &amp; Sprechblasen)</span>
+            <span class="hint">Tipp: Setze Fenster-Rahmen &amp; Hintergrund auf 0 für schwebenden Chat ohne Kasten!</span>
+          </div>
+          <div class="preview-canvas overlay-preview-canvas">
+            <div id="liveOverlayPreviewBox" class="ov-preview-box">
+              <div id="liveOverlayPreviewTopbar" class="ov-preview-topbar">
+                <span>💬 #crew_sun79 (Ziehen zum Bewegen)</span>
+                <span class="ov-preview-tag" id="ovTopbarStateLabel">Nur bei Maus-Hover sichtbar</span>
+              </div>
+              <div class="ov-preview-messages">
+                <div class="ov-preview-msg" id="ovPrevMsg1">
+                  <span class="ov-prev-badge">MOD</span>
+                  <strong style="color:#10b981;">NightHunter:</strong>
+                  <span>Willkommen im Stream Leute! 🔥</span>
+                </div>
+                <div class="ov-preview-msg" id="ovPrevMsg2">
+                  <span class="ov-prev-badge sub">SUB</span>
+                  <strong style="color:#a970ff;">PixelQueen:</strong>
+                  <span>Das neue rahmenlose Overlay sieht mega clean aus!</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- OUTER FRAME & TOPBAR -->
+          <div class="card">
+            <h3>🖼️ Äußerer Fenster-Rahmen &amp; Kopfleiste</h3>
+            <p class="hint">Hier kannst du den Rahmen des Overlay-Fensters komplett unsichtbar schalten oder individuell anpassen.</p>
+
+            <div class="form-group">
+              <label>Obere Verschiebe-Leiste (Kopfleiste)</label>
+              <select id="overlayTopbarModeSelect">
+                <option value="hover">👻 Unsichtbar – Erscheint nur wenn Maus darüber fährt (Empfohlen)</option>
+                <option value="hidden">🚫 Komplett unsichtbar (Immer ausgeblendet)</option>
+                <option value="visible">📌 Immer sichtbar anzeigen</option>
+              </select>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Fenster-Hintergrund Deckkraft</label>
+                  <span id="overlayBgOpacityVal">0% (Unsichtbar)</span>
+                </div>
+                <input type="range" id="overlayBgOpacitySlider" min="0" max="100" value="0">
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Äußerer Rahmen (0 px = Unsichtbar!)</label>
+                  <span id="overlayOuterBorderWidthVal">0 px</span>
+                </div>
+                <input type="range" id="overlayOuterBorderWidthSlider" min="0" max="8" value="0">
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Fenster-Hintergrundfarbe</label>
+                <input type="color" id="overlayBgColorInput" value="#0c0e14">
+              </div>
+              <div class="form-group">
+                <label>Äußere Rahmenfarbe</label>
+                <input type="color" id="overlayOuterBorderColorInput" value="#9146ff">
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Rahmen-Glow</label>
+                  <span id="overlayOuterGlowVal">0 px</span>
+                </div>
+                <input type="range" id="overlayOuterGlowSlider" min="0" max="30" value="0">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Fenster-Breite (px)</label>
+                <input type="number" id="overlayWidthInput" min="260" max="1200" value="440">
+              </div>
+              <div class="form-group">
+                <label>Fenster-Höhe (px)</label>
+                <input type="number" id="overlayHeightInput" min="200" max="1400" value="640">
+              </div>
+            </div>
+
+            <div class="checks-grid">
+              <label><input type="checkbox" id="overlayAlwaysOnTopToggle" checked> Immer im Vordergrund halten</label>
+              <label><input type="checkbox" id="overlayClickThroughToggle"> Klick-Durchlässig (Maus klickt durch ins Spiel)</label>
+            </div>
+          </div>
+
+          <!-- MESSAGE BUBBLES & TEXT -->
+          <div class="card">
+            <h3>💬 Nachrichten-Boxen &amp; Schrift im Overlay</h3>
+            <p class="hint">Stelle ein, ob Nachrichten in einer Box stehen oder als reine Schrift frei über dem Spiel schweben.</p>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Box-Deckkraft (0% = Nur Schrift!)</label>
+                  <span id="overlayBubbleBgOpacityVal">82%</span>
+                </div>
+                <input type="range" id="overlayBubbleBgOpacitySlider" min="0" max="100" value="82">
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Box-Rahmen (0 px = Kein Rahmen)</label>
+                  <span id="overlayBubbleBorderWidthVal">0 px</span>
+                </div>
+                <input type="range" id="overlayBubbleBorderWidthSlider" min="0" max="6" value="0">
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Box-Hintergrund</label>
+                <input type="color" id="overlayBubbleBgColorInput" value="#121622">
+              </div>
+              <div class="form-group">
+                <label>Box-Rahmenfarbe</label>
+                <input type="color" id="overlayBubbleBorderColorInput" value="#9146ff">
+              </div>
+              <div class="form-group">
+                <label>Textfarbe</label>
+                <input type="color" id="overlayTextColorInput" value="#f1f4fb">
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Schriftgröße (px)</label>
+                <input type="number" id="overlayFontSizeInput" min="12" max="36" value="18">
+              </div>
+              <div class="form-group">
+                <label>Text-Schatten (Lesbarkeit)</label>
+                <select id="overlayTextShadowSelect">
+                  <option value="strong">🖤 Stark (Perfekt ohne Hintergrund)</option>
+                  <option value="soft">🌫️ Weich</option>
+                  <option value="none">🚫 Kein Schatten</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Ausblenden nach (0 = Nie)</label>
+                <input type="number" id="overlayAutoHideInput" min="0" max="300" value="0">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Richtung</label>
+                <select id="overlayDirectionSelect">
+                  <option value="bottom-up">⬆️ Unten nach Oben</option>
+                  <option value="top-down">⬇️ Oben nach Unten</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Animation</label>
+                <select id="overlayAnimationSelect">
+                  <option value="slide">➡️ Slide</option>
+                  <option value="bounce">🏀 Bounce</option>
+                  <option value="fade">🌫️ Fade</option>
+                  <option value="zoom">🔍 Zoom</option>
+                  <option value="none">⚡ Keine</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="checks-grid">
+              <label><input type="checkbox" id="overlayBubbleUseUserColorToggle"> Box-Rahmen in User-Farbe</label>
+              <label><input type="checkbox" id="overlayShowBadgesToggle" checked> Badges zeigen</label>
+              <label><input type="checkbox" id="overlayShowTimestampToggle"> Uhrzeit zeigen</label>
+              <label><input type="checkbox" id="overlayShowTranslationToggle" checked> Übersetzung zeigen</label>
+            </div>
+
+            <hr class="sep">
+            <div class="form-group">
+              <label>🎥 OBS Browser-Source URL (100% transparent für OBS Studio)</label>
+              <div class="row-gap">
+                <input type="text" id="obsOverlayUrlInput" readonly value="http://localhost:3847/overlay.html?obs=1">
+                <button type="button" id="copyObsUrlBtn" class="btn secondary">📋 Kopieren</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: STREAMER DASHBOARD & CREATOR STUDIO -->
+      <section id="tab-streamer" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🎛️ Streamer-Dashboard &amp; Live-Regie</h2>
+            <p>Steuere deinen Twitch-Stream in Echtzeit: Titel, Kategorie/Spiel, Tags, Clips erstellen, Marker setzen und Werbepausen starten.</p>
+          </div>
+          <div class="header-actions">
+            <button id="refreshStreamerDashboardBtn" class="btn secondary">🔄 Live-Daten aktualisieren</button>
+          </div>
+        </div>
+
+        <!-- LIVE STREAM STATUS BANNER -->
+        <div class="card highlight-card streamer-status-banner">
+          <div class="streamer-status-left">
+            <span class="live-indicator-pill offline" id="streamerLiveIndicator">⚪ OFFLINE</span>
+            <div class="streamer-channel-title">
+              <strong id="streamerChannelName">Kanal lädt...</strong>
+              <span id="streamerUptimeText" class="streamer-uptime">⏱️ Nicht live</span>
+            </div>
+          </div>
+          <div class="streamer-status-stats">
+            <div class="streamer-stat-item">
+              <span class="stat-num" id="streamerViewerCount">0</span>
+              <span class="stat-label">👥 Zuschauer</span>
+            </div>
+            <div class="streamer-stat-item">
+              <span class="stat-num" id="streamerFollowerCount">0</span>
+              <span class="stat-label">⭐ Follower</span>
+            </div>
+            <div class="streamer-stat-item">
+              <span class="stat-num" id="streamerBroadcasterBadge">Streamer</span>
+              <span class="stat-label">🎖️ Status</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- STREAM INFORMATIONEN BEARBEITEN -->
+          <div class="card">
+            <h3>📝 Stream-Informationen ändern</h3>
+            <p class="hint">Passe deinen Titel und dein Spiel/Kategorie an. Die Änderung wird sofort live auf Twitch übernommen:</p>
+
+            <div class="form-group">
+              <label>Stream-Titel (Title)</label>
+              <input type="text" id="streamTitleInput" placeholder="Neuer Stream-Titel..." maxlength="140">
+            </div>
+
+            <div class="form-group">
+              <label>Kategorie / Spiel suchen (Category / Game)</label>
+              <div class="row-gap">
+                <input type="text" id="streamCategorySearchInput" placeholder="🔍 Spiel oder Kategorie suchen (z.B. Just Chatting, Fortnite)...">
+                <button type="button" id="searchCategoryBtn" class="btn secondary">Suchen</button>
+              </div>
+              <div id="categorySearchResultsBox" class="category-results-dropdown" style="display:none;"></div>
+              <div class="current-selected-game" id="currentSelectedGameBox">
+                <span>Aktuelles Spiel:</span>
+                <strong id="currentSelectedGameName">Keins ausgewählt</strong>
+                <input type="hidden" id="currentSelectedGameId" value="">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Stream-Tags (Kommagetrennt, z.B. Deutsch, VTuber, Gaming, Chill)</label>
+              <input type="text" id="streamTagsInput" placeholder="Deutsch, Gaming, Chill...">
+            </div>
+
+            <div class="form-group">
+              <label>Stream-Sprache</label>
+              <select id="streamLanguageSelect">
+                <option value="de">🇩🇪 Deutsch (de)</option>
+                <option value="en">🇬🇧 Englisch (en)</option>
+                <option value="es">🇪🇸 Spanisch (es)</option>
+                <option value="fr">🇫🇷 Französisch (fr)</option>
+              </select>
+            </div>
+
+            <button type="button" id="saveStreamInfoBtn" class="btn primary large-btn">
+              💾 Stream-Informationen jetzt auf Twitch speichern
+            </button>
+          </div>
+
+          <!-- STREAMER LIVE-REGIE & QUICK ACTIONS -->
+          <div class="card">
+            <h3>🎬 Streamer Live-Regie &amp; Quick-Actions</h3>
+            <p class="hint">Schnellbefehle während deines Streams für Clips, Highlights, Werbung und Raids:</p>
+
+            <div class="regie-actions-grid">
+              <!-- CLIP ERSTELLEN -->
+              <div class="regie-card">
+                <div class="regie-card-header">
+                  <strong>✂️ Clip erstellen</strong>
+                  <span>Letzte 30 Sek.</span>
+                </div>
+                <p class="hint">Erstellt sofort einen offiziellen Twitch-Clip und gibt dir den Link zum Teilen.</p>
+                <button type="button" id="createLiveClipBtn" class="btn accent">✂️ Jetzt Clip erstellen</button>
+                <div id="createdClipResultBox" class="clip-result-box" style="display:none;"></div>
+              </div>
+
+              <!-- HIGHLIGHT MARKER -->
+              <div class="regie-card">
+                <div class="regie-card-header">
+                  <strong>📍 Stream-Marker setzen</strong>
+                  <span>Highlight im VOD</span>
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="markerDescriptionInput" placeholder="Marker-Notiz (optional)">
+                  <button type="button" id="setStreamMarkerBtn" class="btn primary">📍 Setzen</button>
+                </div>
+              </div>
+
+              <!-- WERBUNG SCHALTEN -->
+              <div class="regie-card">
+                <div class="regie-card-header">
+                  <strong>📢 Werbepause starten</strong>
+                  <span>Nur Partner / Affiliate</span>
+                </div>
+                <div class="row-gap">
+                  <select id="commercialDurationSelect">
+                    <option value="30">30 Sekunden</option>
+                    <option value="60">60 Sekunden</option>
+                    <option value="90">90 Sekunden</option>
+                    <option value="180">180 Sekunden</option>
+                  </select>
+                  <button type="button" id="startCommercialBtn" class="btn secondary">📢 Werbung abspielen</button>
+                </div>
+              </div>
+
+              <!-- RAID STARTEN -->
+              <div class="regie-card">
+                <div class="regie-card-header">
+                  <strong>🚀 Raid starten</strong>
+                  <span>Zuschauer übergeben</span>
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="raidTargetInput" placeholder="Kanalname für Raid">
+                  <button type="button" id="startRaidBtn" class="btn primary">🚀 Raid</button>
+                  <button type="button" id="cancelRaidBtn" class="btn danger-outline" title="Laufenden Raid abbrechen">Abbrechen</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TWITCH LOGIN (GOOGLE KOMPATIBEL) & MODERATION -->
+      <section id="tab-auth" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🔑 Twitch-Konto Anmeldung &amp; Stream-Moderation</h2>
+            <p>Melde dich bequem über deinen Standard-Browser (Chrome/Edge – inkl. Google-Login!) an, um selbst im Chat zu schreiben und als Moderator zu agieren.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- 1-CLICK BROWSER LOGIN -->
+          <div class="card highlight-card">
+            <h3>🚀 1-Klick Offizieller Twitch-Login (Google-Login kompatibel)</h3>
+            <p class="hint">Öffnet die offizielle Twitch-Aktivierungsseite in deinem Browser (wo du bereits mit Google/Twitch eingeloggt bist). Kein Kopieren von Schlüsseln nötig!</p>
+
+            <!-- Rich Logged In Twitch Profile Card -->
+            <div id="loggedInProfileBox" class="profile-box" style="display:none;">
+              <div class="profile-info-full">
+                <div class="avatar-wrap">
+                  <img id="profileAvatarImg" class="profile-avatar-img" src="" alt="Avatar" style="display:none;">
+                  <div class="profile-avatar" id="profileAvatarInitial">T</div>
+                </div>
+                <div class="profile-details">
+                  <div class="profile-name-row">
+                    <span class="profile-name" id="profileDisplayName">TwitchUser</span>
+                    <span id="profileBroadcasterBadge" class="broadcaster-type-badge">Streamer</span>
+                  </div>
+                  <div class="profile-login-sub" id="profileLoginSub">@twitchuser</div>
+                  <div class="profile-stats-chips">
+                    <span class="stat-chip" id="profileFollowersChip">👥 0 Follower</span>
+                    <span class="stat-chip" id="profileViewsChip">👁️ 0 Aufrufe</span>
+                  </div>
+                  <p class="profile-bio-text" id="profileBioText" style="display:none;"></p>
+                </div>
+              </div>
+              <div class="profile-actions-bar">
+                <button type="button" id="openTwitchWebLoginBtn" class="btn secondary" title="Öffnet Twitch.tv im Anmeldefenster – speichert deinen Account für den Live-Player">
+                  🔑 Auf Twitch.tv anmelden (Für Player &amp; Stream)
+                </button>
+                <button type="button" id="openCreatorDashboardBtn" class="btn secondary" title="Twitch Creator Dashboard aufrufen">
+                  🎛️ Twitch Dashboard
+                </button>
+                <button type="button" id="logoutTwitchBtn" class="btn danger-outline">Abmelden</button>
+              </div>
+            </div>
+
+            <!-- Web & Browser Login Buttons -->
+            <div class="login-btn-group" id="loginButtonGroup" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+              <button type="button" id="startTwitchDirectWebLoginBtn" class="btn accent large-btn">
+                🔑 Mit Twitch.tv &amp; Google im App-Fenster anmelden (Empfohlen!)
+              </button>
+              <button type="button" id="startDirectWindowAuthBtn" class="btn primary large-btn">
+                🪟 1-Klick OAuth-Autorisierung im Fenster
+              </button>
+              <button type="button" id="startBrowserAuthBtn" class="btn secondary large-btn">
+                🌐 Im Standard-Browser autorisieren (Aktivierungs-Code)
+              </button>
+            </div>
+
+            <!-- Device Code Activation Box -->
+            <div id="deviceFlowBox" class="device-flow-box" style="display:none;">
+              <div class="device-code-title">Dein Twitch-Aktivierungscode:</div>
+              <div class="device-code-badge" id="deviceUserCodeDisplay">--------</div>
+              <p class="device-code-hint">Klicke im geöffneten Browserfenster einfach auf <strong>„Aktivieren“</strong> / <strong>„Autorisieren“</strong>. Das Programm erkennt die Anmeldung sofort automatisch!</p>
+              <div class="row-gap center-row">
+                <button type="button" id="reopenDeviceUrlBtn" class="btn primary">🌐 Browser erneut öffnen</button>
+                <button type="button" id="openInAppChromeBtn" class="btn secondary">🪟 In App-Fenster öffnen</button>
+              </div>
+            </div>
+
+            <details class="manual-token-details">
+              <summary>⚙️ Alternativ: Manuelles OAuth-Token eingeben (Für Fortgeschrittene)</summary>
+              <div class="manual-token-form">
+                <div class="form-group">
+                  <label>Twitch Benutzername</label>
+                  <input type="text" id="authUsernameInput" placeholder="Dein Twitch-Name">
+                </div>
+                <div class="form-group">
+                  <label>OAuth-Token</label>
+                  <input type="password" id="authTokenInput" placeholder="oauth:xxxxxxxxxxxxxx">
+                </div>
+                <button type="button" id="saveManualAuthBtn" class="btn secondary">Manuelles Token speichern</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- STREAM MODERATION CENTER -->
+          <div class="card">
+            <h3>🛡️ Schnell-Moderation &amp; Raum-Modi</h3>
+            <p class="hint">Wenn du im verbundenen Kanal Streamer oder Moderator bist, kannst du hier den Chat steuern:</p>
+
+            <div class="mod-grid-buttons">
+              <button type="button" class="btn mod-action-btn" id="modClearChatBtn">🧹 Chat komplett leeren (/clear)</button>
+              <button type="button" class="btn mod-action-btn" id="modSlowOnBtn">🐢 Slow-Mode AN (10s)</button>
+              <button type="button" class="btn mod-action-btn" id="modSlowOffBtn">⚡ Slow-Mode AUS</button>
+              <button type="button" class="btn mod-action-btn" id="modFollowersOnBtn">👥 Follower-Only AN (10m)</button>
+              <button type="button" class="btn mod-action-btn" id="modFollowersOffBtn">🔓 Follower-Only AUS</button>
+              <button type="button" class="btn mod-action-btn" id="modSubsOnBtn">⭐ Sub-Only AN</button>
+              <button type="button" class="btn mod-action-btn" id="modSubsOffBtn">🔓 Sub-Only AUS</button>
+              <button type="button" class="btn mod-action-btn" id="modEmoteOnBtn">😀 Emote-Only AN</button>
+              <button type="button" class="btn mod-action-btn" id="modEmoteOffBtn">🔓 Emote-Only AUS</button>
+            </div>
+
+            <hr class="sep">
+
+            <div class="form-group">
+              <label>📢 Farbige Stream-Ankündigung senden (/announce)</label>
+              <div class="row-gap">
+                <select id="announceColorSelect" style="width:120px;">
+                  <option value="purple">🟣 Lila</option>
+                  <option value="blue">🔵 Blau</option>
+                  <option value="green">🟢 Grün</option>
+                  <option value="orange">🟠 Orange</option>
+                </select>
+                <input type="text" id="announceTextInput" placeholder="Wichtige Ankündigung für den Chat...">
+                <button type="button" id="sendAnnounceBtn" class="btn primary">Senden</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>📣 Shoutout an anderen Streamer (/shoutout)</label>
+              <div class="row-gap">
+                <input type="text" id="shoutoutUserInput" placeholder="Username für Shoutout">
+                <button type="button" id="sendShoutoutBtn" class="btn secondary">📣 Shoutout</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: FILTER, REGELN & ÜBERSETZER -->
+      <section id="tab-filters" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🛡️ TTS-Filter, Blacklist &amp; Live-Übersetzer</h2>
+            <p>Bestimme genau, wer vorgelesen wird, blockiere Bots und übersetze fremdsprachige Nachrichten automatisch.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>🛡️ Wer darf vorgelesen werden?</h3>
+
+            <div class="form-group">
+              <label>Berechtigte Zuschauer-Rollen für TTS</label>
+              <select id="ttsAllowedRolesSelect">
+                <option value="all">🌍 Alle Zuschauer vorlesen</option>
+                <option value="subs_vips_mods">⭐ Nur Subscriber, VIPs &amp; Moderatoren</option>
+                <option value="mods_only">🛡️ Nur Moderatoren &amp; Streamer</option>
+              </select>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Min. Zeichen</label>
+                <input type="number" id="minLengthInput" min="1" max="50" value="2">
+              </div>
+              <div class="form-group">
+                <label>Max. Zeichen</label>
+                <input type="number" id="maxLengthInput" min="20" max="500" value="200">
+              </div>
+              <div class="form-group">
+                <label>User-Cooldown (Sek.)</label>
+                <input type="number" id="userCooldownInput" min="0" max="300" value="0">
+              </div>
+            </div>
+
+            <div class="checks-grid">
+              <label><input type="checkbox" id="filterCommandsToggle" checked> !Befehle ignorieren (!commands)</label>
+              <label><input type="checkbox" id="filterBotsToggle" checked> Bekannte Stream-Bots ignorieren</label>
+              <label><input type="checkbox" id="replaceLinksToggle" checked> Links durch „ein Link“ ersetzen</label>
+              <label><input type="checkbox" id="limitRepeatedCharsToggle" checked> Spam-Buchstaben kürzen (z.B. hahahaha)</label>
+            </div>
+
+            <div class="form-group">
+              <label>Blockierte Wörter (Kommagetrennt)</label>
+              <input type="text" id="blockedWordsInput" placeholder="wort1, wort2, spamwort">
+            </div>
+
+            <div class="form-group">
+              <label>Stummgeschaltete User für TTS (Kommagetrennt)</label>
+              <input type="text" id="mutedUsersInput" placeholder="nightbot, streamelements">
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🌍 Automatischer Live-Übersetzer</h3>
+              <label class="switch">
+                <input type="checkbox" id="translateEnabledToggle" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p class="hint">Erkennt automatisch Englisch, Spanisch, Französisch, Russisch, Türkisch usw. und übersetzt vor dem Vorlesen.</p>
+
+            <div class="form-group">
+              <label>Zielsprache (In diese Sprache übersetzen)</label>
+              <select id="targetLanguageSelect">
+                <option value="de">🇩🇪 Deutsch (Empfohlen)</option>
+                <option value="en">🇬🇧 Englisch</option>
+                <option value="es">🇪🇸 Spanisch</option>
+                <option value="fr">🇫🇷 Französisch</option>
+                <option value="tr">🇹🇷 Türkisch</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Ignorierte Ausgangssprachen (Nicht übersetzen, z.B. <code>de</code>)</label>
+              <input type="text" id="ignoredLanguagesInput" placeholder="z.B. de">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: APP-DESIGN & THEMES STUDIO -->
+      <section id="tab-appearance" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🎨 App-Design, Themes &amp; Personalisierung</h2>
+            <p>Passe das gesamte Programm an deinen individuellen Stil an – Farben, Themes, Wallpaper &amp; Glow-Effekte.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="resetAppDesignBtn" class="btn secondary">🔄 Standard wiederherstellen</button>
+          </div>
+        </div>
+
+        <!-- THEME PRESETS CARDS -->
+        <div class="card highlight-card">
+          <div class="card-title-row">
+            <h3>⚡ Schnell-Themes (8 fertige Gaming- &amp; Stream-Styles)</h3>
+            <span class="hint">1 Klick wechselt das gesamte Programm-Design</span>
+          </div>
+          <div class="theme-preset-grid" id="themePresetGrid">
+            <button type="button" class="theme-card active" data-theme-id="twitch_violet">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #090b10 40%, #9146ff 40%, #9146ff 70%, #00f5d4 70%);"></div>
+              <div class="theme-info">
+                <strong>Twitch Violet</strong>
+                <span>Klassisches Twitch &amp; Cyber-Teal</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="cyberpunk">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #080a10 40%, #ff007f 40%, #ff007f 70%, #00f0ff 70%);"></div>
+              <div class="theme-info">
+                <strong>Cyberpunk Neon</strong>
+                <span>Night City Neon Pink &amp; Cyan</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="midnight_oled">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #000000 40%, #3b82f6 40%, #3b82f6 70%, #60a5fa 70%);"></div>
+              <div class="theme-info">
+                <strong>Midnight OLED</strong>
+                <span>Tiefschwarz &amp; Elektro-Blau</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="emerald_matrix">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #060e0a 40%, #10b981 40%, #10b981 70%, #34d399 70%);"></div>
+              <div class="theme-info">
+                <strong>Emerald Stream</strong>
+                <span>Matrix Dunkelgrün &amp; Smaragd</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="sunset_flame">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #0f090b 40%, #f97316 40%, #f97316 70%, #ef4444 70%);"></div>
+              <div class="theme-info">
+                <strong>Sunset Flame</strong>
+                <span>Vulkan-Obsidian &amp; Feuer-Orange</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="royal_gold">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #0a0b12 40%, #f59e0b 40%, #f59e0b 70%, #fbbf24 70%);"></div>
+              <div class="theme-info">
+                <strong>Royal VIP Gold</strong>
+                <span>Edles Dunkelsaphir &amp; Luxus-Gold</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="ice_blizzard">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #080d1a 40%, #38bdf8 40%, #38bdf8 70%, #818cf8 70%);"></div>
+              <div class="theme-info">
+                <strong>Ice Blizzard</strong>
+                <span>Arktis Frost-Grau &amp; Eis-Cyan</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="synthwave">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #130826 40%, #ec4899 40%, #ec4899 70%, #facc15 70%);"></div>
+              <div class="theme-info">
+                <strong>80s Synthwave</strong>
+                <span>Retro Neon Magenta &amp; Sonnengelb</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- LIVE DESIGN PREVIEW STAGE -->
+        <div class="preview-stage-card">
+          <div class="preview-stage-header">
+            <span>👁️ LIVE INTERAKTIVE DESIGN-VORSCHAU DER APP</span>
+            <span class="hint">So wirken deine aktuellen Farben &amp; Effekte in der gesamten Software</span>
+          </div>
+          <div class="preview-canvas app-preview-canvas" id="appDesignPreviewCanvas">
+            <div class="app-preview-card-sample" id="appPreviewCard">
+              <div class="sample-top">
+                <span class="sample-badge">LIVE DEMO</span>
+                <span class="sample-title">Interaktive Vorschau-Karte</span>
+                <span class="sample-pill">Aktiv</span>
+              </div>
+              <p class="sample-desc">Alle Buttons, Schieberegler, Rahmen und Effekte übernehmen sofort deine ausgewählten Design-Einstellungen!</p>
+              <div class="sample-actions">
+                <button type="button" class="btn primary">Primär-Button</button>
+                <button type="button" class="btn accent">Akzent-Button</button>
+                <button type="button" class="btn secondary">Sekundär</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- CUSTOM COLORS -->
+          <div class="card">
+            <h3>🎨 Eigene Farbpalette (Feinabstimmung)</h3>
+            <p class="hint">Wähle ganz persönliche Farben für alle Elemente des Programms:</p>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Primäre Hauptfarbe (Buttons, Menü-Aktiv)</label>
+                <div class="color-picker-row">
+                  <input type="color" id="appPrimaryColorInput" value="#9146ff">
+                  <span id="appPrimaryColorVal" class="color-hex-tag">#9146FF</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Sekundäre Akzentfarbe (Glow, Badges, Highlights)</label>
+                <div class="color-picker-row">
+                  <input type="color" id="appAccentColorInput" value="#00f5d4">
+                  <span id="appAccentColorVal" class="color-hex-tag">#00F5D4</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Haupthintergrund (App-Fenster)</label>
+                <div class="color-picker-row">
+                  <input type="color" id="appBgColorInput" value="#090b10">
+                  <span id="appBgColorVal" class="color-hex-tag">#090B10</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Karten- &amp; Panel-Hintergrund</label>
+                <div class="color-picker-row">
+                  <input type="color" id="appCardColorInput" value="#141824">
+                  <span id="appCardColorVal" class="color-hex-tag">#141824</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Textfarbe Hauptinhalt</label>
+              <div class="color-picker-row">
+                <input type="color" id="appTextColorInput" value="#f1f5f9">
+                <span id="appTextColorVal" class="color-hex-tag">#F1F5F9</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- AMBIENT EFFECTS & TYPOGRAPHY -->
+          <div class="card">
+            <h3>✨ Effekte, Typografie &amp; Formen</h3>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Schriftart der gesamten App</label>
+                <select id="appFontFamilySelect">
+                  <option value="Inter">Inter (Klar, Modern &amp; Standard)</option>
+                  <option value="Poppins">Poppins (Rund, Elegant &amp; Soft)</option>
+                  <option value="Orbitron">Orbitron (Sci-Fi, Futuristic &amp; Gamer)</option>
+                  <option value="JetBrains Mono">JetBrains Mono (Tech &amp; Terminal)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Hintergrund-Muster (Wallpaper)</label>
+                <select id="appBgPatternSelect">
+                  <option value="mesh">🌈 Aurora Mesh-Glow (Sanfte Farbverläufe)</option>
+                  <option value="grid">⚡ Cyber Grid (High-Tech Gitter)</option>
+                  <option value="dots">⏺ Subtle Dots (Punkte-Muster)</option>
+                  <option value="solid">⬛ Clean Solid (Einfarbig ohne Muster)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Ecken-Abrundung der Karten</label>
+                  <span id="appBorderRadiusVal">14 px</span>
+                </div>
+                <input type="range" id="appBorderRadiusSlider" min="4" max="24" value="14">
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Neon-Glow / Lichteffekte</label>
+                  <span id="appGlowStrengthVal">16 px</span>
+                </div>
+                <input type="range" id="appGlowStrengthSlider" min="0" max="32" value="16">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Layout-Dichte (Kompaktheit)</label>
+                <select id="appUiDensitySelect">
+                  <option value="compact">Kompakt (Mehr Platz für Chat &amp; Menüs)</option>
+                  <option value="normal" selected>Normal (Ausgewogen &amp; Stylisch)</option>
+                  <option value="relaxed">Großzügig (Größere Schaltflächen)</option>
+                </select>
+              </div>
+              <div class="form-group check-row" style="margin-top:22px;">
+                <label>
+                  <input type="checkbox" id="appGlassEffectToggle" checked>
+                  Glassmorphism / Frost-Effekt aktivieren
+                </label>
+              </div>
+            </div>
+
+            <div class="form-row-2" style="margin-top: 14px;">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>💬 Live-Chat Leisten-Breite (oder mit Maus am Fensterrand ziehen)</label>
+                  <span id="chatPanelWidthVal">380 px</span>
+                </div>
+                <input type="range" id="chatPanelWidthSlider" min="260" max="800" value="380">
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>📑 Menü-Seitenleisten-Breite (Sidebar)</label>
+                  <span id="sidebarWidthVal">235 px</span>
+                </div>
+                <input type="range" id="sidebarWidthSlider" min="180" max="400" value="235">
+              </div>
+            </div>
+          </div>
+
+          <!-- AUTOMATISCHE UPDATES & APP-VERSION -->
+          <div class="card highlight-card">
+            <div class="card-title-row">
+              <h3>🚀 Automatische Updates &amp; App-Version</h3>
+              <span class="v-badge" id="appCurrentVersionBadge">v2.5.0</span>
+            </div>
+            <p class="hint">Jeder Nutzer der App sieht automatisch einen Update-Knopf, sobald ein neues Release online ist. Die App lädt das Update herunter und installiert es mit nur einem Klick:</p>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>GitHub-Repository für Updates (Format: benutzer/repository)</label>
+                <input type="text" id="updateRepoInput" placeholder="z.B. benge/twitch-chat-tts">
+              </div>
+              <div class="form-group">
+                <label>Alternative JSON Update-URL (Optional)</label>
+                <input type="text" id="customUpdateUrlInput" placeholder="https://.../version.json">
+              </div>
+            </div>
+
+            <div class="checks-grid" style="margin-top: 10px;">
+              <label>
+                <input type="checkbox" id="autoCheckUpdatesToggle" checked>
+                Automatisch beim Programmstart nach neuen Updates suchen
+              </label>
+            </div>
+
+            <div class="row-gap" style="margin-top: 14px;">
+              <button type="button" id="manualCheckUpdateBtn" class="btn primary">🔄 Jetzt nach Updates suchen</button>
+              <button type="button" id="openUpdateModalQuickBtn" class="btn secondary" style="display:none;">🚀 Update-Details ansehen</button>
+              <span id="updateCheckStatusText" class="hint" style="align-self:center;"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- RESIZER HANDLE: RIGHT -->
+    <div class="workspace-resizer resizer-right" id="resizerRight" title="Live-Chat Leiste durch Ziehen mit der Maus vergrößern / verkleinern (Doppelklick für Standard 380px)">
+      <div class="resizer-knob"></div>
+    </div>
+
+    <!-- RIGHT PERSISTENT LIVE CHAT & TTS QUEUE PANEL -->
+    <aside class="live-panel" id="appLivePanel">
+      <!-- IN-APP TWITCH STREAM PLAYER (COLLAPSIBLE) -->
+      <div id="inAppStreamContainer" class="in-app-stream-wrap" style="display:none;">
+        <div class="stream-header-bar">
+          <span id="inAppStreamTitle">📺 Live Stream (#crew_sun79)</span>
+          <button type="button" id="closeInAppStreamBtn" class="stream-close-mini" title="Stream-Player schließen">✕</button>
+        </div>
+        <div class="stream-player-box">
+          <iframe id="mainStreamIframe" allowfullscreen></iframe>
+        </div>
+      </div>
+
+      <!-- TTS QUEUE BOX -->
+      <div class="queue-box">
+        <div class="queue-header">
+          <div>
+            <strong>🔊 Sprach-Warteschlange</strong>
+            <span id="queueCountBadge" class="q-badge">0</span>
+          </div>
+          <div class="queue-btns">
+            <button id="pauseTtsBtn" class="q-btn" title="Pausieren / Fortsetzen">⏸️</button>
+            <button id="skipTtsBtn" class="q-btn" title="Aktuelle Nachricht überspringen">⏭️</button>
+            <button id="clearTtsBtn" class="q-btn danger" title="Warteschlange leeren">🗑️</button>
+          </div>
+        </div>
+        <div id="nowSpeakingBar" class="now-speaking-bar">Bereit für Sprachausgabe...</div>
+      </div>
+
+      <!-- LIVE CHAT BOX -->
+      <div class="chat-box">
+        <div class="chat-header">
+          <div class="chat-title-row">
+            <div>
+              <strong>💬 Live-Chat &amp; Moderation</strong>
+              <span id="chatChannelBadge" class="channel-tag">#crew_sun79</span>
+            </div>
+            <div class="chat-size-quick-btns">
+              <button type="button" class="mini-tag-btn" id="quickChatNormalBtn" title="Chat-Breite auf Standard (380px) setzen">Normal</button>
+              <button type="button" class="mini-tag-btn" id="quickChatWideBtn" title="Chat-Breite auf Breit (540px) vergrößern">Breit</button>
+            </div>
+          </div>
+
+          <!-- MULTI-CHANNEL TABS BAR -->
+          <div class="channel-tabs-bar" id="chatTabsBar">
+            <button type="button" class="channel-tab-pill active" data-tab-channel="all">🌟 Alle</button>
+            <!-- Injected dynamically: e.g. [ #crew_sun79 ✕ ] [ #montanablack ✕ ] -->
+            <button type="button" class="add-tab-btn" id="addChatTabBtn" title="Weiteren Kanal als Tab hinzufügen">➕ Tab</button>
+          </div>
+
+          <input type="text" id="chatSearchInput" class="chat-filter-input" placeholder="🔍 Nach User oder Text filtern...">
+        </div>
+
+        <div id="liveChatList" class="chat-list">
+          <div class="empty-chat-hint">Verbinde dich mit einem Kanal – eingehende Nachrichten erscheinen sofort hier!</div>
+        </div>
+
+        <!-- SEND MESSAGE BAR -->
+        <form id="sendChatForm" class="chat-send-bar">
+          <input type="text" id="sendChatInput" placeholder="Nachricht in den Twitch-Chat schreiben...">
+          <button type="submit" class="btn primary">Senden</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL: ADD CHANNEL TAB -->
+  <div id="addTabModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+      <h3>➕ Weiteren Kanal-Tab hinzufügen</h3>
+      <p class="hint">Gib den Kanalnamen ein. Das Programm verbindet sich parallel und zeigt den Chat im eigenen Tab an.</p>
+      <input type="text" id="newTabChannelInput" placeholder="z.B. montanablack88 oder tryrecs" class="modal-input">
+      <div class="modal-actions">
+        <button type="button" id="confirmAddTabBtn" class="btn primary">Kanal hinzufügen</button>
+        <button type="button" id="cancelAddTabBtn" class="btn secondary">Abbrechen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPDATE AVAILABLE -->
+  <div id="updateModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box update-modal-box">
+      <div class="update-modal-header">
+        <div class="update-modal-icon">🚀</div>
+        <div>
+          <h3 id="updateModalTitle">Neues Update verfügbar!</h3>
+          <span class="update-version-tag" id="updateModalVersionBadge">v2.5.0</span>
+        </div>
+      </div>
+
+      <div class="update-modal-body">
+        <p class="hint" id="updateModalSummary">Eine neuere Version von Twitch Chat TTS ist verfügbar. Klicke einfach auf Herunterladen – die App aktualisiert sich automatisch:</p>
+        <div class="update-changelog-box" id="updateChangelogBox">
+          <strong>Was ist neu:</strong>
+          <div class="changelog-content" id="updateChangelogContent">Lädt Changelog...</div>
+        </div>
+
+        <!-- Live Download Progress Bar -->
+        <div id="updateProgressWrap" class="update-progress-wrap" style="display:none;">
+          <div class="update-progress-info">
+            <span id="updateProgressText">Lade Update herunter...</span>
+            <span id="updateProgressPercent">0%</span>
+          </div>
+          <div class="update-progress-bar-bg">
+            <div class="update-progress-bar-fill" id="updateProgressBarFill" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions update-modal-actions">
+        <button type="button" id="closeUpdateModalBtn" class="btn secondary">Später</button>
+        <button type="button" id="startUpdateDownloadBtn" class="btn primary">⬇️ Jetzt herunterladen &amp; installieren</button>
+        <button type="button" id="finishUpdateInstallBtn" class="btn accent" style="display:none;">🔄 Jetzt neu starten &amp; abschließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

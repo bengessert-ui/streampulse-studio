@@ -1,0 +1,80 @@
+{
+  "name": "twitch-chat-tts",
+  "productName": "Twitch Chat TTS",
+  "version": "2.5.0",
+  "description": "Twitch Chat TTS Vorleser, Übersetzer, On-Screen Popups, Rahmenloses Overlay & Mod-Suite",
+  "author": "TwitchChatTTS",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bengessert-ui/twitch-chat-tts.git"
+  },
+  "homepage": "https://github.com/bengessert-ui/twitch-chat-tts",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "server": "node src/server.js",
+    "build": "electron-builder --win nsis",
+    "build:portable": "electron-builder --win portable",
+    "build:all": "electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "com.twitch.tts.translator",
+    "productName": "Twitch Chat TTS",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bengessert-ui",
+        "repo": "twitch-chat-tts"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Twitch Chat TTS",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Twitch-Chat-TTS-Portable.exe"
+    },
+    "files": [
+      "src/**/*",
+      "public/**/*",
+      "package.json"
+    ]
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "msedge-tts": "^2.1.1",
+    "tmi.js": "^1.8.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.1.0",
+    "electron-builder": "^26.0.12"
+  }
+}

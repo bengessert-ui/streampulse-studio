@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitch Chat Overlay</title>
+  <link rel="stylesheet" href="overlay.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Poppins:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body class="topbar-mode-hover">
+  <div id="overlayFrame" class="overlay-frame">
+    <!-- Drag Topbar (invisible unless hovered in 'hover' mode, or hidden in 'hidden'/OBS mode) -->
+    <div id="overlayTopbar" class="overlay-topbar">
+      <div class="drag-handle">
+        <span class="live-dot" id="statusDot"></span>
+        <span id="overlayChannelLabel">💬 Live Chat Overlay (Hier ziehen)</span>
+      </div>
+      <div class="overlay-actions">
+        <button id="pinOverlayBtn" class="ov-btn" title="Chat-Overlay immer im Vordergrund anpinnen">📌 Anpinnen</button>
+        <button id="toggleFrameBtn" class="ov-btn" title="Rahmen & Hintergrund schnell ein-/ausblenden (Geister-Modus)">👻 Rahmenlos</button>
+      </div>
+    </div>
+
+    <!-- Messages Container -->
+    <div id="overlayMessages" class="overlay-messages dir-bottom-up"></div>
+  </div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>

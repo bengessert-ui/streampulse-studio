@@ -1,0 +1,679 @@
+const { app, BrowserWindow, session, screen, shell, Tray, Menu } = require('electron');
+const path = require('path');
+
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+const { startServer, registerWindowControllers } = require('./server');
+const settingsManager = require('./settings-manager');
+
+let mainWindow = null;
+let overlayWindow = null;
+let popupWindow = null;
+let authWindow = null;
+let streamPiPWindow = null;
+let tray = null;
+let isQuitting = false;
+let popupDragModeActive = false;
+let activePort = 3333;
+
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+function getAvailableDisplays() {
+  try {
+    const displays = screen.getAllDisplays();
+    const primaryId = screen.getPrimaryDisplay().id;
+    return displays.map((d, idx) => ({
+      index: idx,
+      id: d.id,
+      label: `Monitor ${idx + 1} (${d.bounds.width}x${d.bounds.height})${d.id === primaryId ? ' - Hauptbildschirm' : ''}`,
+      width: d.bounds.width,
+      height: d.bounds.height
+    }));
+  } catch (e) {
+    return [{ index: 0, label: 'Hauptbildschirm (Standard)', width: 1920, height: 1080 }];
+  }
+}
+
+function computePopupBounds(settings) {
+  const displays = screen.getAllDisplays();
+  const displayIdx = Math.max(0, Math.min(displays.length - 1, Number(settings.popupDisplayIndex) || 0));
+  const targetDisplay = displays[displayIdx] || screen.getPrimaryDisplay();
+  const workArea = targetDisplay.workArea;
+
+  const width = Math.max(260, Math.min(1000, Number(settings.popupWidth) || 410));
+  const height = Math.max(180, Math.min(1200, Number(settings.popupHeight) || 560));
+
+  if (settings.popupPosition === 'custom' && settings.popupCustomX !== null && settings.popupCustomY !== null) {
+    return {
+      x: Math.round(Number(settings.popupCustomX)),
+      y: Math.round(Number(settings.popupCustomY)),
+      width,
+      height
+    };
+  }
+
+  const offsetX = Number(settings.popupOffsetX) || 24;
+  const offsetY = Number(settings.popupOffsetY) || 24;
+  const pos = settings.popupPosition || 'top-right';
+
+  let x = workArea.x + workArea.width - width - offsetX;
+  let y = workArea.y + offsetY;
+
+  if (pos === 'top-left') {
+    x = workArea.x + offsetX;
+    y = workArea.y + offsetY;
+  } else if (pos === 'top-center') {
+    x = workArea.x + Math.round((workArea.width - width) / 2);
+    y = workArea.y + offsetY;
+  } else if (pos === 'middle-left') {
+    x = workArea.x + offsetX;
+    y = workArea.y + Math.round((workArea.height - height) / 2);
+  } else if (pos === 'middle-center') {
+    x = workArea.x + Math.round((workArea.width - width) / 2);
+    y = workArea.y + Math.round((workArea.height - height) / 2);
+  } else if (pos === 'middle-right') {
+    x = workArea.x + workArea.width - width - offsetX;
+    y = workArea.y + Math.round((workArea.height - height) / 2);
+  } else if (pos === 'bottom-right') {
+    x = workArea.x + workArea.width - width - offsetX;
+    y = workArea.y + workArea.height - height - offsetY;
+  } else if (pos === 'bottom-left') {
+    x = workArea.x + offsetX;
+    y = workArea.y + workArea.height - height - offsetY;
+  } else if (pos === 'bottom-center') {
+    x = workArea.x + Math.round((workArea.width - width) / 2);
+    y = workArea.y + workArea.height - height - offsetY;
+  }
+
+  return { x, y, width, height };
+}
+
+async function createMainWindow() {
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  const settings = settingsManager.get();
+
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 900,
+    minWidth: 1020,
+    minHeight: 700,
+    title: 'Twitch Chat TTS, Übersetzer & Mod-Suite v2.1',
+    icon: iconPath,
+    show: !settings.startMinimized,
+    backgroundColor: '#090b10',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      backgroundThrottling: false,
+      partition: 'persist:twitch_user'
+    }
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.includes('overlay.html')) {
+      createOverlayWindow();
+      return { action: 'deny' };
+    }
+    if (url.includes('stream-pip.html')) {
+      toggleStreamPiPWindow();
+      return { action: 'deny' };
+    }
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.on('close', (event) => {
+    const currentSettings = settingsManager.get();
+    if (!isQuitting && currentSettings.closeToTray) {
+      event.preventDefault();
+      mainWindow.hide();
+      return false;
+    }
+    mainWindow = null;
+    if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.close();
+    if (popupWindow && !popupWindow.isDestroyed()) popupWindow.close();
+    if (streamPiPWindow && !streamPiPWindow.isDestroyed()) streamPiPWindow.close();
+    if (authWindow && !authWindow.isDestroyed()) authWindow.close();
+  });
+
+  mainWindow.on('minimize', (event) => {
+    const currentSettings = settingsManager.get();
+    if (currentSettings.minimizeToTray) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  await mainWindow.loadURL(`http://127.0.0.1:${activePort}/index.html`);
+}
+
+function updateAutostartSettings(settings) {
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(settings.autoStartWithWindows),
+      openAsHidden: Boolean(settings.startMinimized)
+    });
+  } catch (e) {}
+}
+
+function createTray() {
+  if (tray) return;
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  try {
+    tray = new Tray(iconPath);
+    tray.setToolTip('Twitch Chat TTS, Popups & Stream Suite');
+    updateTrayMenu();
+
+    tray.on('double-click', () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+
+    tray.on('click', () => {
+      if (mainWindow) {
+        if (mainWindow.isVisible()) {
+          mainWindow.focus();
+        } else {
+          mainWindow.show();
+        }
+      }
+    });
+  } catch (e) {
+    console.warn('Tray init warning:', e.message);
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const settings = settingsManager.get();
+  const contextMenu = Menu.buildFromTemplate([
+    { label: '🎙️ Twitch Chat TTS v2.1', enabled: false },
+    { label: `Kanal: #${settings.channel || 'crew_sun79'}`, enabled: false },
+    { type: 'separator' },
+    {
+      label: 'Hauptfenster anzeigen',
+      click: () => {
+        if (mainWindow) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
+    },
+    {
+      label: '💬 Chat-Overlay ein/aus',
+      click: () => toggleOverlayWindow()
+    },
+    {
+      label: '📺 Stream PiP-Player ein/aus',
+      click: () => toggleStreamPiPWindow(settings.channel || 'crew_sun79')
+    },
+    {
+      label: settings.ttsEnabled ? '🔊 Sprachausgabe: Aktiv' : '🔇 Sprachausgabe: Stumm',
+      click: () => {
+        const next = !settings.ttsEnabled;
+        settingsManager.save({ ttsEnabled: next });
+        updateTrayMenu();
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Beenden (Komplett schließen)',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+  tray.setContextMenu(contextMenu);
+}
+
+function toggleStreamPiPWindow(channelName, explicitOpen = null) {
+  const settings = settingsManager.get();
+  const ch = (channelName || settings.activeChatTab || settings.channel || 'crew_sun79').toLowerCase().replace(/^#/, '');
+
+  if (streamPiPWindow && !streamPiPWindow.isDestroyed()) {
+    if (explicitOpen === true) {
+      if (streamPiPWindow.isMinimized()) streamPiPWindow.restore();
+      streamPiPWindow.show();
+      streamPiPWindow.focus();
+      return true;
+    } else if (explicitOpen === false) {
+      streamPiPWindow.close();
+      streamPiPWindow = null;
+      return false;
+    } else {
+      if (streamPiPWindow.isVisible()) {
+        streamPiPWindow.close();
+        streamPiPWindow = null;
+        return false;
+      } else {
+        streamPiPWindow.show();
+        streamPiPWindow.focus();
+        return true;
+      }
+    }
+  }
+
+  if (explicitOpen === false) return false;
+
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  const isPinned = settings.streamPipAlwaysOnTop !== false;
+  const opacity = Math.max(0.15, Math.min(1, (Number(settings.streamPipOpacity ?? 100)) / 100));
+
+  streamPiPWindow = new BrowserWindow({
+    width: Number(settings.streamPipWidth) || 480,
+    height: Number(settings.streamPipHeight) || 310,
+    minWidth: 260,
+    minHeight: 160,
+    title: `Twitch Stream - #${ch}`,
+    icon: iconPath,
+    alwaysOnTop: isPinned,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#000000',
+    resizable: true,
+    hasShadow: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      partition: 'persist:twitch_user'
+    }
+  });
+
+  streamPiPWindow.setAlwaysOnTop(isPinned, 'screen-saver');
+  streamPiPWindow.setVisibleOnAllWorkspaces(true);
+  streamPiPWindow.setOpacity(opacity);
+
+  if (settings.streamPipClickThrough) {
+    streamPiPWindow.setIgnoreMouseEvents(true, { forward: true });
+  }
+
+  streamPiPWindow.loadURL(`http://127.0.0.1:${activePort}/stream-pip.html?channel=${encodeURIComponent(ch)}`);
+
+  // Remember size when user resizes the PiP window
+  streamPiPWindow.on('resize', () => {
+    if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
+    const [w, h] = streamPiPWindow.getSize();
+    settingsManager.save({ streamPipWidth: w, streamPipHeight: h });
+  });
+
+  streamPiPWindow.on('closed', () => {
+    streamPiPWindow = null;
+  });
+
+  return true;
+}
+
+function updateStreamPiPWindow(settings) {
+  if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
+  const isPinned = settings.streamPipAlwaysOnTop !== false;
+  streamPiPWindow.setAlwaysOnTop(isPinned, 'screen-saver');
+  streamPiPWindow.setVisibleOnAllWorkspaces(true);
+
+  if (settings.streamPipOpacity !== undefined) {
+    const op = Math.max(0.15, Math.min(1, Number(settings.streamPipOpacity) / 100));
+    streamPiPWindow.setOpacity(op);
+  }
+
+  if (settings.streamPipClickThrough !== undefined) {
+    streamPiPWindow.setIgnoreMouseEvents(Boolean(settings.streamPipClickThrough), { forward: true });
+  }
+
+  if (settings.streamPipWidth && settings.streamPipHeight) {
+    const [curW, curH] = streamPiPWindow.getSize();
+    const targetW = Number(settings.streamPipWidth);
+    const targetH = Number(settings.streamPipHeight);
+    if (Math.abs(curW - targetW) > 5 || Math.abs(curH - targetH) > 5) {
+      streamPiPWindow.setSize(targetW, targetH);
+    }
+  }
+}
+
+function createOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    if (overlayWindow.isMinimized()) overlayWindow.restore();
+    overlayWindow.show();
+    overlayWindow.focus();
+    return;
+  }
+
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { width: screenW } = primaryDisplay.workAreaSize;
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  const settings = settingsManager.get();
+  const w = Math.max(260, Math.min(1000, Number(settings.overlayWidth) || 440));
+  const h = Math.max(200, Math.min(1200, Number(settings.overlayHeight) || 640));
+  const posX = settings.overlayX !== undefined && settings.overlayX !== null ? Math.round(Number(settings.overlayX)) : Math.max(20, screenW - w - 30);
+  const posY = settings.overlayY !== undefined && settings.overlayY !== null ? Math.round(Number(settings.overlayY)) : 60;
+
+  overlayWindow = new BrowserWindow({
+    width: w,
+    height: h,
+    x: posX,
+    y: posY,
+    minWidth: 240,
+    minHeight: 180,
+    title: 'Twitch Chat Overlay',
+    icon: iconPath,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: settings.overlayAlwaysOnTop !== false,
+    hasShadow: false,
+    resizable: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      backgroundThrottling: false,
+      partition: 'persist:twitch_user'
+    }
+  });
+
+  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'screen-saver');
+  overlayWindow.setVisibleOnAllWorkspaces(true);
+
+  updateOverlayWindowSettings(settings);
+  overlayWindow.loadURL(`http://127.0.0.1:${activePort}/overlay.html`);
+
+  overlayWindow.on('resize', () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    const [w, h] = overlayWindow.getSize();
+    settingsManager.save({ overlayWidth: w, overlayHeight: h });
+  });
+
+  overlayWindow.on('moved', () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    const [x, y] = overlayWindow.getPosition();
+    settingsManager.save({ overlayX: x, overlayY: y });
+  });
+
+  overlayWindow.on('closed', () => {
+    overlayWindow = null;
+  });
+}
+
+function closeOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.close();
+    overlayWindow = null;
+  }
+}
+
+function toggleOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
+    closeOverlayWindow();
+  } else {
+    createOverlayWindow();
+  }
+}
+
+function updateOverlayWindowSettings(settings) {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'screen-saver');
+  overlayWindow.setIgnoreMouseEvents(Boolean(settings.overlayClickThrough), { forward: true });
+  const w = Math.max(240, Math.min(1200, Number(settings.overlayWidth) || 440));
+  const h = Math.max(180, Math.min(1400, Number(settings.overlayHeight) || 640));
+  const currentBounds = overlayWindow.getBounds();
+  if (currentBounds.width !== w || currentBounds.height !== h) {
+    overlayWindow.setSize(w, h);
+  }
+}
+
+function createOrUpdatePopupWindow(settings) {
+  if (!settings.popupEnabled && !popupDragModeActive) {
+    if (popupWindow && !popupWindow.isDestroyed()) {
+      popupWindow.hide();
+    }
+    return;
+  }
+
+  const bounds = computePopupBounds(settings);
+
+  if (!popupWindow || popupWindow.isDestroyed()) {
+    popupWindow = new BrowserWindow({
+      ...bounds,
+      title: 'Twitch On-Screen Popups',
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      focusable: popupDragModeActive,
+      skipTaskbar: true,
+      hasShadow: false,
+      resizable: true,
+      minWidth: 260,
+      minHeight: 180,
+      movable: true,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        backgroundThrottling: false
+      }
+    });
+
+    popupWindow.setAlwaysOnTop(true, 'screen-saver');
+    popupWindow.setIgnoreMouseEvents(!popupDragModeActive && settings.popupClickThrough !== false, { forward: true });
+    popupWindow.loadURL(`http://127.0.0.1:${activePort}/popup.html`);
+
+    popupWindow.on('resize', () => {
+      if (!popupWindow || popupWindow.isDestroyed()) return;
+      const [w, h] = popupWindow.getSize();
+      settingsManager.save({ popupWidth: w, popupHeight: h });
+    });
+
+    popupWindow.on('moved', () => {
+      if (popupDragModeActive && popupWindow && !popupWindow.isDestroyed()) {
+        const b = popupWindow.getBounds();
+        settingsManager.save({
+          popupPosition: 'custom',
+          popupUseCustomPos: true,
+          popupCustomX: b.x,
+          popupCustomY: b.y
+        });
+      }
+    });
+
+    popupWindow.on('closed', () => {
+      popupWindow = null;
+    });
+  } else {
+    if (!popupDragModeActive) {
+      popupWindow.setBounds(bounds);
+    } else {
+      popupWindow.setSize(bounds.width, bounds.height);
+    }
+    popupWindow.setAlwaysOnTop(true, 'screen-saver');
+    popupWindow.setIgnoreMouseEvents(!popupDragModeActive && settings.popupClickThrough !== false, { forward: true });
+    if (!popupWindow.isVisible()) {
+      popupWindow.showInactive();
+    }
+  }
+}
+
+function setPopupDragMode(enabled) {
+  popupDragModeActive = Boolean(enabled);
+  const settings = settingsManager.get();
+  if (!popupWindow || popupWindow.isDestroyed()) {
+    createOrUpdatePopupWindow(settings);
+  }
+  if (popupWindow && !popupWindow.isDestroyed()) {
+    if (popupDragModeActive) {
+      popupWindow.setFocusable(true);
+      popupWindow.setIgnoreMouseEvents(false);
+      popupWindow.show();
+    } else {
+      const b = popupWindow.getBounds();
+      settingsManager.save({
+        popupPosition: 'custom',
+        popupUseCustomPos: true,
+        popupCustomX: b.x,
+        popupCustomY: b.y,
+        popupWidth: b.width,
+        popupHeight: b.height
+      });
+      popupWindow.setFocusable(false);
+      popupWindow.setIgnoreMouseEvents(settings.popupClickThrough !== false, { forward: true });
+    }
+  }
+}
+
+function openAuthWindow(url, onTokenCaptured) {
+  if (authWindow && !authWindow.isDestroyed()) {
+    authWindow.loadURL(url);
+    authWindow.focus();
+    return;
+  }
+
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  authWindow = new BrowserWindow({
+    width: 680,
+    height: 800,
+    title: 'Twitch Anmeldung & Profil (Google / Twitch)',
+    icon: iconPath,
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      partition: 'persist:twitch_user'
+    }
+  });
+
+  // Standard Chrome User-Agent so Google & Twitch OAuth work cleanly
+  authWindow.webContents.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  );
+
+  const userSession = session.fromPartition('persist:twitch_user');
+  const onCookieChanged = async (event, cookie) => {
+    if (cookie && cookie.domain && cookie.domain.includes('twitch.tv') && cookie.name === 'auth-token') {
+      if (cookie.value) {
+        console.log('[Twitch] auth-token Cookie erfasst!');
+        await twitchManager.validateToken(cookie.value);
+        if (twitchManager.currentChannel) {
+          await twitchManager.connect(twitchManager.currentChannel, true);
+        }
+      }
+    }
+  };
+  userSession.cookies.on('changed', onCookieChanged);
+
+  const checkUrlForToken = (navUrl) => {
+    if (!navUrl) return;
+    const match = String(navUrl).match(/[#?&]access_token=([^&]+)/i);
+    if (match && match[1]) {
+      const token = decodeURIComponent(match[1]);
+      if (typeof onTokenCaptured === 'function') {
+        onTokenCaptured(token);
+      }
+      setTimeout(() => closeAuthWindow(), 250);
+    }
+  };
+
+  authWindow.webContents.on('will-redirect', (event, navUrl) => checkUrlForToken(navUrl));
+  authWindow.webContents.on('did-redirect-navigation', (event, navUrl) => checkUrlForToken(navUrl));
+  authWindow.webContents.on('did-navigate', (event, navUrl) => checkUrlForToken(navUrl));
+  authWindow.webContents.on('did-navigate-in-page', (event, navUrl) => checkUrlForToken(navUrl));
+
+  authWindow.loadURL(url || 'https://www.twitch.tv/login');
+
+  authWindow.on('closed', () => {
+    authWindow = null;
+    userSession.cookies.removeListener('changed', onCookieChanged);
+    checkTwitchSessionCookies();
+  });
+}
+
+async function checkTwitchSessionCookies() {
+  try {
+    const userSession = session.fromPartition('persist:twitch_user');
+    const cookies = await userSession.cookies.get({ domain: '.twitch.tv', name: 'auth-token' });
+    if (cookies && cookies.length > 0 && cookies[0].value) {
+      console.log('[Twitch] Gespeicherter auth-token Cookie gefunden');
+      await twitchManager.validateToken(cookies[0].value);
+    }
+  } catch (e) {}
+}
+
+function closeAuthWindow() {
+  if (authWindow && !authWindow.isDestroyed()) {
+    authWindow.close();
+    authWindow = null;
+  }
+}
+
+registerWindowControllers({
+  openOverlay: createOverlayWindow,
+  closeOverlay: closeOverlayWindow,
+  toggleOverlay: toggleOverlayWindow,
+  toggleStreamPiP: toggleStreamPiPWindow,
+  updateStreamPiP: updateStreamPiPWindow,
+  updateOverlayWindow: updateOverlayWindowSettings,
+  updatePopupWindow: createOrUpdatePopupWindow,
+  setPopupDragMode: setPopupDragMode,
+  getDisplays: getAvailableDisplays,
+  openExternalUrl: (url) => shell.openExternal(url),
+  openAuthWindow: openAuthWindow,
+  closeAuthWindow: closeAuthWindow,
+  updateTray: updateTrayMenu,
+  updateAutostart: updateAutostartSettings,
+  appQuit: () => {
+    isQuitting = true;
+    app.quit();
+  }
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
+app.whenReady().then(async () => {
+  if (session && session.defaultSession) {
+    session.defaultSession.setPermissionCheckHandler(() => true);
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+      callback(true);
+    });
+  }
+
+  try {
+    activePort = await startServer(3333);
+  } catch (err) {
+    console.error('Server Start Error:', err);
+  }
+
+  const initialSettings = settingsManager.get();
+  updateAutostartSettings(initialSettings);
+  createTray();
+  await checkTwitchSessionCookies();
+
+  await createMainWindow();
+  createOrUpdatePopupWindow(initialSettings);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  const currentSettings = settingsManager.get();
+  if (!currentSettings.closeToTray && process.platform !== 'darwin') {
+    app.quit();
+  }
+});

@@ -1,0 +1,274 @@
+:root {
+  --ov-bg: rgba(12, 14, 20, 0);
+  --ov-outer-border-w: 0px;
+  --ov-outer-border-color: #9146ff;
+  --ov-outer-glow: 0px;
+  --ov-outer-glow-color: transparent;
+  --ov-outer-radius: 14px;
+
+  --ov-bubble-bg: rgba(18, 22, 34, 0.82);
+  --ov-bubble-border-w: 0px;
+  --ov-bubble-border-color: #9146ff;
+  --ov-bubble-radius: 10px;
+
+  --ov-text: #f1f4fb;
+  --ov-font-family: 'Inter', system-ui, sans-serif;
+  --ov-font-size: 18px;
+  --ov-gap: 8px;
+  --ov-text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+  font-family: var(--ov-font-family);
+  color: var(--ov-text);
+  user-select: none;
+}
+
+.overlay-frame {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ov-bg);
+  border: var(--ov-outer-border-w) solid var(--ov-outer-border-color);
+  border-radius: var(--ov-outer-radius);
+  box-shadow: 0 0 var(--ov-outer-glow) var(--ov-outer-glow-color) inset,
+              0 0 var(--ov-outer-glow) var(--ov-outer-glow-color);
+  overflow: hidden;
+  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Topbar (Drag Bar) & Visibility Modes */
+.overlay-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: rgba(12, 14, 22, 0.88);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 20;
+}
+
+/* Hover Mode: 100% invisible unless mouse hovers over overlay window */
+body.topbar-mode-hover .overlay-topbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.topbar-mode-hover:hover .overlay-topbar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Hidden Mode or OBS Mode: Never show topbar */
+body.topbar-mode-hidden .overlay-topbar,
+body.obs-mode .overlay-topbar {
+  display: none !important;
+}
+
+/* Visible Mode: Always show topbar */
+body.topbar-mode-visible .overlay-topbar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drag-handle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  cursor: move;
+  -webkit-app-region: drag;
+  padding: 2px 0;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  display: inline-block;
+}
+
+.live-dot.connected {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.ov-btn {
+  background: rgba(145, 70, 255, 0.25);
+  border: 1px solid rgba(145, 70, 255, 0.5);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ov-btn:hover {
+  background: rgba(145, 70, 255, 0.5);
+  color: #fff;
+}
+
+.ov-btn.active {
+  background: rgba(145, 70, 255, 0.6);
+  border-color: #00f5d4;
+  color: #00f5d4;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.4);
+}
+
+.ov-btn:hover {
+  background: rgba(145, 70, 255, 0.55);
+  color: #fff;
+}
+
+/* Messages Stream */
+.overlay-messages {
+  flex: 1;
+  padding: 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-gap);
+  scrollbar-width: none;
+}
+
+.overlay-messages::-webkit-scrollbar {
+  display: none;
+}
+
+.overlay-messages.dir-bottom-up {
+  justify-content: flex-end;
+}
+
+.overlay-messages.dir-top-down {
+  justify-content: flex-start;
+}
+
+/* Individual Chat Bubble */
+.ov-msg {
+  padding: 9px 13px;
+  border-radius: var(--ov-bubble-radius);
+  background: var(--ov-bubble-bg);
+  border: var(--ov-bubble-border-w) solid var(--ov-bubble-border-color);
+  color: var(--ov-text);
+  font-size: var(--ov-font-size);
+  line-height: 1.38;
+  word-break: break-word;
+  text-shadow: var(--ov-text-shadow);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.ov-msg.bubble-glass {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.ov-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 6px;
+}
+
+.ov-time {
+  font-size: 0.72em;
+  opacity: 0.7;
+  margin-right: 2px;
+}
+
+.ov-badge {
+  font-size: 0.65em;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+.ov-badge.broadcaster { background: #ef4444; color: #fff; }
+.ov-badge.mod { background: #10b981; color: #052e16; }
+.ov-badge.vip { background: #ec4899; color: #fff; }
+.ov-badge.sub { background: #9146ff; color: #fff; }
+
+.ov-user {
+  font-weight: 800;
+}
+
+.ov-text {
+  display: inline;
+  font-weight: 500;
+}
+
+.chat-emote {
+  height: 1.35em;
+  vertical-align: -0.28em;
+  margin: 0 2px;
+  display: inline-block;
+  image-rendering: auto;
+}
+
+.ov-orig {
+  display: block;
+  font-size: 0.78em;
+  opacity: 0.78;
+  font-style: italic;
+  margin-top: 3px;
+}
+
+/* Entry Animations */
+@keyframes ovSlide {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ovFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ovBounce {
+  0% { opacity: 0; transform: scale(0.8) translateY(12px); }
+  70% { opacity: 1; transform: scale(1.03) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ovZoom {
+  from { opacity: 0; transform: scale(0.65); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.anim-slide { animation: ovSlide 0.25s ease-out forwards; }
+.anim-fade { animation: ovFade 0.25s ease-out forwards; }
+.anim-bounce { animation: ovBounce 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.anim-zoom { animation: ovZoom 0.24s ease-out forwards; }
+.anim-none { animation: none; }
+
+.ov-fade-out {
+  opacity: 0 !important;
+  transform: translateY(-8px) !important;
+}

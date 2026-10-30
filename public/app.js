@@ -1,0 +1,2673 @@
+let settings = {};
+let voicesList = [];
+let ttsQueue = [];
+let isSpeaking = false;
+let isPaused = false;
+let currentAudio = null;
+let userLastSpokenMap = new Map();
+let lastDeviceVerificationUri = '';
+
+function showToast(msg, color = '#9146ff') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.style.borderLeftColor = color;
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function hexToRgba(hex, alphaPercent) {
+  let c = (hex || '#121524').replace('#', '');
+  if (c.length === 3) c = c.split('').map((x) => x + x).join('');
+  const num = parseInt(c, 16) || 0;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  const a = Math.max(0, Math.min(1, Number(alphaPercent ?? 92) / 100));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function cleanChannelInput(raw) {
+  if (!raw) return '';
+  let s = String(raw).trim();
+  s = s.replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '');
+  s = s.split('/')[0].split('?')[0].replace(/^#/, '').trim().toLowerCase();
+  return s;
+}
+
+function escapeHtml(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+// SIDEBAR TAB SWITCHING
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    const tabId = btn.dataset.tab;
+    const pane = document.getElementById(tabId);
+    if (pane) pane.classList.add('active');
+    if (tabId === 'tab-streamer') {
+      loadStreamerDashboard();
+    }
+  });
+});
+
+// SAVE SETTINGS HELPER
+let saveTimeout = null;
+function saveSettingsPatch(patch, immediate = false) {
+  settings = { ...settings, ...patch };
+  applyAppAppearance(settings);
+  renderAppDesignPreview();
+  renderLivePopupPreview();
+  renderLiveOverlayPreview();
+  updateTopQuickButtons();
+
+  const sendNow = async () => {
+    try {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+    } catch (e) {
+      console.error('Save settings error:', e);
+    }
+  };
+
+  if (immediate) {
+    sendNow();
+  } else {
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(sendNow, 180);
+  }
+}
+
+const APP_THEMES = {
+  twitch_violet: {
+    name: 'Twitch Violet',
+    primary: '#9146ff',
+    primaryHover: '#a668ff',
+    accent: '#00f5d4',
+    bgDark: '#090b10',
+    bgPanel: '#111520',
+    bgCard: '#161b29',
+    bgInput: '#0d1018',
+    textMain: '#f1f5f9',
+    textMuted: '#94a3b8'
+  },
+  cyberpunk: {
+    name: 'Cyberpunk Neon',
+    primary: '#ff007f',
+    primaryHover: '#ff3399',
+    accent: '#00f0ff',
+    bgDark: '#080a10',
+    bgPanel: '#0e121c',
+    bgCard: '#131826',
+    bgInput: '#0b0e17',
+    textMain: '#ffffff',
+    textMuted: '#8b9bb4'
+  },
+  midnight_oled: {
+    name: 'Midnight OLED',
+    primary: '#3b82f6',
+    primaryHover: '#60a5fa',
+    accent: '#38bdf8',
+    bgDark: '#000000',
+    bgPanel: '#070709',
+    bgCard: '#0d0d12',
+    bgInput: '#050508',
+    textMain: '#f8fafc',
+    textMuted: '#64748b'
+  },
+  emerald_matrix: {
+    name: 'Emerald Stream',
+    primary: '#10b981',
+    primaryHover: '#34d399',
+    accent: '#00f5d4',
+    bgDark: '#060e0a',
+    bgPanel: '#0a1610',
+    bgCard: '#0e1e17',
+    bgInput: '#07120c',
+    textMain: '#ecfdf5',
+    textMuted: '#6ee7b7'
+  },
+  sunset_flame: {
+    name: 'Sunset Flame',
+    primary: '#f97316',
+    primaryHover: '#fb923c',
+    accent: '#ef4444',
+    bgDark: '#0f090b',
+    bgPanel: '#190e12',
+    bgCard: '#221419',
+    bgInput: '#130a0d',
+    textMain: '#fff1f2',
+    textMuted: '#fda4af'
+  },
+  royal_gold: {
+    name: 'Royal VIP Gold',
+    primary: '#f59e0b',
+    primaryHover: '#fbbf24',
+    accent: '#eab308',
+    bgDark: '#0a0b12',
+    bgPanel: '#12141f',
+    bgCard: '#1a1c2b',
+    bgInput: '#0e101a',
+    textMain: '#fef3c7',
+    textMuted: '#fde68a'
+  },
+  ice_blizzard: {
+    name: 'Ice Blizzard',
+    primary: '#38bdf8',
+    primaryHover: '#7dd3fc',
+    accent: '#818cf8',
+    bgDark: '#080d1a',
+    bgPanel: '#0e162a',
+    bgCard: '#131e38',
+    bgInput: '#0a1020',
+    textMain: '#f0f9ff',
+    textMuted: '#bae6fd'
+  },
+  synthwave: {
+    name: '80s Synthwave',
+    primary: '#ec4899',
+    primaryHover: '#f472b6',
+    accent: '#facc15',
+    bgDark: '#130826',
+    bgPanel: '#1c0c38',
+    bgCard: '#26124a',
+    bgInput: '#16092e',
+    textMain: '#fdf2f8',
+    textMuted: '#f472b6'
+  }
+};
+
+function applyAppAppearance(s = {}) {
+  const root = document.documentElement;
+  const themeId = s.appTheme || 'twitch_violet';
+  const preset = APP_THEMES[themeId];
+
+  const primary = s.appPrimaryColor || (preset ? preset.primary : '#9146ff');
+  const accent = s.appAccentColor || (preset ? preset.accent : '#00f5d4');
+  const bgDark = s.appBgColor || (preset ? preset.bgDark : '#090b10');
+  const bgCard = s.appCardColor || (preset ? preset.bgCard : '#161b29');
+  const bgPanel = preset ? preset.bgPanel : hexToRgba(bgDark, 95);
+  const bgInput = preset ? preset.bgInput : hexToRgba(bgDark, 98);
+  const textMain = s.appTextColor || (preset ? preset.textMain : '#f1f5f9');
+  const textMuted = preset ? preset.textMuted : '#94a3b8';
+  const borderHighlight = hexToRgba(primary, 48);
+  const glowColor = hexToRgba(primary, 40);
+  const glowStrength = Number(s.appGlowStrength !== undefined ? s.appGlowStrength : 16);
+  const radius = Number(s.appBorderRadius !== undefined ? s.appBorderRadius : 14);
+
+  let fontFam = "'Inter', system-ui, sans-serif";
+  if (s.appFontFamily === 'Poppins') fontFam = "'Poppins', 'Inter', system-ui, sans-serif";
+  else if (s.appFontFamily === 'Orbitron') fontFam = "'Orbitron', 'Inter', sans-serif";
+  else if (s.appFontFamily === 'JetBrains Mono') fontFam = "'JetBrains Mono', monospace";
+
+  root.style.setProperty('--primary', primary);
+  root.style.setProperty('--primary-hover', primary);
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--bg-dark', bgDark);
+  root.style.setProperty('--bg-card', bgCard);
+  root.style.setProperty('--bg-panel', bgPanel);
+  root.style.setProperty('--bg-input', bgInput);
+  root.style.setProperty('--text-main', textMain);
+  root.style.setProperty('--text-muted', textMuted);
+  root.style.setProperty('--border-highlight', borderHighlight);
+  root.style.setProperty('--app-glow-color', glowColor);
+  root.style.setProperty('--app-glow-strength', `${glowStrength}px`);
+  root.style.setProperty('--app-card-radius', `${radius}px`);
+  root.style.setProperty('--app-font', fontFam);
+
+  // Background pattern wallpaper
+  document.body.classList.remove('pattern-mesh', 'pattern-grid', 'pattern-dots', 'pattern-solid');
+  document.body.classList.add(`pattern-${s.appBgPattern || 'mesh'}`);
+
+  // Density
+  document.body.classList.remove('density-compact', 'density-normal', 'density-relaxed');
+  document.body.classList.add(`density-${s.appUiDensity || 'normal'}`);
+
+  // Glass effect
+  document.body.classList.toggle('glass-enabled', s.appGlassEffect !== false);
+
+  // Sync quick theme dropdown in header
+  const quickSel = document.getElementById('quickThemeSelect');
+  if (quickSel) quickSel.value = themeId in APP_THEMES ? themeId : 'custom';
+
+  // Sync active card in theme grid
+  document.querySelectorAll('#themePresetGrid .theme-card').forEach((card) => {
+    card.classList.toggle('active', card.dataset.themeId === themeId);
+  });
+}
+
+function renderAppDesignPreview() {
+  const card = document.getElementById('appPreviewCard');
+  if (!card) return;
+  card.style.borderRadius = `var(--app-card-radius, 14px)`;
+  card.style.fontFamily = `var(--app-font)`;
+}
+
+function updateTopQuickButtons() {
+  const popBtn = document.getElementById('quickPopupToggleBtn');
+  if (popBtn) {
+    const on = settings.popupEnabled !== false;
+    popBtn.textContent = on ? '🔔 Popups: AN' : '🔕 Popups: AUS';
+    popBtn.classList.toggle('active', on);
+  }
+}
+
+// LIVE INTERACTIVE POPUP PREVIEW IN SETTINGS
+function renderLivePopupPreview() {
+  const box = document.getElementById('livePopupPreviewCard');
+  if (!box) return;
+
+  const c1 = hexToRgba(settings.popupBgColor || '#121524', settings.popupBgOpacity ?? 92);
+  const c2 = hexToRgba(settings.popupBgColor2 || '#1f1638', settings.popupBgOpacity ?? 92);
+  const bg = settings.popupUseGradient !== false ? `linear-gradient(135deg, ${c1}, ${c2})` : c1;
+  const borderCol = settings.popupBorderColor || '#9146ff';
+  const borderW = Number(settings.popupBorderWidth ?? 2);
+  const radius = Number(settings.popupBorderRadius ?? 14);
+  const glow = Number(settings.popupGlowStrength ?? 16);
+  const fontSize = Number(settings.popupFontSize || 16);
+  const textCol = settings.popupTextColor || '#ffffff';
+
+  box.style.background = settings.popupStyle === 'light_clean' ? '#ffffff' : bg;
+  box.style.color = settings.popupStyle === 'light_clean' ? '#0f172a' : textCol;
+  box.style.borderRadius = settings.popupStyle === 'minimal_pill' ? '26px' : `${radius}px`;
+  box.style.border = `${borderW}px solid ${settings.popupStyle === 'gold_vip' ? '#fbbf24' : borderCol}`;
+  box.style.boxShadow = `0 8px 24px rgba(0,0,0,0.5), 0 0 ${glow}px ${glow > 0 ? hexToRgba(borderCol, 55) : 'transparent'}`;
+  box.style.fontSize = `${fontSize}px`;
+  box.style.fontFamily = settings.popupStyle === 'matrix_code' ? "'JetBrains Mono', monospace" : `'${settings.popupFontFamily || 'Inter'}', sans-serif`;
+
+  const avatarHtml = settings.popupShowAvatar !== false
+    ? `<div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,${borderCol},#4f46e5);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;flex-shrink:0;">S</div>`
+    : '';
+
+  const badgeHtml = settings.popupShowBadges !== false
+    ? `<span style="background:#10b981;color:#052e16;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;">VIP</span>`
+    : '';
+
+  const timerHtml = settings.popupShowTimerBar !== false
+    ? `<div style="position:absolute;bottom:0;left:0;height:3px;width:68%;background:${borderCol};"></div>`
+    : '';
+
+  box.innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:12px;">
+      ${avatarHtml}
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${badgeHtml}
+            <strong style="color:${borderCol};">StreamFan99</strong>
+          </div>
+          <span style="font-size:11px;opacity:0.7;">22:15</span>
+        </div>
+        <div style="line-height:1.35;">Mega geiler Stream heute! Die Popups sehen krank aus 🔥</div>
+      </div>
+    </div>
+    ${timerHtml}
+  `;
+}
+
+// LIVE INTERACTIVE OVERLAY PREVIEW IN SETTINGS
+function renderLiveOverlayPreview() {
+  const box = document.getElementById('liveOverlayPreviewBox');
+  const topbar = document.getElementById('liveOverlayPreviewTopbar');
+  const tag = document.getElementById('ovTopbarStateLabel');
+  const m1 = document.getElementById('ovPrevMsg1');
+  const m2 = document.getElementById('ovPrevMsg2');
+  if (!box || !m1 || !m2) return;
+
+  const bgOpacity = Number(settings.overlayBgOpacity ?? 0);
+  const outerBorderW = Number(settings.overlayOuterBorderWidth ?? 0);
+  const outerBorderCol = settings.overlayOuterBorderColor || '#9146ff';
+  const outerGlow = Number(settings.overlayOuterGlow ?? 0);
+
+  box.style.background = hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity);
+  box.style.border = outerBorderW > 0
+    ? `${outerBorderW}px solid ${outerBorderCol}`
+    : '1px dashed rgba(255,255,255,0.15)';
+  box.style.boxShadow = outerGlow > 0 ? `0 0 ${outerGlow}px ${hexToRgba(outerBorderCol, 55)}` : 'none';
+
+  const mode = settings.overlayTopbarMode || 'hover';
+  if (topbar && tag) {
+    if (mode === 'hidden') {
+      topbar.style.opacity = '0.2';
+      tag.textContent = 'Komplett ausgeblendet';
+    } else if (mode === 'hover') {
+      topbar.style.opacity = '0.55';
+      tag.textContent = 'Unsichtbar (Nur bei Maus-Hover)';
+    } else {
+      topbar.style.opacity = '1';
+      tag.textContent = 'Immer sichtbar';
+    }
+  }
+
+  const bubbleBg = hexToRgba(settings.overlayBubbleBgColor || '#121622', settings.overlayBubbleBgOpacity ?? 82);
+  const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
+  const bubbleBorderCol = settings.overlayBubbleBorderColor || '#9146ff';
+  const textCol = settings.overlayTextColor || '#f1f4fb';
+  const fontSize = Number(settings.overlayFontSize || 18);
+
+  let shadow = 'none';
+  if (settings.overlayTextShadow === 'strong') shadow = '0 2px 5px rgba(0,0,0,0.95), 0 0 2px #000';
+  else if (settings.overlayTextShadow === 'soft') shadow = '0 1px 3px rgba(0,0,0,0.75)';
+
+  [m1, m2].forEach((m, idx) => {
+    m.style.background = bubbleBg;
+    const bCol = (settings.overlayBubbleUseUserColor && idx === 0) ? '#10b981' : bubbleBorderCol;
+    m.style.border = `${bubbleBorderW}px solid ${bCol}`;
+    m.style.borderRadius = `${settings.overlayBorderRadius ?? 10}px`;
+    m.style.color = textCol;
+    m.style.fontSize = `${Math.min(22, fontSize)}px`;
+    m.style.textShadow = shadow;
+  });
+}
+
+// POPULATE UI FROM SETTINGS
+function populateSettingsUI(s) {
+  settings = { ...settings, ...s };
+
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && v !== undefined && v !== null) el.value = v;
+  };
+  const setCheck = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = !!v;
+  };
+  const setText = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = v;
+  };
+
+  setVal('channelInput', s.channel || 'crew_sun79');
+  setCheck('ttsEnabledToggle', s.ttsEnabled !== false);
+  setVal('voiceSelect', s.voice || 'de-DE-KatjaNeural');
+  setVal('volumeSlider', s.volume ?? 85);
+  setText('volumeVal', `${s.volume ?? 85}%`);
+  setVal('rateSlider', s.rate ?? 5);
+  setText('rateVal', `${(s.rate ?? 5) >= 0 ? '+' : ''}${s.rate ?? 5}%`);
+  setVal('pitchSlider', s.pitch ?? 0);
+  setText('pitchVal', `${(s.pitch ?? 0) >= 0 ? '+' : ''}${s.pitch ?? 0} Hz`);
+  setCheck('readUsernameToggle', s.readUsername !== false);
+  setVal('usernameTemplateInput', s.usernameTemplate || '{user} sagt: {message}');
+
+  // Popups
+  setCheck('popupEnabledToggle', s.popupEnabled !== false);
+  setVal('popupDisplaySelect', String(s.popupDisplayIndex ?? 0));
+  setVal('popupWidthInput', s.popupWidth ?? 410);
+  setVal('popupHeightInput', s.popupHeight ?? 560);
+  setVal('popupOffsetXInput', s.popupOffsetX ?? 24);
+  setVal('popupOffsetYInput', s.popupOffsetY ?? 24);
+  setVal('popupStyleSelect', s.popupStyle || 'cyber_neon');
+  setVal('popupAnimationSelect', s.popupAnimation || 'bounce');
+  setVal('popupBgColorInput', s.popupBgColor || '#121524');
+  setVal('popupBgColor2Input', s.popupBgColor2 || '#1f1638');
+  setVal('popupBorderColorInput', s.popupBorderColor || '#9146ff');
+  setVal('popupBgOpacitySlider', s.popupBgOpacity ?? 92);
+  setText('popupBgOpacityVal', `${s.popupBgOpacity ?? 92}%`);
+  setVal('popupBorderWidthSlider', s.popupBorderWidth ?? 2);
+  setText('popupBorderWidthVal', `${s.popupBorderWidth ?? 2} px`);
+  setVal('popupGlowStrengthSlider', s.popupGlowStrength ?? 16);
+  setText('popupGlowStrengthVal', `${s.popupGlowStrength ?? 16} px`);
+  setVal('popupBorderRadiusSlider', s.popupBorderRadius ?? 14);
+  setText('popupBorderRadiusVal', `${s.popupBorderRadius ?? 14} px`);
+  setVal('popupFontSizeInput', s.popupFontSize ?? 16);
+  setVal('popupDurationInput', s.popupDuration ?? 7);
+  setVal('popupMaxCountInput', s.popupMaxCount ?? 4);
+  setCheck('popupUseGradientToggle', s.popupUseGradient !== false);
+  setCheck('popupUseUserColorBorderToggle', s.popupUseUserColorBorder !== false);
+  setCheck('popupShowAvatarToggle', s.popupShowAvatar !== false);
+  setCheck('popupShowBadgesToggle', s.popupShowBadges !== false);
+  setCheck('popupShowTimerBarToggle', s.popupShowTimerBar !== false);
+  setCheck('popupClickThroughToggle', s.popupClickThrough !== false);
+  setCheck('popupSoundEnabledToggle', !!s.popupSoundEnabled);
+
+  document.querySelectorAll('#popupPosGrid .pos-cell').forEach((cell) => {
+    cell.classList.toggle('active', !s.popupUseCustomPos && cell.dataset.pos === (s.popupPosition || 'top-right'));
+  });
+
+  // Overlay & Frame
+  setVal('overlayTopbarModeSelect', s.overlayTopbarMode || 'hover');
+  setVal('overlayBgOpacitySlider', s.overlayBgOpacity ?? 0);
+  setText('overlayBgOpacityVal', (s.overlayBgOpacity ?? 0) === 0 ? '0% (Unsichtbar)' : `${s.overlayBgOpacity}%`);
+  setVal('overlayOuterBorderWidthSlider', s.overlayOuterBorderWidth ?? 0);
+  setText('overlayOuterBorderWidthVal', (s.overlayOuterBorderWidth ?? 0) === 0 ? '0 px (Unsichtbar)' : `${s.overlayOuterBorderWidth} px`);
+  setVal('overlayBgColorInput', s.overlayBgColor || '#0c0e14');
+  setVal('overlayOuterBorderColorInput', s.overlayOuterBorderColor || '#9146ff');
+  setVal('overlayOuterGlowSlider', s.overlayOuterGlow ?? 0);
+  setText('overlayOuterGlowVal', `${s.overlayOuterGlow ?? 0} px`);
+  setVal('overlayWidthInput', s.overlayWidth ?? 440);
+  setVal('overlayHeightInput', s.overlayHeight ?? 640);
+  setCheck('overlayAlwaysOnTopToggle', s.overlayAlwaysOnTop !== false);
+  setCheck('overlayAlwaysOnTopToggleVoice', s.overlayAlwaysOnTop !== false);
+  setCheck('overlayClickThroughToggle', !!s.overlayClickThrough);
+
+  // Stream PiP Settings
+  setCheck('streamPipAlwaysOnTopToggle', s.streamPipAlwaysOnTop !== false);
+  setCheck('streamPipClickThroughToggle', !!s.streamPipClickThrough);
+  const pipOpacityPct = Math.round((s.streamPipOpacity !== undefined ? s.streamPipOpacity : 1) * 100);
+  setVal('streamPipOpacitySlider', pipOpacityPct);
+  setText('streamPipOpacityVal', `${pipOpacityPct}%`);
+
+  setVal('overlayBubbleBgOpacitySlider', s.overlayBubbleBgOpacity ?? 82);
+  setText('overlayBubbleBgOpacityVal', (s.overlayBubbleBgOpacity ?? 82) === 0 ? '0% (Nur Schrift!)' : `${s.overlayBubbleBgOpacity ?? 82}%`);
+  setVal('overlayBubbleBorderWidthSlider', s.overlayBubbleBorderWidth ?? 0);
+  setText('overlayBubbleBorderWidthVal', `${s.overlayBubbleBorderWidth ?? 0} px`);
+  setVal('overlayBubbleBgColorInput', s.overlayBubbleBgColor || '#121622');
+  setVal('overlayBubbleBorderColorInput', s.overlayBubbleBorderColor || '#9146ff');
+  setVal('overlayTextColorInput', s.overlayTextColor || '#f1f4fb');
+  setVal('overlayFontSizeInput', s.overlayFontSize ?? 18);
+  setVal('overlayTextShadowSelect', s.overlayTextShadow || 'strong');
+  setVal('overlayAutoHideInput', s.overlayAutoHide ?? 0);
+  setVal('overlayDirectionSelect', s.overlayDirection || 'bottom-up');
+  setVal('overlayAnimationSelect', s.overlayAnimation || 'slide');
+  setCheck('overlayBubbleUseUserColorToggle', !!s.overlayBubbleUseUserColor);
+  setCheck('overlayShowBadgesToggle', s.overlayShowBadges !== false);
+  setCheck('overlayShowTimestampToggle', !!s.overlayShowTimestamp);
+  setCheck('overlayShowTranslationToggle', s.overlayShowTranslation !== false);
+
+  // Auth & Profile
+  setVal('authUsernameInput', s.authUsername || '');
+  setVal('authTokenInput', s.authOAuthToken || '');
+  updateAuthProfileUI();
+
+  // Filters & Translator
+  setVal('ttsAllowedRolesSelect', s.ttsAllowedRoles || 'all');
+  setVal('minLengthInput', s.minLength ?? 2);
+  setVal('maxLengthInput', s.maxLength ?? 200);
+  setVal('userCooldownInput', s.userCooldownSeconds ?? 0);
+  setCheck('filterCommandsToggle', s.filterCommands !== false);
+  setCheck('filterBotsToggle', s.filterBots !== false);
+  setCheck('replaceLinksToggle', s.replaceLinks !== false);
+  setCheck('limitRepeatedCharsToggle', s.limitRepeatedChars !== false);
+  setVal('blockedWordsInput', Array.isArray(s.blockedWords) ? s.blockedWords.join(', ') : '');
+  setVal('mutedUsersInput', Array.isArray(s.mutedUsers) ? s.mutedUsers.join(', ') : '');
+  setCheck('translateEnabledToggle', s.translateEnabled !== false);
+  setVal('targetLanguageSelect', s.targetLanguage || 'de');
+  setVal('ignoredLanguagesInput', Array.isArray(s.ignoredLanguages) ? s.ignoredLanguages.join(', ') : '');
+
+  // App Appearance & Themes
+  applyAppAppearance(s);
+  renderAppDesignPreview();
+  const activeThemeId = s.appTheme || 'twitch_violet';
+  const activePreset = APP_THEMES[activeThemeId];
+  const primaryCol = s.appPrimaryColor || (activePreset ? activePreset.primary : '#9146ff');
+  const accentCol = s.appAccentColor || (activePreset ? activePreset.accent : '#00f5d4');
+  const bgDarkCol = s.appBgColor || (activePreset ? activePreset.bgDark : '#090b10');
+  const bgCardCol = s.appCardColor || (activePreset ? activePreset.bgCard : '#161b29');
+  const textMainCol = s.appTextColor || (activePreset ? activePreset.textMain : '#f1f5f9');
+
+  setVal('appPrimaryColorInput', primaryCol);
+  setText('appPrimaryColorVal', primaryCol.toUpperCase());
+  setVal('appAccentColorInput', accentCol);
+  setText('appAccentColorVal', accentCol.toUpperCase());
+  setVal('appBgColorInput', bgDarkCol);
+  setText('appBgColorVal', bgDarkCol.toUpperCase());
+  setVal('appCardColorInput', bgCardCol);
+  setText('appCardColorVal', bgCardCol.toUpperCase());
+  setVal('appTextColorInput', textMainCol);
+  setText('appTextColorVal', textMainCol.toUpperCase());
+  setVal('appFontFamilySelect', s.appFontFamily || 'Inter');
+  setVal('appBgPatternSelect', s.appBgPattern || 'mesh');
+  setVal('appBorderRadiusSlider', s.appBorderRadius ?? 14);
+  setText('appBorderRadiusVal', `${s.appBorderRadius ?? 14} px`);
+  setVal('appGlowStrengthSlider', s.appGlowStrength ?? 16);
+  setText('appGlowStrengthVal', `${s.appGlowStrength ?? 16} px`);
+  setVal('appUiDensitySelect', s.appUiDensity || 'normal');
+  setCheck('appGlassEffectToggle', s.appGlassEffect !== false);
+
+  // Tray & Windows Autostart
+  setCheck('closeToTrayToggle', s.closeToTray !== false);
+  setCheck('minimizeToTrayToggle', !!s.minimizeToTray);
+  setCheck('autoStartWithWindowsToggle', !!s.autoStartWithWindows);
+  setCheck('startMinimizedToggle', !!s.startMinimized);
+
+  // Automatische Updates & Version
+  setVal('updateRepoInput', s.updateRepo || '');
+  setVal('customUpdateUrlInput', s.customUpdateUrl || '');
+  setCheck('autoCheckUpdatesToggle', s.autoCheckUpdates !== false);
+
+  // Chat Addons & Emotes
+  setCheck('emotes7tvToggle', s.emotes7tv !== false);
+  setCheck('emotesBttvToggle', s.emotesBttv !== false);
+  setCheck('emotesFfzToggle', s.emotesFfz !== false);
+  setCheck('filterEmoteSpamToggle', !!s.filterEmoteSpam);
+  setCheck('ttsActiveChannelOnlyToggle', !!s.ttsActiveChannelOnly);
+
+  // Multi-Channel Tabs & In-App Stream
+  const joined = Array.isArray(s.joinedChannels) && s.joinedChannels.length > 0
+    ? s.joinedChannels
+    : [cleanChannelInput(s.channel || 'crew_sun79')];
+  renderChatTabs(joined, s.activeChatTab || 'all');
+  updateInAppStreamState(!!s.showStreamInApp, s.activeChatTab || s.channel);
+
+  // Layout Sizes (Resizable Chat & Sidebar)
+  applyChatPanelWidth(s.chatPanelWidth ?? 380, false);
+  applySidebarWidth(s.sidebarWidth ?? 235, false);
+
+  renderFavorites(s.favoriteChannels || []);
+  renderLivePopupPreview();
+  renderLiveOverlayPreview();
+  updateTopQuickButtons();
+}
+
+// RESIZABLE WORKSPACE (CHAT & SIDEBAR)
+function applyChatPanelWidth(w, save = false) {
+  const width = Math.max(260, Math.min(850, Number(w) || 380));
+  document.documentElement.style.setProperty('--chat-width', `${width}px`);
+  const panel = document.getElementById('appLivePanel');
+  if (panel) panel.style.width = `${width}px`;
+
+  const slider = document.getElementById('chatPanelWidthSlider');
+  const label = document.getElementById('chatPanelWidthVal');
+  if (slider) slider.value = width;
+  if (label) label.textContent = `${width} px`;
+
+  if (save) {
+    saveSettingsPatch({ chatPanelWidth: width });
+  }
+}
+
+function applySidebarWidth(w, save = false) {
+  const width = Math.max(170, Math.min(420, Number(w) || 235));
+  document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
+  const sidebar = document.getElementById('appSidebar');
+  if (sidebar) sidebar.style.width = `${width}px`;
+
+  const slider = document.getElementById('sidebarWidthSlider');
+  const label = document.getElementById('sidebarWidthVal');
+  if (slider) slider.value = width;
+  if (label) label.textContent = `${width} px`;
+
+  if (save) {
+    saveSettingsPatch({ sidebarWidth: width });
+  }
+}
+
+// MULTI-CHANNEL TABS & STREAM HELPER
+function renderChatTabs(channels, activeTab = 'all') {
+  const bar = document.getElementById('chatTabsBar');
+  if (!bar) return;
+
+  bar.innerHTML = '';
+
+  // All Channels Tab
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `channel-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
+  allBtn.dataset.tabChannel = 'all';
+  allBtn.textContent = '🌟 Alle';
+  allBtn.addEventListener('click', () => switchChatTab('all'));
+  bar.appendChild(allBtn);
+
+  // Individual Channel Tabs
+  channels.forEach((ch) => {
+    const clean = cleanChannelInput(ch);
+    if (!clean) return;
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
+    tab.dataset.tabChannel = clean;
+
+    const span = document.createElement('span');
+    span.textContent = `#${clean}`;
+    tab.appendChild(span);
+
+    // If more than 1 channel, allow removing tab
+    if (channels.length > 1) {
+      const closeSpan = document.createElement('span');
+      closeSpan.className = 'close-tab-x';
+      closeSpan.textContent = '✕';
+      closeSpan.title = `Kanal #${clean} verlassen`;
+      closeSpan.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await partChannelTab(clean);
+      });
+      tab.appendChild(closeSpan);
+    }
+
+    tab.addEventListener('click', () => switchChatTab(clean));
+    bar.appendChild(tab);
+  });
+
+  // Re-append add button
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.id = 'addChatTabBtn';
+  addBtn.className = 'add-tab-btn';
+  addBtn.title = 'Weiteren Kanal als Tab hinzufügen';
+  addBtn.textContent = '➕ Tab';
+  addBtn.addEventListener('click', () => {
+    const modal = document.getElementById('addTabModal');
+    if (modal) {
+      modal.style.display = 'flex';
+      const input = document.getElementById('newTabChannelInput');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+    }
+  });
+  bar.appendChild(addBtn);
+}
+
+function switchChatTab(targetChannel) {
+  settings.activeChatTab = targetChannel;
+  saveSettingsPatch({ activeChatTab: targetChannel }, true);
+
+  document.querySelectorAll('#chatTabsBar .channel-tab-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tabChannel === targetChannel);
+  });
+
+  filterChatMessagesByTab(targetChannel);
+
+  if (settings.showStreamInApp) {
+    updateInAppStreamState(true, targetChannel !== 'all' ? targetChannel : settings.channel);
+  }
+
+  showToast(targetChannel === 'all' ? 'Chat-Ansicht: Alle Kanäle' : `Chat-Ansicht: #${targetChannel}`, '#9146ff');
+}
+
+function filterChatMessagesByTab(activeTab) {
+  const currentTab = activeTab || settings.activeChatTab || 'all';
+  document.querySelectorAll('#liveChatList .chat-item').forEach((item) => {
+    const ch = (item.dataset.channel || '').toLowerCase();
+    if (currentTab === 'all' || !ch || ch === currentTab.toLowerCase()) {
+      item.style.display = 'flex';
+    } else {
+      item.style.display = 'none';
+    }
+  });
+}
+
+async function partChannelTab(chName) {
+  try {
+    const res = await fetch('/api/channels/part', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: chName })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      settings.joinedChannels = data.channels || [];
+      const nextActive = (settings.activeChatTab === chName) ? 'all' : (settings.activeChatTab || 'all');
+      renderChatTabs(settings.joinedChannels, nextActive);
+      switchChatTab(nextActive);
+      showToast(`Kanal #${chName} verlassen`, '#f59e0b');
+    }
+  } catch (e) {
+    showToast('Fehler beim Verlassen des Kanals', '#ef4444');
+  }
+}
+
+async function joinChannelTab(chName) {
+  const clean = cleanChannelInput(chName);
+  if (!clean) return;
+  try {
+    const res = await fetch('/api/channels/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: clean })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      settings.joinedChannels = data.channels || [];
+      renderChatTabs(settings.joinedChannels, clean);
+      switchChatTab(clean);
+      showToast(`✅ Kanal #${clean} als Tab hinzugefügt!`, '#10b981');
+    } else {
+      showToast(data.error || 'Fehler beim Hinzufügen des Tabs', '#ef4444');
+    }
+  } catch (e) {
+    showToast('Verbindungsfehler', '#ef4444');
+  }
+}
+
+function updateInAppStreamState(show, channel) {
+  const container = document.getElementById('inAppStreamContainer');
+  const iframe = document.getElementById('mainStreamIframe');
+  const title = document.getElementById('inAppStreamTitle');
+  const toggleBtn = document.getElementById('toggleInAppStreamBtn');
+
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('active', !!show);
+  }
+
+  if (!container || !iframe) return;
+
+  if (show) {
+    const ch = cleanChannelInput(channel || settings.activeChatTab || settings.channel || 'crew_sun79');
+    const safeCh = (ch && ch !== 'all') ? ch : cleanChannelInput(settings.channel || 'crew_sun79');
+    container.style.display = 'block';
+    if (title) title.textContent = `📺 Live Stream (#${safeCh})`;
+    iframe.src = `https://player.twitch.tv/?channel=${safeCh}&parent=localhost&parent=127.0.0.1&muted=true`;
+  } else {
+    container.style.display = 'none';
+    iframe.src = '';
+  }
+}
+
+function updateAuthProfileUI() {
+  const isLogged = !!(settings.authUsername && settings.authOAuthToken);
+  const pill = document.getElementById('authBadgePill');
+  const profileBox = document.getElementById('loggedInProfileBox');
+  const displayEl = document.getElementById('profileDisplayName');
+  const avatarEl = document.getElementById('profileAvatarInitial');
+  const avatarImg = document.getElementById('profileAvatarImg');
+  const broadcasterBadge = document.getElementById('profileBroadcasterBadge');
+  const loginSub = document.getElementById('profileLoginSub');
+  const followersChip = document.getElementById('profileFollowersChip');
+  const viewsChip = document.getElementById('profileViewsChip');
+  const bioText = document.getElementById('profileBioText');
+  const deviceBox = document.getElementById('deviceFlowBox');
+
+  if (pill) {
+    pill.textContent = isLogged ? `🔑 @${settings.authDisplayName || settings.authUsername}` : '🔒 Gast-Modus';
+    pill.classList.toggle('logged-in', isLogged);
+  }
+  if (profileBox) {
+    profileBox.style.display = isLogged ? 'flex' : 'none';
+  }
+  if (isLogged && deviceBox) {
+    deviceBox.style.display = 'none';
+  }
+
+  const name = settings.authDisplayName || settings.authUsername || 'TwitchUser';
+  if (displayEl) displayEl.textContent = name;
+  if (loginSub) loginSub.textContent = `@${settings.authUsername || 'twitchuser'}`;
+
+  if (avatarImg && settings.authAvatarUrl) {
+    avatarImg.src = settings.authAvatarUrl;
+    avatarImg.style.display = 'block';
+    if (avatarEl) avatarEl.style.display = 'none';
+  } else {
+    if (avatarImg) avatarImg.style.display = 'none';
+    if (avatarEl) {
+      avatarEl.style.display = 'flex';
+      avatarEl.textContent = name.charAt(0).toUpperCase();
+    }
+  }
+
+  if (broadcasterBadge) {
+    const bType = settings.authBroadcasterType || '';
+    if (bType === 'partner') {
+      broadcasterBadge.textContent = 'Partner (Twitch)';
+      broadcasterBadge.className = 'broadcaster-type-badge partner';
+    } else if (bType === 'affiliate') {
+      broadcasterBadge.textContent = 'Affiliate';
+      broadcasterBadge.className = 'broadcaster-type-badge affiliate';
+    } else {
+      broadcasterBadge.textContent = 'Streamer';
+      broadcasterBadge.className = 'broadcaster-type-badge standard';
+    }
+  }
+
+  if (followersChip) {
+    const fCount = Number(settings.authFollowerCount || 0);
+    followersChip.textContent = `👤 ${fCount.toLocaleString()} Follower`;
+  }
+  if (viewsChip) {
+    const vCount = Number(settings.authViewCount || 0);
+    viewsChip.textContent = `👁️ ${vCount.toLocaleString()} Aufrufe`;
+  }
+
+  if (bioText) {
+    if (settings.authDescription) {
+      bioText.textContent = settings.authDescription;
+      bioText.style.display = 'block';
+    } else {
+      bioText.style.display = 'none';
+    }
+  }
+}
+
+function renderFavorites(favs) {
+  const bar = document.getElementById('favoritesBar');
+  if (!bar) return;
+  bar.innerHTML = '';
+  favs.forEach((ch) => {
+    const chip = document.createElement('div');
+    chip.className = 'fav-chip';
+    chip.innerHTML = `<span>#${ch}</span><span class="del-fav" title="Entfernen">✕</span>`;
+    chip.addEventListener('click', (e) => {
+      if (e.target.classList.contains('del-fav')) {
+        const next = (settings.favoriteChannels || []).filter((x) => x !== ch);
+        saveSettingsPatch({ favoriteChannels: next }, true);
+        renderFavorites(next);
+        return;
+      }
+      document.getElementById('channelInput').value = ch;
+      connectToChannel(ch);
+    });
+    bar.appendChild(chip);
+  });
+}
+
+async function connectToChannel(chName) {
+  const clean = cleanChannelInput(chName);
+  if (!clean) return;
+  document.getElementById('channelInput').value = clean;
+  try {
+    const res = await fetch('/api/channel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: clean })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || 'Verbindungsfehler', '#ef4444');
+      return;
+    }
+    const joined = Array.isArray(settings.joinedChannels) ? settings.joinedChannels : [];
+    if (!joined.includes(clean)) {
+      settings.joinedChannels = [...joined, clean];
+    }
+    settings.channel = clean;
+    renderChatTabs(settings.joinedChannels, clean);
+    switchChatTab(clean);
+    if (data.status) {
+      updateStatusUI(data.status);
+    }
+    showToast(`Verbunden mit #${clean}!`, '#10b981');
+  } catch (e) {
+    showToast('Verbindungsfehler: ' + e.message, '#ef4444');
+  }
+}
+
+// LOAD VOICES & DISPLAYS & AUDIO DEVICES
+async function loadVoices() {
+  try {
+    const res = await fetch('/api/voices');
+    const data = await res.json();
+    voicesList = data.voices || [];
+    const sel = document.getElementById('voiceSelect');
+    if (!sel) return;
+    sel.innerHTML = '';
+    voicesList.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = `${v.label} (${v.lang})`;
+      sel.appendChild(opt);
+    });
+    if (settings.voice) sel.value = settings.voice;
+  } catch (e) {}
+}
+
+async function loadDisplays() {
+  try {
+    const res = await fetch('/api/displays');
+    const data = await res.json();
+    const sel = document.getElementById('popupDisplaySelect');
+    if (!sel || !Array.isArray(data.displays)) return;
+    sel.innerHTML = '';
+    data.displays.forEach((d) => {
+      const opt = document.createElement('option');
+      opt.value = String(d.index);
+      opt.textContent = d.label;
+      sel.appendChild(opt);
+    });
+    sel.value = String(settings.popupDisplayIndex ?? 0);
+  } catch (e) {}
+}
+
+async function loadAudioDevices() {
+  const sel = document.getElementById('audioDeviceSelect');
+  if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter((d) => d.kind === 'audiooutput');
+    sel.innerHTML = '<option value="default">Standard-Ausgabegerät (Windows)</option>';
+    outputs.forEach((d, i) => {
+      if (d.deviceId === 'default') return;
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Lautsprecher / Ausgang ${i + 1}`;
+      sel.appendChild(opt);
+    });
+    if (settings.audioDeviceId) sel.value = settings.audioDeviceId;
+  } catch (e) {}
+}
+
+// TTS QUEUE & PLAYBACK ENGINE
+function shouldReadMessage(msg) {
+  if (settings.ttsEnabled === false) return false;
+  const user = (msg.username || '').toLowerCase();
+  const text = (msg.originalText || '').trim();
+  if (!text) return false;
+
+  // Filter emote spam (if message consists entirely of emotes and setting is active)
+  if (settings.filterEmoteSpam && msg.isOnlyEmotes) return false;
+
+  // Active channel tab only check
+  if (settings.ttsActiveChannelOnly && settings.activeChatTab && settings.activeChatTab !== 'all') {
+    const msgChan = (msg.channel || '').toLowerCase();
+    if (msgChan && msgChan !== settings.activeChatTab.toLowerCase()) return false;
+  }
+
+  // Role check
+  const allowed = settings.ttsAllowedRoles || 'all';
+  if (allowed === 'mods_only' && !msg.isMod && !msg.isBroadcaster) return false;
+  if (allowed === 'subs_vips_mods' && !msg.isSub && !msg.isVip && !msg.isMod && !msg.isBroadcaster) return false;
+
+  // Bot & Muted check
+  if (settings.filterBots !== false && Array.isArray(settings.botBlacklist)) {
+    if (settings.botBlacklist.map((x) => x.toLowerCase()).includes(user)) return false;
+  }
+  if (Array.isArray(settings.mutedUsers) && settings.mutedUsers.map((x) => x.toLowerCase()).includes(user)) {
+    return false;
+  }
+
+  // Command filter
+  if (settings.filterCommands !== false && text.startsWith('!')) return false;
+
+  // Length check
+  if (text.length < (Number(settings.minLength) || 1)) return false;
+  if (text.length > (Number(settings.maxLength) || 300)) return false;
+
+  // Blocked words
+  if (Array.isArray(settings.blockedWords) && settings.blockedWords.length > 0) {
+    const lowerText = text.toLowerCase();
+    for (const bw of settings.blockedWords) {
+      if (bw && lowerText.includes(bw.toLowerCase())) return false;
+    }
+  }
+
+  // Cooldown check
+  const cd = Number(settings.userCooldownSeconds) || 0;
+  if (cd > 0) {
+    const last = userLastSpokenMap.get(user) || 0;
+    if (Date.now() - last < cd * 1000) return false;
+    userLastSpokenMap.set(user, Date.now());
+  }
+
+  return true;
+}
+
+function formatSpokenText(msg) {
+  let content = (settings.translateEnabled !== false && msg.translatedText)
+    ? msg.translatedText
+    : msg.originalText;
+
+  if (settings.replaceLinks !== false) {
+    content = content.replace(/https?:\/\/\S+/gi, settings.linkReplacementText || 'ein Link');
+  }
+  if (settings.limitRepeatedChars !== false) {
+    content = content.replace(/(.)\1{4,}/g, '$1$1$1');
+  }
+
+  if (settings.readUsername !== false) {
+    const tpl = settings.usernameTemplate || '{user} sagt: {message}';
+    return tpl.replace('{user}', msg.username || 'Jemand').replace('{message}', content);
+  }
+  return content;
+}
+
+function enqueueTTS(text, label = '') {
+  ttsQueue.push({ text, label });
+  updateQueueUI();
+  processTTSQueue();
+}
+
+function updateQueueUI() {
+  const badge = document.getElementById('queueCountBadge');
+  if (badge) badge.textContent = String(ttsQueue.length);
+}
+
+async function processTTSQueue() {
+  if (isSpeaking || isPaused || ttsQueue.length === 0) return;
+
+  const item = ttsQueue.shift();
+  updateQueueUI();
+  isSpeaking = true;
+
+  const bar = document.getElementById('nowSpeakingBar');
+  if (bar) bar.textContent = `🔊 Spricht: ${item.text}`;
+
+  try {
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: item.text,
+        voice: settings.voice || 'de-DE-KatjaNeural',
+        rate: settings.rate ?? 5,
+        pitch: settings.pitch ?? 0
+      })
+    });
+
+    if (!res.ok) throw new Error('TTS Server Fehler');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    audio.volume = Math.max(0, Math.min(1, (Number(settings.volume ?? 85)) / 100));
+
+    if (settings.audioDeviceId && settings.audioDeviceId !== 'default' && typeof audio.setSinkId === 'function') {
+      try {
+        await audio.setSinkId(settings.audioDeviceId);
+      } catch (e) {}
+    }
+
+    await new Promise((resolve) => {
+      audio.onended = resolve;
+      audio.onerror = resolve;
+      audio.play().catch(resolve);
+    });
+
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    // Fallback to browser speechSynthesis
+    try {
+      await new Promise((resolve) => {
+        const u = new SpeechSynthesisUtterance(item.text);
+        u.lang = 'de-DE';
+        u.volume = Math.max(0, Math.min(1, (Number(settings.volume ?? 85)) / 100));
+        u.onend = resolve;
+        u.onerror = resolve;
+        window.speechSynthesis.speak(u);
+      });
+    } catch (e) {}
+  }
+
+  currentAudio = null;
+  isSpeaking = false;
+  if (bar && ttsQueue.length === 0) {
+    bar.textContent = 'Bereit für Sprachausgabe...';
+  }
+  processTTSQueue();
+}
+
+// RENDER CHAT MESSAGE IN LIVE PANEL
+function appendLiveChatMessage(msg) {
+  const list = document.getElementById('liveChatList');
+  if (!list) return;
+
+  const hint = list.querySelector('.empty-chat-hint');
+  if (hint) hint.remove();
+
+  while (list.children.length >= 120) {
+    list.removeChild(list.firstElementChild);
+  }
+
+  const item = document.createElement('div');
+  item.className = 'chat-item';
+  if (msg.id) item.dataset.msgId = msg.id;
+  item.dataset.username = (msg.username || '').toLowerCase();
+  item.dataset.text = (msg.originalText || '').toLowerCase();
+  item.dataset.channel = (msg.channel || settings.channel || '').toLowerCase();
+
+  // Active channel tab filtering
+  const activeTab = settings.activeChatTab || 'all';
+  if (activeTab !== 'all' && item.dataset.channel && item.dataset.channel !== activeTab.toLowerCase()) {
+    item.style.display = 'none';
+  }
+
+  const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
+  const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  const badgesHtml = Array.isArray(msg.badges)
+    ? msg.badges.map((b) => `<span class="chat-badge ${b.toLowerCase()}">${b}</span>`).join('')
+    : '';
+
+  const chanTag = msg.channel ? `<span class="chat-channel-tag">#${escapeHtml(msg.channel)}</span>` : '';
+
+  const transHtml = (msg.wasTranslated && msg.translatedText && msg.translatedText !== msg.originalText)
+    ? `<div class="chat-orig-sub">🌍 Übersetzt (${(msg.detectedLang || '').toUpperCase()}): ${msg.translatedText}</div>`
+    : '';
+
+  const renderedContent = msg.messageHtml || escapeHtml(msg.originalText || '');
+
+  item.innerHTML = `
+    <div class="chat-item-top">
+      <div class="chat-user-wrap">
+        ${chanTag}
+        ${badgesHtml}
+        <span class="chat-username" style="color:${msg.color || '#a970ff'}">${escapeHtml(msg.username || 'User')}</span>
+      </div>
+      <span class="chat-time">${timeStr}</span>
+    </div>
+    <div class="chat-msg-text">${renderedContent}</div>
+    ${transHtml}
+    <div class="chat-mod-bar">
+      <button type="button" class="mini-btn speak-btn" title="Jetzt vorlesen">🔊 Vorlesen</button>
+      <button type="button" class="mini-btn mute-btn" title="User für TTS stummschalten">🔇 TTS-Mute</button>
+      <button type="button" class="mini-btn del-btn danger" title="Nachricht löschen">🗑️ Löschen</button>
+      <button type="button" class="mini-btn to1-btn danger" title="1 Min. Timeout">⏱️ 1m</button>
+      <button type="button" class="mini-btn to10-btn danger" title="10 Min. Timeout">⏱️ 10m</button>
+      <button type="button" class="mini-btn ban-btn danger" title="Permanent bannen">🚫 Ban</button>
+    </div>
+  `;
+
+  item.querySelector('.speak-btn').addEventListener('click', () => {
+    enqueueTTS(formatSpokenText(msg), msg.username);
+  });
+
+  item.querySelector('.mute-btn').addEventListener('click', () => {
+    const u = (msg.username || '').toLowerCase();
+    const current = Array.isArray(settings.mutedUsers) ? settings.mutedUsers : [];
+    if (!current.includes(u)) {
+      const next = [...current, u];
+      saveSettingsPatch({ mutedUsers: next }, true);
+      document.getElementById('mutedUsersInput').value = next.join(', ');
+      showToast(`${msg.username} für TTS stummgeschaltet`, '#f59e0b');
+    }
+  });
+
+  item.querySelector('.del-btn').addEventListener('click', async () => {
+    if (!msg.id) return;
+    const res = await fetch('/api/mod/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageId: msg.id })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      item.remove();
+      showToast('Nachricht gelöscht', '#10b981');
+    } else {
+      showToast(data.error || 'Fehler beim Löschen', '#ef4444');
+    }
+  });
+
+  item.querySelector('.to1-btn').addEventListener('click', () => modTimeoutUser(msg.username, 60));
+  item.querySelector('.to10-btn').addEventListener('click', () => modTimeoutUser(msg.username, 600));
+  item.querySelector('.ban-btn').addEventListener('click', () => modBanUser(msg.username));
+
+  list.appendChild(item);
+  list.scrollTop = list.scrollHeight;
+}
+
+async function modTimeoutUser(username, duration) {
+  const res = await fetch('/api/mod/timeout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, duration })
+  });
+  const data = await res.json();
+  if (res.ok) showToast(`⏱️ ${username} für ${duration}s gesperrt`, '#10b981');
+  else showToast(data.error || 'Mod-Fehler (Bist du eingeloggt & Mod?)', '#ef4444');
+}
+
+async function modBanUser(username) {
+  const res = await fetch('/api/mod/ban', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username })
+  });
+  const data = await res.json();
+  if (res.ok) showToast(`🚫 ${username} gebannt`, '#10b981');
+  else showToast(data.error || 'Mod-Fehler', '#ef4444');
+}
+
+async function runModAction(action, payload = {}) {
+  const res = await fetch('/api/mod/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, payload })
+  });
+  const data = await res.json();
+  if (res.ok) showToast(`✅ Mod-Aktion ausgeführt: ${action}`, '#10b981');
+  else showToast(data.error || 'Mod-Aktion fehlgeschlagen (Bitte erst anmelden!)', '#ef4444');
+}
+
+// STREAMER DASHBOARD & CREATOR REGIE LOGIC
+let streamerDashboardLoading = false;
+let categoryDebounceTimer = null;
+
+async function loadStreamerDashboard() {
+  if (streamerDashboardLoading) return;
+  streamerDashboardLoading = true;
+
+  const channelNameEl = document.getElementById('streamerChannelName');
+  const liveIndicatorEl = document.getElementById('streamerLiveIndicator');
+  const uptimeEl = document.getElementById('streamerUptimeText');
+  const viewersEl = document.getElementById('streamerViewerCount');
+  const followersEl = document.getElementById('streamerFollowerCount');
+  const badgeEl = document.getElementById('streamerBroadcasterBadge');
+  const titleInput = document.getElementById('streamTitleInput');
+  const gameNameEl = document.getElementById('currentSelectedGameName');
+  const gameIdInput = document.getElementById('currentSelectedGameId');
+  const tagsInput = document.getElementById('streamTagsInput');
+  const langSelect = document.getElementById('streamLanguageSelect');
+
+  try {
+    const [infoRes, liveRes] = await Promise.all([
+      fetch('/api/streamer/channel-info').then((r) => r.json()).catch(() => ({ ok: false })),
+      fetch('/api/streamer/live-info').then((r) => r.json()).catch(() => ({ ok: false }))
+    ]);
+
+    if (infoRes.ok && infoRes.data) {
+      const info = infoRes.data;
+      if (channelNameEl) channelNameEl.textContent = info.broadcaster_name || settings.authDisplayName || settings.authUsername || 'Mein Kanal';
+      if (titleInput && (!document.activeElement || document.activeElement !== titleInput)) {
+        titleInput.value = info.title || '';
+      }
+      if (gameNameEl) gameNameEl.textContent = info.game_name || 'Keins ausgewählt';
+      if (gameIdInput) gameIdInput.value = info.game_id || '';
+      if (tagsInput && (!document.activeElement || document.activeElement !== tagsInput)) {
+        tagsInput.value = Array.isArray(info.tags) ? info.tags.join(', ') : '';
+      }
+      if (langSelect && info.broadcaster_language) {
+        langSelect.value = info.broadcaster_language;
+      }
+    } else {
+      if (channelNameEl) channelNameEl.textContent = settings.authDisplayName || settings.authUsername || 'Nicht verbunden (Bitte in Tab Login anmelden)';
+    }
+
+    if (liveRes.ok && liveRes.data && liveRes.data.is_live) {
+      const live = liveRes.data;
+      if (liveIndicatorEl) {
+        liveIndicatorEl.textContent = '🔴 LIVE';
+        liveIndicatorEl.className = 'live-indicator-pill live';
+      }
+      if (uptimeEl && live.started_at) {
+        const diffMs = Date.now() - new Date(live.started_at).getTime();
+        const mins = Math.floor(diffMs / 60000) % 60;
+        const hours = Math.floor(diffMs / 3600000);
+        uptimeEl.textContent = `⏱️ Live seit ${hours > 0 ? hours + 'h ' : ''}${mins}m`;
+      }
+      if (viewersEl) viewersEl.textContent = Number(live.viewer_count || 0).toLocaleString();
+    } else {
+      if (liveIndicatorEl) {
+        liveIndicatorEl.textContent = '⚫ OFFLINE';
+        liveIndicatorEl.className = 'live-indicator-pill offline';
+      }
+      if (uptimeEl) uptimeEl.textContent = '💤 Nicht live';
+      if (viewersEl) viewersEl.textContent = '0';
+    }
+
+    if (followersEl) {
+      followersEl.textContent = Number(settings.authFollowerCount || 0).toLocaleString();
+    }
+    if (badgeEl) {
+      const bt = settings.authBroadcasterType || '';
+      badgeEl.textContent = bt === 'partner' ? 'Partner' : (bt === 'affiliate' ? 'Affiliate' : 'Streamer');
+    }
+  } catch (err) {
+    console.error('Failed to load streamer dashboard:', err);
+  } finally {
+    streamerDashboardLoading = false;
+  }
+}
+
+async function performCategorySearch(query) {
+  const dropdown = document.getElementById('categorySearchResultsBox');
+  if (!dropdown) return;
+
+  const q = (query || '').trim();
+  if (!q) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  dropdown.style.display = 'block';
+  dropdown.innerHTML = '<div style="padding:10px;color:#94a3b8;font-size:12px;">🔍 Suche Spiele/Kategorien...</div>';
+
+  try {
+    const res = await fetch(`/api/streamer/categories?query=${encodeURIComponent(q)}`);
+    const json = await res.json();
+    if (!json.ok || !json.data || json.data.length === 0) {
+      dropdown.innerHTML = '<div style="padding:10px;color:#94a3b8;font-size:12px;">Keine passende Kategorie gefunden</div>';
+      return;
+    }
+
+    dropdown.innerHTML = '';
+    json.data.slice(0, 8).forEach((cat) => {
+      const item = document.createElement('div');
+      item.className = 'category-search-item';
+      const boxArt = (cat.box_art_url || '').replace('{width}', '52').replace('{height}', '72');
+      item.innerHTML = `
+        <img class="category-search-thumb" src="${boxArt || ''}" alt="" onerror="this.style.display='none'">
+        <span class="category-search-name">${cat.name}</span>
+      `;
+      item.addEventListener('click', () => {
+        const nameEl = document.getElementById('currentSelectedGameName');
+        const idInput = document.getElementById('currentSelectedGameId');
+        const searchInput = document.getElementById('streamCategorySearchInput');
+        if (nameEl) nameEl.textContent = cat.name;
+        if (idInput) idInput.value = cat.id;
+        if (searchInput) searchInput.value = '';
+        dropdown.style.display = 'none';
+        showToast(`🎮 Spiel ausgewählt: ${cat.name}`);
+      });
+      dropdown.appendChild(item);
+    });
+  } catch (err) {
+    dropdown.innerHTML = `<div style="padding:10px;color:#ef4444;font-size:12px;">Fehler: ${err.message}</div>`;
+  }
+}
+
+// ==========================================================================
+// IN-APP AUTO-UPDATE SYSTEM UI
+// ==========================================================================
+let currentAvailableUpdate = null;
+let downloadedUpdateFilePath = null;
+
+function showUpdateModal(updateData) {
+  const data = updateData || currentAvailableUpdate;
+  if (!data) return;
+  currentAvailableUpdate = data;
+
+  const modal = document.getElementById('updateModal');
+  const badge = document.getElementById('updateModalVersionBadge');
+  const title = document.getElementById('updateModalTitle');
+  const changelog = document.getElementById('updateChangelogContent');
+  const startBtn = document.getElementById('startUpdateDownloadBtn');
+  const finishBtn = document.getElementById('finishUpdateInstallBtn');
+  const progressWrap = document.getElementById('updateProgressWrap');
+
+  const v = data.latestVersion || data.version || 'Neu';
+  if (badge) badge.textContent = `v${v}`;
+  if (title) title.textContent = data.releaseName || `Neues Update v${v} verfügbar!`;
+  if (changelog) changelog.textContent = data.releaseNotes || 'Keine Versionshinweise angegeben.';
+
+  if (startBtn) {
+    startBtn.style.display = downloadedUpdateFilePath ? 'none' : 'inline-block';
+    startBtn.disabled = false;
+    startBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
+  }
+  if (finishBtn) {
+    finishBtn.style.display = downloadedUpdateFilePath ? 'inline-block' : 'none';
+  }
+  if (progressWrap && !downloadedUpdateFilePath) {
+    progressWrap.style.display = 'none';
+  }
+
+  if (modal) modal.style.display = 'flex';
+}
+
+function handleUpdateStatus(status) {
+  if (!status) return;
+  const notifBtn = document.getElementById('updateNotificationBtn');
+  const headerBadge = document.getElementById('updateHeaderVersionBadge');
+  const quickBtn = document.getElementById('openUpdateModalQuickBtn');
+  const statusText = document.getElementById('updateCheckStatusText');
+
+  if (status.updateAvailable) {
+    currentAvailableUpdate = status;
+    const v = status.latestVersion || status.version;
+    if (headerBadge) headerBadge.textContent = `v${v}`;
+    if (notifBtn) notifBtn.style.display = 'inline-flex';
+    if (quickBtn) quickBtn.style.display = 'inline-block';
+    if (statusText) statusText.innerHTML = `<span style="color:#10b981;font-weight:700;">⚡ Update v${v} verfügbar!</span>`;
+  } else {
+    if (notifBtn) notifBtn.style.display = 'none';
+    if (quickBtn) quickBtn.style.display = 'none';
+    if (statusText) statusText.innerHTML = `<span style="color:#94a3b8;">✅ Du nutzt die aktuellste Version (v${status.currentVersion || '2.4.0'})</span>`;
+  }
+}
+
+// BIND ALL UI CONTROLS
+function bindUIEvents() {
+  // Channel connect
+  document.getElementById('connectBtn').addEventListener('click', () => {
+    connectToChannel(document.getElementById('channelInput').value);
+  });
+  document.getElementById('channelInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') connectToChannel(e.target.value);
+  });
+  document.getElementById('saveFavBtn').addEventListener('click', () => {
+    const ch = cleanChannelInput(document.getElementById('channelInput').value);
+    if (!ch) return;
+    const favs = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels : [];
+    if (!favs.includes(ch)) {
+      const next = [...favs, ch];
+      saveSettingsPatch({ favoriteChannels: next }, true);
+      renderFavorites(next);
+      showToast(`⭐ #${ch} als Favorit gespeichert!`);
+    }
+  });
+
+  // Topbar quick actions
+  document.getElementById('quickPopupToggleBtn').addEventListener('click', () => {
+    const next = !(settings.popupEnabled !== false);
+    document.getElementById('popupEnabledToggle').checked = next;
+    saveSettingsPatch({ popupEnabled: next }, true);
+    showToast(next ? '🔔 Bildschirm-Popups aktiviert' : '🔕 Bildschirm-Popups deaktiviert');
+  });
+
+  const toggleOverlay = async () => {
+    await fetch('/api/overlay/toggle', { method: 'POST' });
+  };
+  document.getElementById('toggleOverlayBtn').addEventListener('click', toggleOverlay);
+  document.getElementById('openOverlayBtn2').addEventListener('click', toggleOverlay);
+
+  // Voice & Audio
+  document.getElementById('ttsEnabledToggle').addEventListener('change', (e) => saveSettingsPatch({ ttsEnabled: e.target.checked }, true));
+  document.getElementById('voiceSelect').addEventListener('change', (e) => saveSettingsPatch({ voice: e.target.value }, true));
+  document.getElementById('volumeSlider').addEventListener('input', (e) => {
+    document.getElementById('volumeVal').textContent = `${e.target.value}%`;
+    saveSettingsPatch({ volume: Number(e.target.value) });
+  });
+  document.getElementById('rateSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    document.getElementById('rateVal').textContent = `${v >= 0 ? '+' : ''}${v}%`;
+    saveSettingsPatch({ rate: v });
+  });
+  document.getElementById('pitchSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    document.getElementById('pitchVal').textContent = `${v >= 0 ? '+' : ''}${v} Hz`;
+    saveSettingsPatch({ pitch: v });
+  });
+  document.getElementById('audioDeviceSelect').addEventListener('change', (e) => saveSettingsPatch({ audioDeviceId: e.target.value }, true));
+  document.getElementById('refreshAudioBtn').addEventListener('click', loadAudioDevices);
+  document.getElementById('readUsernameToggle').addEventListener('change', (e) => saveSettingsPatch({ readUsername: e.target.checked }, true));
+  document.getElementById('usernameTemplateInput').addEventListener('input', (e) => saveSettingsPatch({ usernameTemplate: e.target.value }));
+
+  // Test TTS & Popup
+  const playTestVoice = () => {
+    const txt = document.getElementById('customTestTextInput').value || 'Hallo! Die Sprachausgabe funktioniert super!';
+    enqueueTTS(txt, 'System');
+  };
+  document.getElementById('playCustomTestBtn').addEventListener('click', playTestVoice);
+  document.getElementById('testTtsQuickBtn').addEventListener('click', playTestVoice);
+
+  const triggerTestPopup = async () => {
+    await fetch('/api/popup/test', { method: 'POST' });
+    showToast('✨ Test-Popup auf dem Bildschirm angezeigt!');
+  };
+  document.getElementById('triggerPopupTestBtn').addEventListener('click', triggerTestPopup);
+  document.getElementById('testPopupQuickBtn').addEventListener('click', triggerTestPopup);
+
+  // Popup Settings & 9-Zone Grid & Interactive Mouse Drag
+  document.getElementById('popupEnabledToggle').addEventListener('change', (e) => saveSettingsPatch({ popupEnabled: e.target.checked }, true));
+  document.querySelectorAll('#popupPosGrid .pos-cell').forEach((cell) => {
+    cell.addEventListener('click', () => {
+      document.querySelectorAll('#popupPosGrid .pos-cell').forEach((c) => c.classList.remove('active'));
+      cell.classList.add('active');
+      saveSettingsPatch({ popupPosition: cell.dataset.pos, popupUseCustomPos: false }, true);
+      triggerTestPopup();
+    });
+  });
+
+  document.getElementById('startPopupDragBtn').addEventListener('click', async () => {
+    await fetch('/api/popup/drag-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true })
+    });
+    showToast('🖐️ Ziehe die lila Popup-Box auf deinem Bildschirm an deinen Wunsch-Ort!', '#00f5d4');
+  });
+
+  document.getElementById('popupDisplaySelect').addEventListener('change', (e) => saveSettingsPatch({ popupDisplayIndex: Number(e.target.value) }, true));
+  document.getElementById('popupWidthInput').addEventListener('change', (e) => saveSettingsPatch({ popupWidth: Number(e.target.value) }, true));
+  const popupHeightEl = document.getElementById('popupHeightInput');
+  if (popupHeightEl) {
+    popupHeightEl.addEventListener('change', (e) => saveSettingsPatch({ popupHeight: Number(e.target.value) || 560 }, true));
+  }
+
+  const applyPopupSize = (w, h) => {
+    const wEl = document.getElementById('popupWidthInput');
+    const hEl = document.getElementById('popupHeightInput');
+    if (wEl) wEl.value = w;
+    if (hEl) hEl.value = h;
+    saveSettingsPatch({ popupWidth: w, popupHeight: h }, true);
+    showToast(`📐 Popup-Größe: ${w} × ${h} px`, '#00f5d4');
+  };
+  const pBtnS = document.getElementById('popupPresetSBtn');
+  if (pBtnS) pBtnS.addEventListener('click', () => applyPopupSize(320, 440));
+  const pBtnM = document.getElementById('popupPresetMBtn');
+  if (pBtnM) pBtnM.addEventListener('click', () => applyPopupSize(410, 560));
+  const pBtnL = document.getElementById('popupPresetLBtn');
+  if (pBtnL) pBtnL.addEventListener('click', () => applyPopupSize(520, 700));
+  const pBtnXL = document.getElementById('popupPresetXLBtn');
+  if (pBtnXL) pBtnXL.addEventListener('click', () => applyPopupSize(640, 840));
+  document.getElementById('popupOffsetXInput').addEventListener('change', (e) => saveSettingsPatch({ popupOffsetX: Number(e.target.value), popupUseCustomPos: false }, true));
+  document.getElementById('popupOffsetYInput').addEventListener('change', (e) => saveSettingsPatch({ popupOffsetY: Number(e.target.value), popupUseCustomPos: false }, true));
+  document.getElementById('popupStyleSelect').addEventListener('change', (e) => saveSettingsPatch({ popupStyle: e.target.value }, true));
+  document.getElementById('popupAnimationSelect').addEventListener('change', (e) => saveSettingsPatch({ popupAnimation: e.target.value }, true));
+  document.getElementById('popupBgColorInput').addEventListener('input', (e) => saveSettingsPatch({ popupBgColor: e.target.value }));
+  document.getElementById('popupBgColor2Input').addEventListener('input', (e) => saveSettingsPatch({ popupBgColor2: e.target.value }));
+  document.getElementById('popupBorderColorInput').addEventListener('input', (e) => saveSettingsPatch({ popupBorderColor: e.target.value }));
+
+  document.getElementById('popupBgOpacitySlider').addEventListener('input', (e) => {
+    document.getElementById('popupBgOpacityVal').textContent = `${e.target.value}%`;
+    saveSettingsPatch({ popupBgOpacity: Number(e.target.value) });
+  });
+  document.getElementById('popupBorderWidthSlider').addEventListener('input', (e) => {
+    document.getElementById('popupBorderWidthVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ popupBorderWidth: Number(e.target.value) });
+  });
+  document.getElementById('popupGlowStrengthSlider').addEventListener('input', (e) => {
+    document.getElementById('popupGlowStrengthVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ popupGlowStrength: Number(e.target.value) });
+  });
+  document.getElementById('popupBorderRadiusSlider').addEventListener('input', (e) => {
+    document.getElementById('popupBorderRadiusVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ popupBorderRadius: Number(e.target.value) });
+  });
+
+  document.getElementById('popupFontSizeInput').addEventListener('change', (e) => saveSettingsPatch({ popupFontSize: Number(e.target.value) }, true));
+  document.getElementById('popupDurationInput').addEventListener('change', (e) => saveSettingsPatch({ popupDuration: Number(e.target.value) }, true));
+  document.getElementById('popupMaxCountInput').addEventListener('change', (e) => saveSettingsPatch({ popupMaxCount: Number(e.target.value) }, true));
+
+  document.getElementById('popupUseGradientToggle').addEventListener('change', (e) => saveSettingsPatch({ popupUseGradient: e.target.checked }, true));
+  document.getElementById('popupUseUserColorBorderToggle').addEventListener('change', (e) => saveSettingsPatch({ popupUseUserColorBorder: e.target.checked }, true));
+  document.getElementById('popupShowAvatarToggle').addEventListener('change', (e) => saveSettingsPatch({ popupShowAvatar: e.target.checked }, true));
+  document.getElementById('popupShowBadgesToggle').addEventListener('change', (e) => saveSettingsPatch({ popupShowBadges: e.target.checked }, true));
+  document.getElementById('popupShowTimerBarToggle').addEventListener('change', (e) => saveSettingsPatch({ popupShowTimerBar: e.target.checked }, true));
+  document.getElementById('popupClickThroughToggle').addEventListener('change', (e) => saveSettingsPatch({ popupClickThrough: e.target.checked }, true));
+  document.getElementById('popupSoundEnabledToggle').addEventListener('change', (e) => saveSettingsPatch({ popupSoundEnabled: e.target.checked }, true));
+
+  // Overlay & Invisible Frame Controls
+  document.getElementById('presetGhostOverlayBtn').addEventListener('click', () => {
+    const ghostPatch = {
+      overlayTopbarMode: 'hover',
+      overlayBgOpacity: 0,
+      overlayOuterBorderWidth: 0,
+      overlayOuterGlow: 0,
+      overlayBubbleBorderWidth: 0,
+      overlayTextShadow: 'strong'
+    };
+    populateSettingsUI({ ...settings, ...ghostPatch });
+    saveSettingsPatch(ghostPatch, true);
+    showToast('👻 Geister-Modus aktiviert: Äußerer Rahmen & Hintergrund sind jetzt 100% unsichtbar!', '#00f5d4');
+  });
+
+  document.getElementById('overlayTopbarModeSelect').addEventListener('change', (e) => saveSettingsPatch({ overlayTopbarMode: e.target.value }, true));
+  document.getElementById('overlayBgOpacitySlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    document.getElementById('overlayBgOpacityVal').textContent = v === 0 ? '0% (Unsichtbar)' : `${v}%`;
+    saveSettingsPatch({ overlayBgOpacity: v });
+  });
+  document.getElementById('overlayOuterBorderWidthSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    document.getElementById('overlayOuterBorderWidthVal').textContent = v === 0 ? '0 px (Unsichtbar)' : `${v} px`;
+    saveSettingsPatch({ overlayOuterBorderWidth: v });
+  });
+  document.getElementById('overlayBgColorInput').addEventListener('input', (e) => saveSettingsPatch({ overlayBgColor: e.target.value }));
+  document.getElementById('overlayOuterBorderColorInput').addEventListener('input', (e) => saveSettingsPatch({ overlayOuterBorderColor: e.target.value }));
+  document.getElementById('overlayOuterGlowSlider').addEventListener('input', (e) => {
+    document.getElementById('overlayOuterGlowVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ overlayOuterGlow: Number(e.target.value) });
+  });
+  document.getElementById('overlayWidthInput').addEventListener('change', (e) => saveSettingsPatch({ overlayWidth: Number(e.target.value) }, true));
+  document.getElementById('overlayHeightInput').addEventListener('change', (e) => saveSettingsPatch({ overlayHeight: Number(e.target.value) }, true));
+  document.getElementById('overlayAlwaysOnTopToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayAlwaysOnTop: e.target.checked }, true));
+  document.getElementById('overlayClickThroughToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayClickThrough: e.target.checked }, true));
+
+  document.getElementById('overlayBubbleBgOpacitySlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    document.getElementById('overlayBubbleBgOpacityVal').textContent = v === 0 ? '0% (Nur Schrift!)' : `${v}%`;
+    saveSettingsPatch({ overlayBubbleBgOpacity: v });
+  });
+  document.getElementById('overlayBubbleBorderWidthSlider').addEventListener('input', (e) => {
+    document.getElementById('overlayBubbleBorderWidthVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ overlayBubbleBorderWidth: Number(e.target.value) });
+  });
+  document.getElementById('overlayBubbleBgColorInput').addEventListener('input', (e) => saveSettingsPatch({ overlayBubbleBgColor: e.target.value }));
+  document.getElementById('overlayBubbleBorderColorInput').addEventListener('input', (e) => saveSettingsPatch({ overlayBubbleBorderColor: e.target.value }));
+  document.getElementById('overlayTextColorInput').addEventListener('input', (e) => saveSettingsPatch({ overlayTextColor: e.target.value }));
+  document.getElementById('overlayFontSizeInput').addEventListener('change', (e) => saveSettingsPatch({ overlayFontSize: Number(e.target.value) }, true));
+  document.getElementById('overlayTextShadowSelect').addEventListener('change', (e) => saveSettingsPatch({ overlayTextShadow: e.target.value }, true));
+  document.getElementById('overlayAutoHideInput').addEventListener('change', (e) => saveSettingsPatch({ overlayAutoHide: Number(e.target.value) }, true));
+  document.getElementById('overlayDirectionSelect').addEventListener('change', (e) => saveSettingsPatch({ overlayDirection: e.target.value }, true));
+  document.getElementById('overlayAnimationSelect').addEventListener('change', (e) => saveSettingsPatch({ overlayAnimation: e.target.value }, true));
+  document.getElementById('overlayBubbleUseUserColorToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayBubbleUseUserColor: e.target.checked }, true));
+  document.getElementById('overlayShowBadgesToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayShowBadges: e.target.checked }, true));
+  document.getElementById('overlayShowTimestampToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayShowTimestamp: e.target.checked }, true));
+  document.getElementById('overlayShowTranslationToggle').addEventListener('change', (e) => saveSettingsPatch({ overlayShowTranslation: e.target.checked }, true));
+
+  document.getElementById('copyObsUrlBtn').addEventListener('click', () => {
+    const inp = document.getElementById('obsOverlayUrlInput');
+    navigator.clipboard.writeText(inp.value);
+    showToast('📋 OBS Overlay-URL kopiert!');
+  });
+
+  // 1-Click Direct OAuth Window Login (No code needed!)
+  const directWinBtn = document.getElementById('startDirectWindowAuthBtn');
+  if (directWinBtn) {
+    directWinBtn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/device-start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ directOAuth: true })
+        });
+        showToast('🪟 Login-Fenster geöffnet! Nach dem Anmelden wirst du automatisch verbunden.', '#00f5d4');
+      } catch (e) {
+        showToast('Fehler beim Öffnen des Login-Fensters', '#ef4444');
+      }
+    });
+  }
+
+  // 1-Click Twitch Official Browser Login (Device Code Flow - Google Compatible!)
+  document.getElementById('startBrowserAuthBtn').addEventListener('click', async () => {
+    try {
+      const btn = document.getElementById('startBrowserAuthBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Öffne Twitch-Aktivierung im Browser...';
+      const res = await fetch('/api/auth/device-start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ useInAppWindow: false })
+      });
+      const data = await res.json();
+      btn.disabled = false;
+      btn.textContent = '🔑 Jetzt mit 1-Klick im Browser anmelden (Google / Twitch)';
+      if (data.ok || data.success) {
+        lastDeviceVerificationUri = data.verificationUri || data.activateUrl;
+        document.getElementById('deviceUserCodeDisplay').textContent = data.userCode;
+        document.getElementById('deviceFlowBox').style.display = 'flex';
+        showToast('🌐 Browser geöffnet! Klicke dort einfach auf Aktivieren / Autorisieren.', '#00f5d4');
+      } else {
+        showToast(data.error || 'Fehler beim Starten des Browser-Logins', '#ef4444');
+      }
+    } catch (e) {
+      const btn = document.getElementById('startBrowserAuthBtn');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🔑 Jetzt mit 1-Klick im Browser anmelden (Google / Twitch)';
+      }
+      showToast('Login-Start fehlgeschlagen: ' + e.message, '#ef4444');
+    }
+  });
+
+  document.getElementById('reopenDeviceUrlBtn').addEventListener('click', async () => {
+    await fetch('/api/auth/device-start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ useInAppWindow: false })
+    });
+  });
+
+  document.getElementById('openInAppChromeBtn').addEventListener('click', async () => {
+    await fetch('/api/auth/device-start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ useInAppWindow: true })
+    });
+  });
+
+  document.getElementById('saveManualAuthBtn').addEventListener('click', () => {
+    const u = document.getElementById('authUsernameInput').value.trim();
+    const t = document.getElementById('authTokenInput').value.trim();
+    saveSettingsPatch({ authUsername: u, authDisplayName: u, authOAuthToken: t }, true);
+    updateAuthProfileUI();
+    showToast('🔑 Manuelle Zugangsdaten gespeichert!');
+  });
+
+  document.getElementById('logoutTwitchBtn').addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    settings.authUsername = '';
+    settings.authDisplayName = '';
+    settings.authOAuthToken = '';
+    updateAuthProfileUI();
+    showToast('Abgemeldet');
+  });
+
+  // Mod Center Buttons
+  document.getElementById('modClearChatBtn').addEventListener('click', async () => {
+    const res = await fetch('/api/mod/clear', { method: 'POST' });
+    if (res.ok) showToast('🧹 Chat geleert!', '#10b981');
+    else showToast('Fehler: Bist du angemeldet und Mod?', '#ef4444');
+  });
+  document.getElementById('modSlowOnBtn').addEventListener('click', () => runModAction('slow', { seconds: 10 }));
+  document.getElementById('modSlowOffBtn').addEventListener('click', () => runModAction('slowoff'));
+  document.getElementById('modFollowersOnBtn').addEventListener('click', () => runModAction('followers', { duration: '10m' }));
+  document.getElementById('modFollowersOffBtn').addEventListener('click', () => runModAction('followersoff'));
+  document.getElementById('modSubsOnBtn').addEventListener('click', () => runModAction('subscribers'));
+  document.getElementById('modSubsOffBtn').addEventListener('click', () => runModAction('subscribersoff'));
+  document.getElementById('modEmoteOnBtn').addEventListener('click', () => runModAction('emoteonly'));
+  document.getElementById('modEmoteOffBtn').addEventListener('click', () => runModAction('emoteonlyoff'));
+
+  document.getElementById('sendAnnounceBtn').addEventListener('click', () => {
+    const msg = document.getElementById('announceTextInput').value.trim();
+    const color = document.getElementById('announceColorSelect').value;
+    if (!msg) return;
+    runModAction('announce', { message: msg, color });
+    document.getElementById('announceTextInput').value = '';
+  });
+
+  document.getElementById('sendShoutoutBtn').addEventListener('click', () => {
+    const u = document.getElementById('shoutoutUserInput').value.trim();
+    if (!u) return;
+    runModAction('shoutout', { username: u });
+    document.getElementById('shoutoutUserInput').value = '';
+  });
+
+  // Filters & Translator
+  document.getElementById('ttsAllowedRolesSelect').addEventListener('change', (e) => saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true));
+  document.getElementById('minLengthInput').addEventListener('change', (e) => saveSettingsPatch({ minLength: Number(e.target.value) }, true));
+  document.getElementById('maxLengthInput').addEventListener('change', (e) => saveSettingsPatch({ maxLength: Number(e.target.value) }, true));
+  document.getElementById('userCooldownInput').addEventListener('change', (e) => saveSettingsPatch({ userCooldownSeconds: Number(e.target.value) }, true));
+  document.getElementById('filterCommandsToggle').addEventListener('change', (e) => saveSettingsPatch({ filterCommands: e.target.checked }, true));
+  document.getElementById('filterBotsToggle').addEventListener('change', (e) => saveSettingsPatch({ filterBots: e.target.checked }, true));
+  document.getElementById('replaceLinksToggle').addEventListener('change', (e) => saveSettingsPatch({ replaceLinks: e.target.checked }, true));
+  document.getElementById('limitRepeatedCharsToggle').addEventListener('change', (e) => saveSettingsPatch({ limitRepeatedChars: e.target.checked }, true));
+
+  document.getElementById('blockedWordsInput').addEventListener('change', (e) => {
+    const arr = e.target.value.split(',').map((x) => x.trim()).filter(Boolean);
+    saveSettingsPatch({ blockedWords: arr }, true);
+  });
+  document.getElementById('mutedUsersInput').addEventListener('change', (e) => {
+    const arr = e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    saveSettingsPatch({ mutedUsers: arr }, true);
+  });
+
+  document.getElementById('translateEnabledToggle').addEventListener('change', (e) => saveSettingsPatch({ translateEnabled: e.target.checked }, true));
+  document.getElementById('targetLanguageSelect').addEventListener('change', (e) => saveSettingsPatch({ targetLanguage: e.target.value }, true));
+  document.getElementById('ignoredLanguagesInput').addEventListener('change', (e) => {
+    const arr = e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    saveSettingsPatch({ ignoredLanguages: arr }, true);
+  });
+
+  // Queue controls
+  document.getElementById('pauseTtsBtn').addEventListener('click', () => {
+    isPaused = !isPaused;
+    document.getElementById('pauseTtsBtn').textContent = isPaused ? '▶️' : '⏸️';
+    if (!isPaused) processTTSQueue();
+  });
+  document.getElementById('skipTtsBtn').addEventListener('click', () => {
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.dispatchEvent(new Event('ended'));
+    }
+    window.speechSynthesis.cancel();
+  });
+  document.getElementById('clearTtsBtn').addEventListener('click', () => {
+    ttsQueue = [];
+    updateQueueUI();
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.dispatchEvent(new Event('ended'));
+    }
+    window.speechSynthesis.cancel();
+  });
+
+  // Live Chat Search Filter
+  document.getElementById('chatSearchInput').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#liveChatList .chat-item').forEach((item) => {
+      const match = !q || item.dataset.username.includes(q) || item.dataset.text.includes(q);
+      item.style.display = match ? 'flex' : 'none';
+    });
+  });
+
+  // Live Chat Send Form
+  document.getElementById('sendChatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('sendChatInput');
+    const message = inp.value.trim();
+    if (!message) return;
+    inp.value = '';
+    const res = await fetch('/api/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || 'Bitte melde dich erst im Tab "Login & Moderation" an!', '#ef4444');
+    }
+  });
+
+  // App Appearance & Theme Studio Events
+  const quickTheme = document.getElementById('quickThemeSelect');
+  if (quickTheme) {
+    quickTheme.addEventListener('change', (e) => {
+      const themeId = e.target.value;
+      if (APP_THEMES[themeId]) {
+        const p = APP_THEMES[themeId];
+        const patch = {
+          appTheme: themeId,
+          appPrimaryColor: p.primary,
+          appAccentColor: p.accent,
+          appBgColor: p.bgDark,
+          appCardColor: p.bgCard,
+          appTextColor: p.textMain
+        };
+        saveSettingsPatch(patch, true);
+        populateSettingsUI({ ...settings, ...patch });
+        showToast(`🎨 Theme gewechselt: ${p.name}`, p.primary);
+      }
+    });
+  }
+
+  document.querySelectorAll('#themePresetGrid .theme-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      const themeId = card.dataset.themeId;
+      if (APP_THEMES[themeId]) {
+        const p = APP_THEMES[themeId];
+        const patch = {
+          appTheme: themeId,
+          appPrimaryColor: p.primary,
+          appAccentColor: p.accent,
+          appBgColor: p.bgDark,
+          appCardColor: p.bgCard,
+          appTextColor: p.textMain
+        };
+        saveSettingsPatch(patch, true);
+        populateSettingsUI({ ...settings, ...patch });
+        showToast(`🎨 Theme aktiviert: ${p.name}`, p.primary);
+      }
+    });
+  });
+
+  const bindColor = (inputId, valId, settingKey) => {
+    const inp = document.getElementById(inputId);
+    const tag = document.getElementById(valId);
+    if (!inp) return;
+    inp.addEventListener('input', (e) => {
+      const v = e.target.value;
+      if (tag) tag.textContent = v.toUpperCase();
+      saveSettingsPatch({ [settingKey]: v, appTheme: 'custom' });
+    });
+  };
+  bindColor('appPrimaryColorInput', 'appPrimaryColorVal', 'appPrimaryColor');
+  bindColor('appAccentColorInput', 'appAccentColorVal', 'appAccentColor');
+  bindColor('appBgColorInput', 'appBgColorVal', 'appBgColor');
+  bindColor('appCardColorInput', 'appCardColorVal', 'appCardColor');
+  bindColor('appTextColorInput', 'appTextColorVal', 'appTextColor');
+
+  const appFont = document.getElementById('appFontFamilySelect');
+  if (appFont) appFont.addEventListener('change', (e) => saveSettingsPatch({ appFontFamily: e.target.value }, true));
+
+  const appPattern = document.getElementById('appBgPatternSelect');
+  if (appPattern) appPattern.addEventListener('change', (e) => saveSettingsPatch({ appBgPattern: e.target.value }, true));
+
+  const appDensity = document.getElementById('appUiDensitySelect');
+  if (appDensity) appDensity.addEventListener('change', (e) => saveSettingsPatch({ appUiDensity: e.target.value }, true));
+
+  const appGlass = document.getElementById('appGlassEffectToggle');
+  if (appGlass) appGlass.addEventListener('change', (e) => saveSettingsPatch({ appGlassEffect: e.target.checked }, true));
+
+  const appRadius = document.getElementById('appBorderRadiusSlider');
+  if (appRadius) appRadius.addEventListener('input', (e) => {
+    document.getElementById('appBorderRadiusVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ appBorderRadius: Number(e.target.value) });
+  });
+
+  const appGlow = document.getElementById('appGlowStrengthSlider');
+  if (appGlow) appGlow.addEventListener('input', (e) => {
+    document.getElementById('appGlowStrengthVal').textContent = `${e.target.value} px`;
+    saveSettingsPatch({ appGlowStrength: Number(e.target.value) });
+  });
+
+  const resetDesignBtn = document.getElementById('resetAppDesignBtn');
+  if (resetDesignBtn) {
+    resetDesignBtn.addEventListener('click', () => {
+      const p = APP_THEMES.twitch_violet;
+      const patch = {
+        appTheme: 'twitch_violet',
+        appPrimaryColor: p.primary,
+        appAccentColor: p.accent,
+        appBgColor: p.bgDark,
+        appCardColor: p.bgCard,
+        appTextColor: p.textMain,
+        appFontFamily: 'Inter',
+        appBorderRadius: 14,
+        appGlowStrength: 16,
+        appBgPattern: 'mesh',
+        appUiDensity: 'normal',
+        appGlassEffect: true
+      };
+      saveSettingsPatch(patch, true);
+      populateSettingsUI({ ...settings, ...patch });
+      showToast('🔄 Design auf Standard (Twitch Violet) zurückgesetzt!');
+    });
+  }
+
+  // Tray & Windows Autostart
+  const bindCheck = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', (e) => saveSettingsPatch({ [key]: e.target.checked }, true));
+  };
+  bindCheck('closeToTrayToggle', 'closeToTray');
+  bindCheck('minimizeToTrayToggle', 'minimizeToTray');
+  bindCheck('autoStartWithWindowsToggle', 'autoStartWithWindows');
+  bindCheck('startMinimizedToggle', 'startMinimized');
+
+  // Chat Addons & Emotes
+  bindCheck('emotes7tvToggle', 'emotes7tv');
+  bindCheck('emotesBttvToggle', 'emotesBttv');
+  bindCheck('emotesFfzToggle', 'emotesFfz');
+  bindCheck('filterEmoteSpamToggle', 'filterEmoteSpam');
+  bindCheck('ttsActiveChannelOnlyToggle', 'ttsActiveChannelOnly');
+
+  // Stream Player Buttons (In-App & PiP)
+  const toggleInAppBtn = document.getElementById('toggleInAppStreamBtn');
+  if (toggleInAppBtn) {
+    toggleInAppBtn.addEventListener('click', () => {
+      const next = !settings.showStreamInApp;
+      settings.showStreamInApp = next;
+      updateInAppStreamState(next, settings.activeChatTab || settings.channel);
+      saveSettingsPatch({ showStreamInApp: next }, true);
+    });
+  }
+
+  const closeInAppBtn = document.getElementById('closeInAppStreamBtn');
+  if (closeInAppBtn) {
+    closeInAppBtn.addEventListener('click', () => {
+      settings.showStreamInApp = false;
+      updateInAppStreamState(false);
+      saveSettingsPatch({ showStreamInApp: false }, true);
+    });
+  }
+
+  const togglePipBtn = document.getElementById('togglePipStreamBtn');
+  if (togglePipBtn) {
+    togglePipBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/stream/toggle-pip', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.open ? '🪟 Stream PiP Fenster geöffnet!' : 'Stream PiP Fenster geschlossen', '#9146ff');
+      } catch (e) {
+        showToast('Fehler beim Öffnen des PiP-Fensters', '#ef4444');
+      }
+    });
+  }
+
+  // Multi-Channel Tab Modal Buttons
+  const confirmAddBtn = document.getElementById('confirmAddTabBtn');
+  const modalInput = document.getElementById('newTabChannelInput');
+  const modalOverlay = document.getElementById('addTabModal');
+  const cancelAddBtn = document.getElementById('cancelAddTabBtn');
+
+  const handleAddTab = async () => {
+    if (!modalInput) return;
+    const ch = cleanChannelInput(modalInput.value);
+    if (!ch) return;
+    if (modalOverlay) modalOverlay.style.display = 'none';
+    await joinChannelTab(ch);
+  };
+
+  if (confirmAddBtn) confirmAddBtn.addEventListener('click', handleAddTab);
+  if (modalInput) modalInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleAddTab();
+  });
+  if (cancelAddBtn && modalOverlay) {
+    cancelAddBtn.addEventListener('click', () => {
+      modalOverlay.style.display = 'none';
+    });
+  }
+
+  // STREAM PIP CONTROLS (PIN, OPACITY, CLICKTHROUGH)
+  const pipPinToggle = document.getElementById('streamPipAlwaysOnTopToggle');
+  if (pipPinToggle) {
+    pipPinToggle.addEventListener('change', async (e) => {
+      const pinned = e.target.checked;
+      saveSettingsPatch({ streamPipAlwaysOnTop: pinned }, true);
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alwaysOnTop: pinned })
+      }).catch(() => {});
+      showToast(pinned ? '📌 Stream PiP im Vordergrund angepinnt!' : '📌 Stream PiP Vordergrund deaktiviert');
+    });
+  }
+
+  const pipClickToggle = document.getElementById('streamPipClickThroughToggle');
+  if (pipClickToggle) {
+    pipClickToggle.addEventListener('change', async (e) => {
+      const ct = e.target.checked;
+      saveSettingsPatch({ streamPipClickThrough: ct }, true);
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clickThrough: ct })
+      }).catch(() => {});
+      showToast(ct ? '🖱️ Stream PiP Klick-Durchlässig aktiviert' : '🖱️ Stream PiP interaktiv');
+    });
+  }
+
+  const pipOpacitySlider = document.getElementById('streamPipOpacitySlider');
+  if (pipOpacitySlider) {
+    pipOpacitySlider.addEventListener('input', async (e) => {
+      const val = Number(e.target.value) || 100;
+      const opacityValEl = document.getElementById('streamPipOpacityVal');
+      if (opacityValEl) opacityValEl.textContent = `${val}%`;
+      const opacity = val / 100;
+      saveSettingsPatch({ streamPipOpacity: opacity });
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ opacity })
+      }).catch(() => {});
+    });
+  }
+
+  // OVERLAY PINNING SYNC
+  const overlayPinToggle = document.getElementById('overlayAlwaysOnTopToggle');
+  const overlayPinToggleVoice = document.getElementById('overlayAlwaysOnTopToggleVoice');
+
+  const handleOverlayPinChange = async (pinned) => {
+    if (overlayPinToggle) overlayPinToggle.checked = pinned;
+    if (overlayPinToggleVoice) overlayPinToggleVoice.checked = pinned;
+    saveSettingsPatch({ overlayAlwaysOnTop: pinned }, true);
+    await fetch('/api/overlay/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alwaysOnTop: pinned })
+    }).catch(() => {});
+    showToast(pinned ? '📌 Chat-Overlay im Vordergrund angepinnt!' : '📌 Overlay Vordergrund deaktiviert');
+  };
+
+  if (overlayPinToggle) {
+    overlayPinToggle.addEventListener('change', (e) => handleOverlayPinChange(e.target.checked));
+  }
+  if (overlayPinToggleVoice) {
+    overlayPinToggleVoice.addEventListener('change', (e) => handleOverlayPinChange(e.target.checked));
+  }
+
+  // QUICK ACTIONS IN TAB-VOICE
+  const openPipBtn = document.getElementById('openPipQuickBtn');
+  if (openPipBtn) {
+    openPipBtn.addEventListener('click', async () => {
+      await fetch('/api/stream/toggle-pip', { method: 'POST' });
+    });
+  }
+  const openInAppBtn = document.getElementById('openInAppQuickBtn');
+  if (openInAppBtn) {
+    openInAppBtn.addEventListener('click', () => {
+      const next = !settings.showStreamInApp;
+      saveSettingsPatch({ showStreamInApp: next }, true);
+      updateInAppStreamState(next, settings.activeChatTab || settings.channel);
+      showToast(next ? '📺 Stream in App eingeblendet' : '📺 Stream ausgeblendet');
+    });
+  }
+  const openOverlayBtn = document.getElementById('openOverlayQuickBtn');
+  if (openOverlayBtn) {
+    openOverlayBtn.addEventListener('click', async () => {
+      await fetch('/api/overlay/toggle', { method: 'POST' });
+    });
+  }
+
+  // DIRECT WEB TWITCH LOGIN BUTTONS
+  const startTwitchDirectWebLoginBtn = document.getElementById('startTwitchDirectWebLoginBtn');
+  if (startTwitchDirectWebLoginBtn) {
+    startTwitchDirectWebLoginBtn.addEventListener('click', async () => {
+      await fetch('/api/auth/open-twitch-login', { method: 'POST' });
+      showToast('🔑 Twitch-Anmeldefenster geöffnet... Bitte einloggen!', '#9146ff');
+    });
+  }
+  const openTwitchWebLoginBtn = document.getElementById('openTwitchWebLoginBtn');
+  if (openTwitchWebLoginBtn) {
+    openTwitchWebLoginBtn.addEventListener('click', async () => {
+      await fetch('/api/auth/open-twitch-login', { method: 'POST' });
+      showToast('🔑 Twitch.tv Anmeldefenster geöffnet!', '#9146ff');
+    });
+  }
+  const openCreatorDashboardBtn = document.getElementById('openCreatorDashboardBtn');
+  if (openCreatorDashboardBtn) {
+    openCreatorDashboardBtn.addEventListener('click', async () => {
+      const u = settings.authUsername || 'twitch';
+      await fetch('/api/open-external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: `https://dashboard.twitch.tv/u/${u}/stream-manager` })
+      }).catch(() => {});
+    });
+  }
+
+  // STREAMER DASHBOARD BUTTONS & INPUTS
+  const refreshDashboardBtn = document.getElementById('refreshStreamerDashboardBtn');
+  if (refreshDashboardBtn) {
+    refreshDashboardBtn.addEventListener('click', async () => {
+      await loadStreamerDashboard();
+      showToast('🔄 Streamer-Live-Daten aktualisiert!');
+    });
+  }
+
+  const categorySearchInput = document.getElementById('streamCategorySearchInput');
+  const searchCategoryBtn = document.getElementById('searchCategoryBtn');
+  if (categorySearchInput) {
+    categorySearchInput.addEventListener('input', (e) => {
+      clearTimeout(categoryDebounceTimer);
+      categoryDebounceTimer = setTimeout(() => {
+        performCategorySearch(e.target.value);
+      }, 350);
+    });
+    categorySearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        clearTimeout(categoryDebounceTimer);
+        performCategorySearch(e.target.value);
+      }
+    });
+  }
+  if (searchCategoryBtn) {
+    searchCategoryBtn.addEventListener('click', () => {
+      const val = (document.getElementById('streamCategorySearchInput') || {}).value;
+      performCategorySearch(val);
+    });
+  }
+
+  const saveStreamInfoBtn = document.getElementById('saveStreamInfoBtn');
+  if (saveStreamInfoBtn) {
+    saveStreamInfoBtn.addEventListener('click', async () => {
+      saveStreamInfoBtn.disabled = true;
+      saveStreamInfoBtn.textContent = '⏳ Speichere auf Twitch...';
+      const title = (document.getElementById('streamTitleInput') || {}).value || '';
+      const game_id = (document.getElementById('currentSelectedGameId') || {}).value || '';
+      const tagsRaw = (document.getElementById('streamTagsInput') || {}).value || '';
+      const tags = tagsRaw.split(',').map((t) => t.trim()).filter(Boolean);
+      const broadcaster_language = (document.getElementById('streamLanguageSelect') || {}).value || 'de';
+
+      try {
+        const res = await fetch('/api/streamer/channel-info', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, game_id, tags, broadcaster_language })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          showToast('✅ Stream-Informationen live auf Twitch gespeichert!', '#10b981');
+        } else {
+          showToast(`❌ Fehler: ${json.error || 'Aktualisierung fehlgeschlagen'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast(`❌ Netzwerkfehler: ${err.message}`, '#ef4444');
+      } finally {
+        saveStreamInfoBtn.disabled = false;
+        saveStreamInfoBtn.textContent = '💾 Stream-Informationen jetzt auf Twitch speichern';
+      }
+    });
+  }
+
+  const createClipBtn = document.getElementById('createLiveClipBtn');
+  if (createClipBtn) {
+    createClipBtn.addEventListener('click', async () => {
+      createClipBtn.disabled = true;
+      createClipBtn.textContent = '⏳ Erstelle Clip...';
+      try {
+        const res = await fetch('/api/streamer/clip', { method: 'POST' });
+        const json = await res.json();
+        const box = document.getElementById('createdClipResultBox');
+        if (json.ok && json.data) {
+          const clipUrl = json.data.edit_url || `https://clips.twitch.tv/${json.data.id}`;
+          if (box) {
+            box.style.display = 'block';
+            box.innerHTML = `🎬 Clip erstellt! Link: <a href="${clipUrl}" target="_blank">${clipUrl}</a>`;
+          }
+          showToast('🎬 Clip erfolgreich erstellt!', '#10b981');
+        } else {
+          showToast(`❌ Clip-Fehler: ${json.error || 'Konnte Clip nicht erstellen (Stream muss live sein)'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast('❌ Clip-Fehler: ' + err.message, '#ef4444');
+      } finally {
+        createClipBtn.disabled = false;
+        createClipBtn.textContent = '🎬 Jetzt Clip erstellen';
+      }
+    });
+  }
+
+  const setMarkerBtn = document.getElementById('setStreamMarkerBtn');
+  if (setMarkerBtn) {
+    setMarkerBtn.addEventListener('click', async () => {
+      const descInput = document.getElementById('markerDescriptionInput');
+      const desc = descInput ? descInput.value.trim() : '';
+      setMarkerBtn.disabled = true;
+      try {
+        const res = await fetch('/api/streamer/marker', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ description: desc })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          if (descInput) descInput.value = '';
+          showToast('📍 Stream-Marker erfolgreich gesetzt!', '#10b981');
+        } else {
+          showToast(`❌ Marker-Fehler: ${json.error || 'Stream muss live sein'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast('❌ Fehler: ' + err.message, '#ef4444');
+      } finally {
+        setMarkerBtn.disabled = false;
+      }
+    });
+  }
+
+  const startCommercialBtn = document.getElementById('startCommercialBtn');
+  if (startCommercialBtn) {
+    startCommercialBtn.addEventListener('click', async () => {
+      const lenSelect = document.getElementById('commercialDurationSelect');
+      const length = Number(lenSelect ? lenSelect.value : 30) || 30;
+      startCommercialBtn.disabled = true;
+      try {
+        const res = await fetch('/api/streamer/commercial', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ length })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          showToast(`📢 Werbepause (${length}s) gestartet!`, '#10b981');
+        } else {
+          showToast(`❌ Werbung-Fehler: ${json.error || 'Nur für Twitch-Partner/Affiliates möglich'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast('❌ Fehler: ' + err.message, '#ef4444');
+      } finally {
+        startCommercialBtn.disabled = false;
+      }
+    });
+  }
+
+  const startRaidBtn = document.getElementById('startRaidBtn');
+  if (startRaidBtn) {
+    startRaidBtn.addEventListener('click', async () => {
+      const targetInput = document.getElementById('raidTargetInput');
+      const target = targetInput ? targetInput.value.trim() : '';
+      if (!target) return showToast('⚠️ Bitte Zielkanal für Raid eingeben', '#f59e0b');
+      startRaidBtn.disabled = true;
+      try {
+        const res = await fetch('/api/streamer/raid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_broadcaster_name: target })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          showToast(`🚀 Raid auf @${target} initiiert!`, '#10b981');
+        } else {
+          showToast(`❌ Raid-Fehler: ${json.error || 'Raid fehlgeschlagen'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast('❌ Fehler: ' + err.message, '#ef4444');
+      } finally {
+        startRaidBtn.disabled = false;
+      }
+    });
+  }
+
+  const cancelRaidBtn = document.getElementById('cancelRaidBtn');
+  if (cancelRaidBtn) {
+    cancelRaidBtn.addEventListener('click', async () => {
+      cancelRaidBtn.disabled = true;
+      try {
+        const res = await fetch('/api/streamer/cancel-raid', { method: 'POST' });
+        const json = await res.json();
+        if (json.ok) {
+          showToast('🛑 Raid abgebrochen!', '#f59e0b');
+        } else {
+          showToast(`❌ Fehler: ${json.error || 'Kein aktiver Raid'}`, '#ef4444');
+        }
+      } catch (err) {
+        showToast('❌ Fehler: ' + err.message, '#ef4444');
+      } finally {
+        cancelRaidBtn.disabled = false;
+      }
+    });
+  }
+
+  // AUTO-UPDATE SYSTEM CONTROLS
+  const notifUpdateBtn = document.getElementById('updateNotificationBtn');
+  if (notifUpdateBtn) {
+    notifUpdateBtn.addEventListener('click', () => showUpdateModal());
+  }
+
+  const quickUpdateModalBtn = document.getElementById('openUpdateModalQuickBtn');
+  if (quickUpdateModalBtn) {
+    quickUpdateModalBtn.addEventListener('click', () => showUpdateModal());
+  }
+
+  const closeUpdateBtn = document.getElementById('closeUpdateModalBtn');
+  if (closeUpdateBtn) {
+    closeUpdateBtn.addEventListener('click', () => {
+      const modal = document.getElementById('updateModal');
+      if (modal) modal.style.display = 'none';
+    });
+  }
+
+  const manualCheckBtn = document.getElementById('manualCheckUpdateBtn');
+  if (manualCheckBtn) {
+    manualCheckBtn.addEventListener('click', async () => {
+      manualCheckBtn.disabled = true;
+      manualCheckBtn.textContent = '⏳ Suche nach Updates...';
+      const statusText = document.getElementById('updateCheckStatusText');
+      if (statusText) statusText.textContent = 'Verbinde mit Update-Quelle...';
+
+      try {
+        const res = await fetch('/api/update/check');
+        const json = await res.json();
+        handleUpdateStatus(json);
+
+        if (json.updateAvailable) {
+          showToast(`🚀 Update v${json.latestVersion} gefunden!`, '#10b981');
+          showUpdateModal(json);
+        } else if (json.configured === false) {
+          showToast('ℹ️ Bitte oben dein GitHub-Repository für Updates eintragen.', '#f59e0b');
+          if (statusText) statusText.innerHTML = '<span style="color:#f59e0b;">⚠️ Kein GitHub-Repo eingetragen</span>';
+        } else if (json.error) {
+          showToast(`❌ ${json.error}`, '#ef4444');
+          if (statusText) statusText.innerHTML = `<span style="color:#ef4444;">Fehler: ${json.error}</span>`;
+        } else {
+          showToast('✅ Du nutzt bereits die neueste Version!', '#10b981');
+        }
+      } catch (err) {
+        showToast('❌ Fehler beim Suchen: ' + err.message, '#ef4444');
+      } finally {
+        manualCheckBtn.disabled = false;
+        manualCheckBtn.textContent = '🔄 Jetzt nach Updates suchen';
+      }
+    });
+  }
+
+  const startDownloadBtn = document.getElementById('startUpdateDownloadBtn');
+  if (startDownloadBtn) {
+    startDownloadBtn.addEventListener('click', async () => {
+      startDownloadBtn.disabled = true;
+      startDownloadBtn.textContent = '⏳ Download läuft...';
+      const pWrap = document.getElementById('updateProgressWrap');
+      if (pWrap) pWrap.style.display = 'flex';
+
+      try {
+        const dlUrl = currentAvailableUpdate ? currentAvailableUpdate.downloadUrl : null;
+        await fetch('/api/update/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ downloadUrl: dlUrl })
+        });
+      } catch (err) {
+        showToast('❌ Download-Fehler: ' + err.message, '#ef4444');
+        startDownloadBtn.disabled = false;
+        startDownloadBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
+      }
+    });
+  }
+
+  const finishInstallBtn = document.getElementById('finishUpdateInstallBtn');
+  if (finishInstallBtn) {
+    finishInstallBtn.addEventListener('click', async () => {
+      finishInstallBtn.disabled = true;
+      finishInstallBtn.textContent = '⏳ Starte Installation...';
+      showToast('🔄 Starte Update-Installer... Die App schließt sich nun kurz.', '#10b981');
+
+      try {
+        await fetch('/api/update/install', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath: downloadedUpdateFilePath })
+        });
+      } catch (err) {
+        showToast('❌ Installations-Fehler: ' + err.message, '#ef4444');
+        finishInstallBtn.disabled = false;
+      }
+    });
+  }
+
+  const repoInput = document.getElementById('updateRepoInput');
+  if (repoInput) {
+    repoInput.addEventListener('change', (e) => saveSettingsPatch({ updateRepo: e.target.value.trim() }, true));
+  }
+
+  const customUrlInput = document.getElementById('customUpdateUrlInput');
+  if (customUrlInput) {
+    customUrlInput.addEventListener('change', (e) => saveSettingsPatch({ customUpdateUrl: e.target.value.trim() }, true));
+  }
+
+  const autoCheckToggle = document.getElementById('autoCheckUpdatesToggle');
+  if (autoCheckToggle) {
+    autoCheckToggle.addEventListener('change', (e) => saveSettingsPatch({ autoCheckUpdates: e.target.checked }, true));
+  }
+
+  // Workspace Splitters & Width Sliders
+  initWorkspaceResizers();
+}
+
+function initWorkspaceResizers() {
+  const resizerRight = document.getElementById('resizerRight');
+  const resizerLeft = document.getElementById('resizerLeft');
+  const panel = document.getElementById('appLivePanel');
+  const sidebar = document.getElementById('appSidebar');
+
+  // RESIZE RIGHT (LIVE CHAT PANEL VIA MOUSE DRAG)
+  if (resizerRight && panel) {
+    resizerRight.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = panel.getBoundingClientRect().width;
+      document.body.classList.add('is-resizing');
+      resizerRight.classList.add('dragging');
+
+      let currentW = startWidth;
+      const onMouseMove = (moveEvt) => {
+        const delta = startX - moveEvt.clientX;
+        currentW = Math.max(260, Math.min(850, startWidth + delta));
+        applyChatPanelWidth(currentW, false);
+      };
+
+      const onMouseUp = () => {
+        document.body.classList.remove('is-resizing');
+        resizerRight.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        saveSettingsPatch({ chatPanelWidth: currentW }, true);
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    });
+
+    resizerRight.addEventListener('dblclick', () => {
+      applyChatPanelWidth(380, true);
+      showToast('Chat-Breite auf Standard (380 px) zurückgesetzt');
+    });
+  }
+
+  // RESIZE LEFT (SIDEBAR VIA MOUSE DRAG)
+  if (resizerLeft && sidebar) {
+    resizerLeft.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = sidebar.getBoundingClientRect().width;
+      document.body.classList.add('is-resizing');
+      resizerLeft.classList.add('dragging');
+
+      let currentW = startWidth;
+      const onMouseMove = (moveEvt) => {
+        const delta = moveEvt.clientX - startX;
+        currentW = Math.max(170, Math.min(420, startWidth + delta));
+        applySidebarWidth(currentW, false);
+      };
+
+      const onMouseUp = () => {
+        document.body.classList.remove('is-resizing');
+        resizerLeft.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        saveSettingsPatch({ sidebarWidth: currentW }, true);
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    });
+
+    resizerLeft.addEventListener('dblclick', () => {
+      applySidebarWidth(235, true);
+      showToast('Seitenleiste auf Standard (235 px) zurückgesetzt');
+    });
+  }
+
+  // SLIDERS
+  const chatSlider = document.getElementById('chatPanelWidthSlider');
+  if (chatSlider) {
+    chatSlider.addEventListener('input', (e) => {
+      const w = Number(e.target.value);
+      applyChatPanelWidth(w, false);
+      saveSettingsPatch({ chatPanelWidth: w });
+    });
+  }
+
+  const sidebarSlider = document.getElementById('sidebarWidthSlider');
+  if (sidebarSlider) {
+    sidebarSlider.addEventListener('input', (e) => {
+      const w = Number(e.target.value);
+      applySidebarWidth(w, false);
+      saveSettingsPatch({ sidebarWidth: w });
+    });
+  }
+
+  // QUICK BUTTONS IN CHAT HEADER
+  const quickNormal = document.getElementById('quickChatNormalBtn');
+  if (quickNormal) {
+    quickNormal.addEventListener('click', () => {
+      applyChatPanelWidth(380, true);
+      showToast('Chat-Breite: Normal (380 px)');
+    });
+  }
+
+  const quickWide = document.getElementById('quickChatWideBtn');
+  if (quickWide) {
+    quickWide.addEventListener('click', () => {
+      applyChatPanelWidth(540, true);
+      showToast('Chat-Breite: Breit (540 px)', '#00f5d4');
+    });
+  }
+}
+
+// WEBSOCKET CONNECTION
+function connectWebSocket() {
+  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${protocol}//${location.host}`);
+
+  ws.onmessage = (event) => {
+    try {
+      const payload = JSON.parse(event.data);
+      if (payload.type === 'init') {
+        if (payload.data.settings) populateSettingsUI(payload.data.settings);
+        if (payload.data.status) updateStatusUI(payload.data.status);
+        if (payload.data.updateStatus && payload.data.updateStatus.cachedUpdate) {
+          handleUpdateStatus(payload.data.updateStatus.cachedUpdate);
+        }
+        if (Array.isArray(payload.data.history)) {
+          const list = document.getElementById('liveChatList');
+          if (list) list.innerHTML = '';
+          payload.data.history.slice(-40).forEach((m) => appendLiveChatMessage(m));
+        }
+        loadVoices();
+        loadDisplays();
+        loadAudioDevices();
+      } else if (payload.type === 'status') {
+        updateStatusUI(payload.data);
+      } else if (payload.type === 'settingsUpdated') {
+        populateSettingsUI(payload.data);
+      } else if (payload.type === 'updateAvailable') {
+        handleUpdateStatus(payload.data);
+        showToast(`🚀 Update v${payload.data.latestVersion} verfügbar!`, '#10b981');
+      } else if (payload.type === 'updateProgress') {
+        const p = payload.data;
+        const pWrap = document.getElementById('updateProgressWrap');
+        const pTxt = document.getElementById('updateProgressText');
+        const pPct = document.getElementById('updateProgressPercent');
+        const pFill = document.getElementById('updateProgressBarFill');
+        if (pWrap) pWrap.style.display = 'flex';
+        if (pPct) pPct.textContent = `${p.percent}%`;
+        if (pFill) pFill.style.width = `${p.percent}%`;
+        if (pTxt && p.total) {
+          const mbTrans = (p.transferred / 1048576).toFixed(1);
+          const mbTot = (p.total / 1048576).toFixed(1);
+          pTxt.textContent = `Lade Update herunter: ${mbTrans} MB von ${mbTot} MB (${p.percent}%)`;
+        }
+      } else if (payload.type === 'updateReady') {
+        downloadedUpdateFilePath = payload.data.filePath;
+        const startBtn = document.getElementById('startUpdateDownloadBtn');
+        const finishBtn = document.getElementById('finishUpdateInstallBtn');
+        const pTxt = document.getElementById('updateProgressText');
+        const pFill = document.getElementById('updateProgressBarFill');
+        if (pFill) pFill.style.width = '100%';
+        if (pTxt) pTxt.textContent = '✅ Download abgeschlossen! Bereit zur Installation.';
+        if (startBtn) startBtn.style.display = 'none';
+        if (finishBtn) finishBtn.style.display = 'inline-block';
+        showToast('✅ Update heruntergeladen! Klicke auf Neu starten.', '#10b981');
+      } else if (payload.type === 'updateError') {
+        const startBtn = document.getElementById('startUpdateDownloadBtn');
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
+        }
+        showToast(`❌ Update-Fehler: ${payload.data.error}`, '#ef4444');
+      } else if (payload.type === 'authSuccess') {
+        if (payload.data && payload.data.settings) {
+          populateSettingsUI(payload.data.settings);
+        }
+        showToast(`🎉 Erfolgreich angemeldet als @${payload.data.displayName || payload.data.username}!`, '#10b981');
+        loadStreamerDashboard();
+      } else if (payload.type === 'chatMessage') {
+        appendLiveChatMessage(payload.data);
+        if (shouldReadMessage(payload.data)) {
+          enqueueTTS(formatSpokenText(payload.data), payload.data.username);
+        }
+      } else if (payload.type === 'messageDeleted') {
+        const msgId = payload.data && payload.data.messageId;
+        if (msgId) {
+          const el = document.querySelector(`#liveChatList [data-msg-id="${msgId}"]`);
+          if (el) el.remove();
+        }
+      } else if (payload.type === 'chatCleared') {
+        const list = document.getElementById('liveChatList');
+        if (list) list.innerHTML = '';
+      }
+    } catch (e) {
+      console.error('WS error:', e);
+    }
+  };
+
+  ws.onclose = () => setTimeout(connectWebSocket, 2500);
+}
+
+function updateStatusUI(st) {
+  if (!st) return;
+  const pill = document.getElementById('connectionPill');
+  const txt = document.getElementById('connText');
+  const chBadge = document.getElementById('chatChannelBadge');
+  const isConn = Boolean(st.connected || st.status === 'connected');
+  const isConnecting = Boolean(st.connecting || st.status === 'connecting');
+
+  if (pill && txt) {
+    pill.classList.toggle('connected', isConn);
+    pill.classList.toggle('connecting', isConnecting && !isConn);
+    pill.classList.toggle('disconnected', !isConn && !isConnecting);
+    if (isConn) {
+      txt.textContent = `Verbunden: #${st.channel}`;
+    } else if (isConnecting) {
+      txt.textContent = `Verbinde mit #${st.channel || ''}...`;
+    } else {
+      txt.textContent = st.error ? `Fehler: ${st.error}` : 'Nicht verbunden';
+    }
+  }
+  if (chBadge && st.channel) {
+    chBadge.textContent = `#${st.channel}`;
+  }
+
+  if (st.isAuthenticated && st.authUsername) {
+    settings.authUsername = st.authUsername;
+    settings.authDisplayName = st.authDisplayName || st.authUsername;
+    if (st.authAvatarUrl) settings.authAvatarUrl = st.authAvatarUrl;
+    if (st.authBroadcasterType) settings.authBroadcasterType = st.authBroadcasterType;
+    if (st.authFollowerCount !== undefined) settings.authFollowerCount = st.authFollowerCount;
+    if (st.authViewCount !== undefined) settings.authViewCount = st.authViewCount;
+    if (st.authDescription !== undefined) settings.authDescription = st.authDescription;
+    if (!settings.authOAuthToken) settings.authOAuthToken = 'active';
+    updateAuthProfileUI();
+  }
+}
+
+// Periodic status sync as fallback so UI never gets out of sync
+setInterval(async () => {
+  try {
+    const res = await fetch('/api/status');
+    if (res.ok) {
+      const st = await res.json();
+      updateStatusUI(st);
+    }
+  } catch (e) {}
+}, 3000);
+
+bindUIEvents();
+connectWebSocket();

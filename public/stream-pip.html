@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitch Stream PiP</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: 'Inter', -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pip-topbar {
+      height: 34px;
+      background: #0d0f17;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+    .pip-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      max-width: 160px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .pip-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      -webkit-app-region: no-drag;
+    }
+    .pip-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s ease;
+    }
+    .pip-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+    .pip-btn.pinned {
+      background: rgba(145, 70, 255, 0.35);
+      border-color: #9146ff;
+      color: #00f5d4;
+      box-shadow: 0 0 8px rgba(145, 70, 255, 0.4);
+    }
+    .pip-btn.active {
+      background: rgba(0, 245, 212, 0.25);
+      border-color: #00f5d4;
+      color: #00f5d4;
+    }
+    .pip-btn.close:hover {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #fff;
+    }
+    .opacity-dropdown {
+      background: #111422;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #cbd5e1;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 4px;
+      border-radius: 5px;
+      cursor: pointer;
+      outline: none;
+    }
+    .stream-frame-wrap {
+      flex: 1;
+      width: 100%;
+      height: calc(100% - 34px);
+      position: relative;
+      background: #000;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="pip-topbar" id="pipTopbar">
+    <div class="pip-title">
+      <span class="live-dot"></span>
+      <span id="channelNameLabel">📺 Live Stream</span>
+    </div>
+    <div class="pip-actions">
+      <!-- Pin / Always on top -->
+      <button class="pip-btn" id="pinBtn" title="Immer im Vordergrund anpinnen">📌 Pin</button>
+
+      <!-- Transparency / Opacity dropdown -->
+      <select class="opacity-dropdown" id="opacitySelect" title="Transparenz des Fensters einstellen">
+        <option value="100">100% Deckkraft</option>
+        <option value="85">85%</option>
+        <option value="70">70%</option>
+        <option value="55">55%</option>
+        <option value="40">40%</option>
+        <option value="25">25% (Halbtransparent)</option>
+      </select>
+
+      <!-- Click-through toggle -->
+      <button class="pip-btn" id="clickThroughBtn" title="Mausklicks durchlassen (Click-Through)">🔲 Klick</button>
+
+      <!-- Preset Size Dropdown -->
+      <select class="opacity-dropdown" id="sizeSelect" title="Fenster-Größe wählen (kann auch frei an den Rändern gezogen werden)">
+        <option value="custom">Größe...</option>
+        <option value="360x220">Klein (360x220)</option>
+        <option value="480x300" selected>Mittel (480x300)</option>
+        <option value="640x390">Groß (640x390)</option>
+        <option value="800x480">XL (800x480)</option>
+      </select>
+
+      <button class="pip-btn" id="refreshBtn" title="Player neu laden">🔄</button>
+      <button class="pip-btn close" id="closeBtn" title="Schließen">✕</button>
+    </div>
+  </div>
+
+  <div class="stream-frame-wrap" id="streamFrameWrap">
+    <iframe id="twitchPlayerFrame" allowfullscreen></iframe>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let currentChannel = (params.get('channel') || 'crew_sun79').toLowerCase().replace(/^#/, '');
+    let isPinned = true;
+    let currentOpacity = 100;
+    let isClickThrough = false;
+    let isMuted = false;
+
+    const label = document.getElementById('channelNameLabel');
+    const pinBtn = document.getElementById('pinBtn');
+    const opacitySelect = document.getElementById('opacitySelect');
+    const clickThroughBtn = document.getElementById('clickThroughBtn');
+    const sizeSelect = document.getElementById('sizeSelect');
+    const frame = document.getElementById('twitchPlayerFrame');
+
+    function updateLabel(ch) {
+      if (label) label.textContent = `📺 #${ch}`;
+      document.title = `Twitch PiP - #${ch}`;
+    }
+    updateLabel(currentChannel);
+
+    function loadPlayer(ch, muted = false) {
+      if (!frame) return;
+      const targetChan = ch || currentChannel;
+      const host = window.location.hostname || '127.0.0.1';
+      frame.src = `https://player.twitch.tv/?channel=${encodeURIComponent(targetChan)}&parent=${host}&parent=localhost&parent=127.0.0.1&muted=${muted}`;
+    }
+    loadPlayer(currentChannel, isMuted);
+
+    // Load initial settings from server
+    async function initSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+          const s = await res.json();
+          if (s.streamPipAlwaysOnTop !== undefined) {
+            isPinned = s.streamPipAlwaysOnTop !== false;
+            updatePinUI();
+          }
+          if (s.streamPipOpacity !== undefined) {
+            currentOpacity = Number(s.streamPipOpacity);
+            if (opacitySelect) opacitySelect.value = String(currentOpacity);
+          }
+          if (s.streamPipClickThrough !== undefined) {
+            isClickThrough = Boolean(s.streamPipClickThrough);
+            updateClickThroughUI();
+          }
+        }
+      } catch (e) {}
+    }
+    initSettings();
+
+    function updatePinUI() {
+      if (!pinBtn) return;
+      pinBtn.classList.toggle('pinned', isPinned);
+      pinBtn.textContent = isPinned ? '📌 Gepinnt' : '🔓 Frei';
+      pinBtn.title = isPinned ? 'Gepinnt (Immer im Vordergrund)' : 'Nicht gepinnt (Normales Fenster)';
+    }
+
+    function updateClickThroughUI() {
+      if (!clickThroughBtn) return;
+      clickThroughBtn.classList.toggle('active', isClickThrough);
+      clickThroughBtn.title = isClickThrough ? 'Klick-Durchlass AKTIV (Maus klickt durch den Stream)' : 'Klick-Durchlass AUS (Maus bedient das Fenster)';
+    }
+
+    pinBtn.addEventListener('click', async () => {
+      isPinned = !isPinned;
+      updatePinUI();
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alwaysOnTop: isPinned })
+      });
+    });
+
+    opacitySelect.addEventListener('change', async (e) => {
+      currentOpacity = Number(e.target.value);
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ opacity: currentOpacity })
+      });
+    });
+
+    clickThroughBtn.addEventListener('click', async () => {
+      isClickThrough = !isClickThrough;
+      updateClickThroughUI();
+      await fetch('/api/stream/pip-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clickThrough: isClickThrough })
+      });
+    });
+
+    sizeSelect.addEventListener('change', async (e) => {
+      const val = e.target.value;
+      if (!val || val === 'custom') return;
+      const [w, h] = val.split('x').map(Number);
+      if (w && h) {
+        await fetch('/api/stream/pip-control', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ width: w, height: h })
+        });
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => loadPlayer(currentChannel, isMuted));
+    document.getElementById('closeBtn').addEventListener('click', () => window.close());
+
+    // Connect to WebSocket to react to channel and settings updates live
+    function connectWs() {
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${location.host}`);
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'settingsUpdated') {
+            const s = payload.data;
+            if (s.streamPipAlwaysOnTop !== undefined) {
+              isPinned = s.streamPipAlwaysOnTop !== false;
+              updatePinUI();
+            }
+            if (s.streamPipOpacity !== undefined && opacitySelect) {
+              currentOpacity = Number(s.streamPipOpacity);
+              opacitySelect.value = String(currentOpacity);
+            }
+            if (s.streamPipClickThrough !== undefined) {
+              isClickThrough = Boolean(s.streamPipClickThrough);
+              updateClickThroughUI();
+            }
+            const nextCh = (s.activeChatTab && s.activeChatTab !== 'all') ? s.activeChatTab : (s.channel || currentChannel);
+            if (nextCh && nextCh !== currentChannel) {
+              currentChannel = nextCh;
+              updateLabel(currentChannel);
+              loadPlayer(currentChannel, isMuted);
+            }
+          }
+        } catch (e) {}
+      };
+      ws.onclose = () => setTimeout(connectWs, 3000);
+    }
+    connectWs();
+  </script>
+</body>
+</html>
