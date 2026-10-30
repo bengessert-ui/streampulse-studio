@@ -47,18 +47,25 @@ function escapeHtml(text) {
     .replace(/'/g, '&#039;');
 }
 
-// SIDEBAR TAB SWITCHING
+// SIDEBAR TAB SWITCHING & HELPER
+function switchToTab(tabId) {
+  if (!tabId) return;
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tabId);
+  });
+  document.querySelectorAll('.tab-pane').forEach((p) => {
+    p.classList.toggle('active', p.id === tabId);
+  });
+  if (tabId === 'tab-streamer') {
+    loadStreamerDashboard();
+  } else if (tabId === 'tab-info') {
+    refreshInfoTab();
+  }
+}
+
 document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
-    btn.classList.add('active');
-    const tabId = btn.dataset.tab;
-    const pane = document.getElementById(tabId);
-    if (pane) pane.classList.add('active');
-    if (tabId === 'tab-streamer') {
-      loadStreamerDashboard();
-    }
+    switchToTab(btn.dataset.tab);
   });
 });
 
@@ -535,9 +542,11 @@ function populateSettingsUI(s) {
   setCheck('startMinimizedToggle', !!s.startMinimized);
 
   // Automatische Updates & Version
-  setVal('updateRepoInput', s.updateRepo || '');
+  setVal('updateRepoInput', s.updateRepo || 'bengessert-ui/twitch-chat-tts');
   setVal('customUpdateUrlInput', s.customUpdateUrl || '');
   setCheck('autoCheckUpdatesToggle', s.autoCheckUpdates !== false);
+  setVal('infoRepoInput', s.updateRepo || 'bengessert-ui/twitch-chat-tts');
+  setCheck('infoAutoCheckToggle', s.autoCheckUpdates !== false);
 
   // Chat Addons & Emotes
   setCheck('emotes7tvToggle', s.emotes7tv !== false);
@@ -1351,10 +1360,39 @@ async function performCategorySearch(query) {
 }
 
 // ==========================================================================
-// IN-APP AUTO-UPDATE SYSTEM UI
+// IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
+let currentAppVersion = '2.5.0';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
+
+function updateAppVersionUI(ver) {
+  if (!ver) return;
+  currentAppVersion = ver;
+  const vText = `v${ver}`;
+
+  const headerBadge = document.getElementById('headerAppVersionBadge');
+  if (headerBadge) headerBadge.textContent = `${vText} PRO`;
+
+  const topbarVer = document.getElementById('topbarVersionText');
+  if (topbarVer && !topbarVer.dataset.override) {
+    topbarVer.textContent = vText;
+  }
+
+  const appCurrentVersionBadge = document.getElementById('appCurrentVersionBadge');
+  if (appCurrentVersionBadge) appCurrentVersionBadge.textContent = vText;
+
+  const infoVer = document.getElementById('infoAppVersionDisplay');
+  if (infoVer) infoVer.textContent = vText;
+
+  const infoEcho = document.getElementById('infoCurrentVerEcho');
+  if (infoEcho) infoEcho.textContent = ver;
+
+  const navInfoSubtext = document.getElementById('navInfoSubtext');
+  if (navInfoSubtext && !navInfoSubtext.dataset.hasUpdate) {
+    navInfoSubtext.textContent = `Version ${vText} & Updates`;
+  }
+}
 
 function showUpdateModal(updateData) {
   const data = updateData || currentAvailableUpdate;
@@ -1391,22 +1429,270 @@ function showUpdateModal(updateData) {
 
 function handleUpdateStatus(status) {
   if (!status) return;
+  const vCurrent = status.currentVersion || currentAppVersion;
+  updateAppVersionUI(vCurrent);
+
+  const topbarBtn = document.getElementById('topbarUpdateBtn');
+  const topbarIcon = document.getElementById('topbarUpdateIcon');
+  const topbarVer = document.getElementById('topbarVersionText');
+
+  const navInfoSubtext = document.getElementById('navInfoSubtext');
   const notifBtn = document.getElementById('updateNotificationBtn');
   const headerBadge = document.getElementById('updateHeaderVersionBadge');
   const quickBtn = document.getElementById('openUpdateModalQuickBtn');
   const statusText = document.getElementById('updateCheckStatusText');
 
+  // Tab Info Elements
+  const infoStatusBadge = document.getElementById('infoAppStatusBadge');
+  const infoStatePill = document.getElementById('infoUpdateStatePill');
+  const infoFoundBox = document.getElementById('infoUpdateFoundBox');
+  const infoUpToDateBox = document.getElementById('infoUpToDateBox');
+  const infoFoundTitle = document.getElementById('infoFoundVersionTitle');
+  const infoFoundDate = document.getElementById('infoFoundVersionDate');
+  const infoFoundChangelog = document.getElementById('infoFoundChangelog');
+  const infoStartDlBtn = document.getElementById('infoStartDownloadBtn');
+  const infoFinishInstBtn = document.getElementById('infoFinishInstallBtn');
+  const infoProgressWrap = document.getElementById('infoDownloadProgressWrap');
+
   if (status.updateAvailable) {
     currentAvailableUpdate = status;
-    const v = status.latestVersion || status.version;
-    if (headerBadge) headerBadge.textContent = `v${v}`;
+    const vLatest = status.latestVersion || status.version || 'Neu';
+
+    // Topbar update button highlight
+    if (topbarBtn) {
+      topbarBtn.classList.add('update-pulse-btn');
+      topbarBtn.title = `🚀 Update v${vLatest} verfügbar! Klicken zum Herunterladen & Installieren.`;
+    }
+    if (topbarIcon) topbarIcon.textContent = '🚀';
+    if (topbarVer) {
+      topbarVer.textContent = `Update v${vLatest}!`;
+      topbarVer.dataset.override = 'true';
+    }
+
+    if (headerBadge) headerBadge.textContent = `v${vLatest}`;
     if (notifBtn) notifBtn.style.display = 'inline-flex';
     if (quickBtn) quickBtn.style.display = 'inline-block';
-    if (statusText) statusText.innerHTML = `<span style="color:#10b981;font-weight:700;">⚡ Update v${v} verfügbar!</span>`;
+    if (statusText) statusText.innerHTML = `<span style="color:#10b981;font-weight:700;">⚡ Update v${vLatest} verfügbar!</span>`;
+
+    if (navInfoSubtext) {
+      navInfoSubtext.dataset.hasUpdate = 'true';
+      navInfoSubtext.innerHTML = `<strong style="color:#10b981;">⚡ Update v${vLatest}!</strong>`;
+    }
+
+    // Info Tab updates
+    if (infoStatusBadge) {
+      infoStatusBadge.textContent = `⚡ Update v${vLatest} verfügbar!`;
+      infoStatusBadge.style.background = 'rgba(16, 185, 129, 0.2)';
+      infoStatusBadge.style.color = '#34d399';
+      infoStatusBadge.style.borderColor = 'rgba(16, 185, 129, 0.5)';
+    }
+    if (infoStatePill) {
+      infoStatePill.textContent = `Update v${vLatest} bereit`;
+      infoStatePill.style.background = '#10b981';
+      infoStatePill.style.color = '#000';
+    }
+    if (infoFoundBox) infoFoundBox.style.display = 'block';
+    if (infoUpToDateBox) infoUpToDateBox.style.display = 'none';
+
+    if (infoFoundTitle) {
+      infoFoundTitle.textContent = `Neues Update v${vLatest}: ${status.releaseName || 'Neues Release'}`;
+    }
+    if (infoFoundDate) {
+      infoFoundDate.textContent = status.publishedAt
+        ? `Veröffentlicht am ${new Date(status.publishedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+        : 'Veröffentlicht auf GitHub Releases';
+    }
+    if (infoFoundChangelog) {
+      infoFoundChangelog.textContent = status.releaseNotes || 'Keine Versionshinweise hinterlegt.';
+    }
+
+    if (downloadedUpdateFilePath) {
+      if (infoStartDlBtn) infoStartDlBtn.style.display = 'none';
+      if (infoFinishInstBtn) infoFinishInstBtn.style.display = 'inline-block';
+    } else {
+      if (infoStartDlBtn) {
+        infoStartDlBtn.style.display = 'inline-block';
+        infoStartDlBtn.disabled = false;
+        infoStartDlBtn.textContent = '⬇️ Jetzt Update herunterladen & installieren';
+      }
+      if (infoFinishInstBtn) infoFinishInstBtn.style.display = 'none';
+    }
+
+    if (infoProgressWrap && !downloadedUpdateFilePath) {
+      infoProgressWrap.style.display = 'none';
+    }
   } else {
+    // Up to date
+    if (topbarBtn) {
+      topbarBtn.classList.remove('update-pulse-btn');
+      topbarBtn.title = 'Klicken für Update-Prüfung & Info-Tab';
+    }
+    if (topbarIcon) topbarIcon.textContent = '🔄';
+    if (topbarVer) {
+      delete topbarVer.dataset.override;
+      topbarVer.textContent = `v${vCurrent}`;
+    }
+
     if (notifBtn) notifBtn.style.display = 'none';
     if (quickBtn) quickBtn.style.display = 'none';
-    if (statusText) statusText.innerHTML = `<span style="color:#94a3b8;">✅ Du nutzt die aktuellste Version (v${status.currentVersion || '2.4.0'})</span>`;
+    if (statusText) statusText.innerHTML = `<span style="color:#94a3b8;">✅ Du nutzt die aktuellste Version (v${vCurrent})</span>`;
+
+    if (navInfoSubtext) {
+      delete navInfoSubtext.dataset.hasUpdate;
+      navInfoSubtext.textContent = `Version v${vCurrent} & Updates`;
+    }
+
+    if (infoStatusBadge) {
+      infoStatusBadge.textContent = '✅ Auf dem neuesten Stand';
+      infoStatusBadge.style.background = '';
+      infoStatusBadge.style.color = '';
+      infoStatusBadge.style.borderColor = '';
+    }
+    if (infoStatePill) {
+      infoStatePill.textContent = 'Bereit';
+      infoStatePill.style.background = '';
+      infoStatePill.style.color = '';
+    }
+    if (infoFoundBox) infoFoundBox.style.display = 'none';
+    if (infoUpToDateBox) infoUpToDateBox.style.display = 'block';
+    if (infoEcho) infoEcho.textContent = vCurrent;
+  }
+}
+
+async function triggerUpdateCheck(isManual = false) {
+  const checkBtns = [
+    document.getElementById('infoCheckUpdateBtn'),
+    document.getElementById('infoCheckAgainBtn'),
+    document.getElementById('manualCheckUpdateBtn')
+  ].filter(Boolean);
+
+  checkBtns.forEach((b) => {
+    b.disabled = true;
+    b.dataset.prevText = b.textContent;
+    b.textContent = '⏳ Suche nach Updates...';
+  });
+
+  const statePill = document.getElementById('infoUpdateStatePill');
+  if (statePill) statePill.textContent = 'Prüfe...';
+
+  try {
+    const res = await fetch('/api/update/check');
+    const json = await res.json();
+    handleUpdateStatus(json);
+
+    if (json.updateAvailable) {
+      if (isManual) {
+        showToast(`🚀 Update v${json.latestVersion} gefunden!`, '#10b981');
+      }
+    } else if (json.configured === false) {
+      if (isManual) {
+        showToast('ℹ️ Kein GitHub-Repository konfiguriert.', '#f59e0b');
+      }
+    } else if (json.error) {
+      if (isManual) {
+        showToast(`❌ Update-Check fehlgeschlagen: ${json.error}`, '#ef4444');
+      }
+    } else {
+      if (isManual) {
+        showToast('✅ Du nutzt bereits die aktuellste Version!', '#10b981');
+      }
+    }
+    return json;
+  } catch (err) {
+    if (isManual) {
+      showToast('❌ Fehler bei Update-Prüfung: ' + err.message, '#ef4444');
+    }
+  } finally {
+    checkBtns.forEach((b) => {
+      b.disabled = false;
+      b.textContent = b.dataset.prevText || '🔄 Nach Updates suchen';
+    });
+  }
+}
+
+async function refreshInfoTab() {
+  const repoInput = document.getElementById('infoRepoInput');
+  if (repoInput) {
+    repoInput.value = settings.updateRepo || 'bengessert-ui/twitch-chat-tts';
+  }
+  const autoCheck = document.getElementById('infoAutoCheckToggle');
+  if (autoCheck) {
+    autoCheck.checked = settings.autoCheckUpdates !== false;
+  }
+  updateAppVersionUI(currentAppVersion);
+
+  try {
+    const res = await fetch('/api/update/status');
+    const json = await res.json();
+    if (json && json.cachedUpdate) {
+      handleUpdateStatus(json.cachedUpdate);
+    }
+  } catch (e) {
+    console.warn('Failed to load update status:', e);
+  }
+}
+
+async function executeUpdateDownload() {
+  const modalStartBtn = document.getElementById('startUpdateDownloadBtn');
+  const infoStartBtn = document.getElementById('infoStartDownloadBtn');
+
+  [modalStartBtn, infoStartBtn].forEach((b) => {
+    if (b) {
+      b.disabled = true;
+      b.textContent = '⏳ Download läuft...';
+    }
+  });
+
+  const modalPWrap = document.getElementById('updateProgressWrap');
+  const infoPWrap = document.getElementById('infoDownloadProgressWrap');
+  if (modalPWrap) modalPWrap.style.display = 'flex';
+  if (infoPWrap) infoPWrap.style.display = 'block';
+
+  try {
+    const dlUrl = currentAvailableUpdate ? currentAvailableUpdate.downloadUrl : null;
+    await fetch('/api/update/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ downloadUrl: dlUrl })
+    });
+  } catch (err) {
+    showToast('❌ Download-Fehler: ' + err.message, '#ef4444');
+    [modalStartBtn, infoStartBtn].forEach((b) => {
+      if (b) {
+        b.disabled = false;
+        b.textContent = '⬇️ Jetzt Update herunterladen & installieren';
+      }
+    });
+  }
+}
+
+async function executeUpdateInstall() {
+  const modalFinishBtn = document.getElementById('finishUpdateInstallBtn');
+  const infoFinishBtn = document.getElementById('infoFinishInstallBtn');
+
+  [modalFinishBtn, infoFinishBtn].forEach((b) => {
+    if (b) {
+      b.disabled = true;
+      b.textContent = '⏳ Starte Installation...';
+    }
+  });
+
+  showToast('🔄 Starte Update-Installer... Die App schließt sich nun kurz.', '#10b981');
+
+  try {
+    await fetch('/api/update/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filePath: downloadedUpdateFilePath })
+    });
+  } catch (err) {
+    showToast('❌ Installations-Fehler: ' + err.message, '#ef4444');
+    [modalFinishBtn, infoFinishBtn].forEach((b) => {
+      if (b) {
+        b.disabled = false;
+        b.textContent = '🔄 Jetzt neu starten & Installation abschließen';
+      }
+    });
   }
 }
 
@@ -2305,7 +2591,20 @@ function bindUIEvents() {
     });
   }
 
-  // AUTO-UPDATE SYSTEM CONTROLS
+  // AUTO-UPDATE SYSTEM & INFO-TAB CONTROLS
+  const topbarUpdateBtn = document.getElementById('topbarUpdateBtn');
+  if (topbarUpdateBtn) {
+    topbarUpdateBtn.addEventListener('click', () => {
+      switchToTab('tab-info');
+      if (currentAvailableUpdate && currentAvailableUpdate.updateAvailable) {
+        const card = document.getElementById('infoUpdateCard');
+        if (card) card.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        triggerUpdateCheck(true);
+      }
+    });
+  }
+
   const notifUpdateBtn = document.getElementById('updateNotificationBtn');
   if (notifUpdateBtn) {
     notifUpdateBtn.addEventListener('click', () => showUpdateModal());
@@ -2324,86 +2623,61 @@ function bindUIEvents() {
     });
   }
 
+  // Update check buttons
   const manualCheckBtn = document.getElementById('manualCheckUpdateBtn');
   if (manualCheckBtn) {
-    manualCheckBtn.addEventListener('click', async () => {
-      manualCheckBtn.disabled = true;
-      manualCheckBtn.textContent = '⏳ Suche nach Updates...';
-      const statusText = document.getElementById('updateCheckStatusText');
-      if (statusText) statusText.textContent = 'Verbinde mit Update-Quelle...';
-
-      try {
-        const res = await fetch('/api/update/check');
-        const json = await res.json();
-        handleUpdateStatus(json);
-
-        if (json.updateAvailable) {
-          showToast(`🚀 Update v${json.latestVersion} gefunden!`, '#10b981');
-          showUpdateModal(json);
-        } else if (json.configured === false) {
-          showToast('ℹ️ Bitte oben dein GitHub-Repository für Updates eintragen.', '#f59e0b');
-          if (statusText) statusText.innerHTML = '<span style="color:#f59e0b;">⚠️ Kein GitHub-Repo eingetragen</span>';
-        } else if (json.error) {
-          showToast(`❌ ${json.error}`, '#ef4444');
-          if (statusText) statusText.innerHTML = `<span style="color:#ef4444;">Fehler: ${json.error}</span>`;
-        } else {
-          showToast('✅ Du nutzt bereits die neueste Version!', '#10b981');
-        }
-      } catch (err) {
-        showToast('❌ Fehler beim Suchen: ' + err.message, '#ef4444');
-      } finally {
-        manualCheckBtn.disabled = false;
-        manualCheckBtn.textContent = '🔄 Jetzt nach Updates suchen';
-      }
-    });
+    manualCheckBtn.addEventListener('click', () => triggerUpdateCheck(true));
   }
 
+  const infoCheckBtn = document.getElementById('infoCheckUpdateBtn');
+  if (infoCheckBtn) {
+    infoCheckBtn.addEventListener('click', () => triggerUpdateCheck(true));
+  }
+
+  const infoCheckAgainBtn = document.getElementById('infoCheckAgainBtn');
+  if (infoCheckAgainBtn) {
+    infoCheckAgainBtn.addEventListener('click', () => triggerUpdateCheck(true));
+  }
+
+  // Download buttons (Modal & Info-Tab)
   const startDownloadBtn = document.getElementById('startUpdateDownloadBtn');
   if (startDownloadBtn) {
-    startDownloadBtn.addEventListener('click', async () => {
-      startDownloadBtn.disabled = true;
-      startDownloadBtn.textContent = '⏳ Download läuft...';
-      const pWrap = document.getElementById('updateProgressWrap');
-      if (pWrap) pWrap.style.display = 'flex';
-
-      try {
-        const dlUrl = currentAvailableUpdate ? currentAvailableUpdate.downloadUrl : null;
-        await fetch('/api/update/download', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ downloadUrl: dlUrl })
-        });
-      } catch (err) {
-        showToast('❌ Download-Fehler: ' + err.message, '#ef4444');
-        startDownloadBtn.disabled = false;
-        startDownloadBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
-      }
-    });
+    startDownloadBtn.addEventListener('click', () => executeUpdateDownload());
   }
 
+  const infoStartDownloadBtn = document.getElementById('infoStartDownloadBtn');
+  if (infoStartDownloadBtn) {
+    infoStartDownloadBtn.addEventListener('click', () => executeUpdateDownload());
+  }
+
+  // Install buttons (Modal & Info-Tab)
   const finishInstallBtn = document.getElementById('finishUpdateInstallBtn');
   if (finishInstallBtn) {
-    finishInstallBtn.addEventListener('click', async () => {
-      finishInstallBtn.disabled = true;
-      finishInstallBtn.textContent = '⏳ Starte Installation...';
-      showToast('🔄 Starte Update-Installer... Die App schließt sich nun kurz.', '#10b981');
+    finishInstallBtn.addEventListener('click', () => executeUpdateInstall());
+  }
 
-      try {
-        await fetch('/api/update/install', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filePath: downloadedUpdateFilePath })
-        });
-      } catch (err) {
-        showToast('❌ Installations-Fehler: ' + err.message, '#ef4444');
-        finishInstallBtn.disabled = false;
-      }
+  const infoFinishInstallBtn = document.getElementById('infoFinishInstallBtn');
+  if (infoFinishInstallBtn) {
+    infoFinishInstallBtn.addEventListener('click', () => executeUpdateInstall());
+  }
+
+  // GitHub repo & settings
+  const infoOpenGitHubBtn = document.getElementById('infoOpenGitHubBtn');
+  if (infoOpenGitHubBtn) {
+    infoOpenGitHubBtn.addEventListener('click', () => {
+      const repo = settings.updateRepo || 'bengessert-ui/twitch-chat-tts';
+      window.open(`https://github.com/${repo}`, '_blank');
     });
   }
 
   const repoInput = document.getElementById('updateRepoInput');
   if (repoInput) {
-    repoInput.addEventListener('change', (e) => saveSettingsPatch({ updateRepo: e.target.value.trim() }, true));
+    repoInput.addEventListener('change', (e) => {
+      const val = e.target.value.trim();
+      saveSettingsPatch({ updateRepo: val }, true);
+      const infoRepo = document.getElementById('infoRepoInput');
+      if (infoRepo) infoRepo.value = val;
+    });
   }
 
   const customUrlInput = document.getElementById('customUpdateUrlInput');
@@ -2413,7 +2687,20 @@ function bindUIEvents() {
 
   const autoCheckToggle = document.getElementById('autoCheckUpdatesToggle');
   if (autoCheckToggle) {
-    autoCheckToggle.addEventListener('change', (e) => saveSettingsPatch({ autoCheckUpdates: e.target.checked }, true));
+    autoCheckToggle.addEventListener('change', (e) => {
+      saveSettingsPatch({ autoCheckUpdates: e.target.checked }, true);
+      const infoToggle = document.getElementById('infoAutoCheckToggle');
+      if (infoToggle) infoToggle.checked = e.target.checked;
+    });
+  }
+
+  const infoAutoCheckToggle = document.getElementById('infoAutoCheckToggle');
+  if (infoAutoCheckToggle) {
+    infoAutoCheckToggle.addEventListener('change', (e) => {
+      saveSettingsPatch({ autoCheckUpdates: e.target.checked }, true);
+      const mainToggle = document.getElementById('autoCheckUpdatesToggle');
+      if (mainToggle) mainToggle.checked = e.target.checked;
+    });
   }
 
   // Workspace Splitters & Width Sliders
@@ -2540,6 +2827,7 @@ function connectWebSocket() {
     try {
       const payload = JSON.parse(event.data);
       if (payload.type === 'init') {
+        if (payload.data.version) updateAppVersionUI(payload.data.version);
         if (payload.data.settings) populateSettingsUI(payload.data.settings);
         if (payload.data.status) updateStatusUI(payload.data.status);
         if (payload.data.updateStatus && payload.data.updateStatus.cachedUpdate) {
@@ -2554,6 +2842,7 @@ function connectWebSocket() {
         loadDisplays();
         loadAudioDevices();
       } else if (payload.type === 'status') {
+        if (payload.data && payload.data.version) updateAppVersionUI(payload.data.version);
         updateStatusUI(payload.data);
       } else if (payload.type === 'settingsUpdated') {
         populateSettingsUI(payload.data);
@@ -2562,35 +2851,64 @@ function connectWebSocket() {
         showToast(`🚀 Update v${payload.data.latestVersion} verfügbar!`, '#10b981');
       } else if (payload.type === 'updateProgress') {
         const p = payload.data;
-        const pWrap = document.getElementById('updateProgressWrap');
-        const pTxt = document.getElementById('updateProgressText');
-        const pPct = document.getElementById('updateProgressPercent');
-        const pFill = document.getElementById('updateProgressBarFill');
-        if (pWrap) pWrap.style.display = 'flex';
-        if (pPct) pPct.textContent = `${p.percent}%`;
-        if (pFill) pFill.style.width = `${p.percent}%`;
-        if (pTxt && p.total) {
-          const mbTrans = (p.transferred / 1048576).toFixed(1);
-          const mbTot = (p.total / 1048576).toFixed(1);
-          pTxt.textContent = `Lade Update herunter: ${mbTrans} MB von ${mbTot} MB (${p.percent}%)`;
-        }
+        const modalPWrap = document.getElementById('updateProgressWrap');
+        const modalPTxt = document.getElementById('updateProgressText');
+        const modalPPct = document.getElementById('updateProgressPercent');
+        const modalPFill = document.getElementById('updateProgressBarFill');
+
+        const infoPWrap = document.getElementById('infoDownloadProgressWrap');
+        const infoPTxt = document.getElementById('infoDownloadProgressText');
+        const infoPPct = document.getElementById('infoDownloadProgressPercent');
+        const infoPFill = document.getElementById('infoDownloadProgressBarFill');
+
+        if (modalPWrap) modalPWrap.style.display = 'flex';
+        if (infoPWrap) infoPWrap.style.display = 'block';
+
+        if (modalPPct) modalPPct.textContent = `${p.percent}%`;
+        if (infoPPct) infoPPct.textContent = `${p.percent}%`;
+
+        if (modalPFill) modalPFill.style.width = `${p.percent}%`;
+        if (infoPFill) infoPFill.style.width = `${p.percent}%`;
+
+        const mbTrans = (p.transferred / 1048576).toFixed(1);
+        const mbTot = (p.total / 1048576).toFixed(1);
+        const progressMsg = `Lade Update herunter: ${mbTrans} MB von ${mbTot} MB (${p.percent}%)`;
+        if (modalPTxt) modalPTxt.textContent = progressMsg;
+        if (infoPTxt) infoPTxt.textContent = progressMsg;
       } else if (payload.type === 'updateReady') {
         downloadedUpdateFilePath = payload.data.filePath;
-        const startBtn = document.getElementById('startUpdateDownloadBtn');
-        const finishBtn = document.getElementById('finishUpdateInstallBtn');
-        const pTxt = document.getElementById('updateProgressText');
-        const pFill = document.getElementById('updateProgressBarFill');
-        if (pFill) pFill.style.width = '100%';
-        if (pTxt) pTxt.textContent = '✅ Download abgeschlossen! Bereit zur Installation.';
-        if (startBtn) startBtn.style.display = 'none';
-        if (finishBtn) finishBtn.style.display = 'inline-block';
-        showToast('✅ Update heruntergeladen! Klicke auf Neu starten.', '#10b981');
+        const modalStartBtn = document.getElementById('startUpdateDownloadBtn');
+        const modalFinishBtn = document.getElementById('finishUpdateInstallBtn');
+        const modalPTxt = document.getElementById('updateProgressText');
+        const modalPFill = document.getElementById('updateProgressBarFill');
+
+        const infoStartBtn = document.getElementById('infoStartDownloadBtn');
+        const infoFinishBtn = document.getElementById('infoFinishInstallBtn');
+        const infoPTxt = document.getElementById('infoDownloadProgressText');
+        const infoPFill = document.getElementById('infoDownloadProgressBarFill');
+
+        if (modalPFill) modalPFill.style.width = '100%';
+        if (infoPFill) infoPFill.style.width = '100%';
+
+        const readyMsg = '✅ Download abgeschlossen! Bereit zur Installation.';
+        if (modalPTxt) modalPTxt.textContent = readyMsg;
+        if (infoPTxt) infoPTxt.textContent = readyMsg;
+
+        if (modalStartBtn) modalStartBtn.style.display = 'none';
+        if (modalFinishBtn) modalFinishBtn.style.display = 'inline-block';
+        if (infoStartBtn) infoStartBtn.style.display = 'none';
+        if (infoFinishBtn) infoFinishBtn.style.display = 'inline-block';
+
+        showToast('✅ Update heruntergeladen! Klicke auf Neu starten & installieren.', '#10b981');
       } else if (payload.type === 'updateError') {
-        const startBtn = document.getElementById('startUpdateDownloadBtn');
-        if (startBtn) {
-          startBtn.disabled = false;
-          startBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
-        }
+        const modalStartBtn = document.getElementById('startUpdateDownloadBtn');
+        const infoStartBtn = document.getElementById('infoStartDownloadBtn');
+        [modalStartBtn, infoStartBtn].forEach((b) => {
+          if (b) {
+            b.disabled = false;
+            b.textContent = '⬇️ Jetzt Update herunterladen & installieren';
+          }
+        });
         showToast(`❌ Update-Fehler: ${payload.data.error}`, '#ef4444');
       } else if (payload.type === 'authSuccess') {
         if (payload.data && payload.data.settings) {

@@ -15,7 +15,7 @@
     <div class="brand">
       <div class="brand-logo">🎙️</div>
       <div>
-        <h1>Twitch Chat TTS &amp; Mod-Suite <span class="v-badge">v2.0 PRO</span></h1>
+        <h1>Twitch Chat TTS &amp; Mod-Suite <span class="v-badge" id="headerAppVersionBadge">v2.5.0 PRO</span></h1>
         <p class="subtitle">Vorleser • Live-Übersetzer • On-Screen Popups • Rahmenloses Overlay • Moderation</p>
       </div>
     </div>
@@ -42,8 +42,8 @@
           <option value="custom">🛠️ Benutzerdefiniert</option>
         </select>
       </div>
-      <button id="updateNotificationBtn" class="top-btn update-pulse-btn" style="display:none;" title="Neues Update verfügbar! Hier klicken zum Aktualisieren">
-        🚀 Update verfügbar: <span id="updateHeaderVersionBadge">v2.5.0</span>
+      <button id="topbarUpdateBtn" class="top-btn" title="Klicken für Update-Prüfung &amp; Info-Tab">
+        <span id="topbarUpdateIcon">🔄</span> <span id="topbarVersionText">v2.5.0</span>
       </button>
       <button id="quickPopupToggleBtn" class="top-btn active">🔔 Popups: AN</button>
       <button id="toggleOverlayBtn" class="top-btn primary">💬 Overlay öffnen</button>
@@ -110,6 +110,15 @@
         <div class="nav-text">
           <strong>Filter &amp; Übersetzer</strong>
           <span>Bots, Blacklist &amp; Sprachen</span>
+        </div>
+      </button>
+
+      <div class="nav-group-label" style="margin-top: 10px;">SYSTEM &amp; UPDATES</div>
+      <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
+        <span class="nav-icon">ℹ️</span>
+        <div class="nav-text">
+          <strong>Info &amp; Updates</strong>
+          <span id="navInfoSubtext">Version v2.5.0 &amp; Updates</span>
         </div>
       </button>
 
@@ -1362,6 +1371,137 @@
               <button type="button" id="openUpdateModalQuickBtn" class="btn secondary" style="display:none;">🚀 Update-Details ansehen</button>
               <span id="updateCheckStatusText" class="hint" style="align-self:center;"></span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: INFO & LIVE-UPDATES -->
+      <section id="tab-info" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>ℹ️ Über Twitch Chat TTS &amp; Live-Updates</h2>
+            <p>Programmversion, System-Status, automatisches Update-Center und Feature-Übersicht.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="infoCheckUpdateBtn" class="btn primary">🔄 Nach Updates suchen</button>
+          </div>
+        </div>
+
+        <!-- HERO APP BANNER & STATUS -->
+        <div class="card highlight-card info-hero-banner">
+          <div class="info-hero-left">
+            <div class="info-hero-logo">🎙️</div>
+            <div class="info-hero-details">
+              <div class="info-title-row">
+                <h3>Twitch Chat TTS &amp; Mod-Suite</h3>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v2.5.0</span>
+              </div>
+              <p class="hint">Die All-in-One Desktop-Lösung für Twitch-Streamer, Moderatoren &amp; Chat-Leser.</p>
+              <div class="info-tags-row">
+                <span class="info-tag-pill" id="infoAppStatusBadge">✅ Auf dem neuesten Stand</span>
+                <span class="info-tag-pill">⚡ Microsoft Edge Neural TTS</span>
+                <span class="info-tag-pill">🌐 DeepL-Style Translator</span>
+                <span class="info-tag-pill">🎮 Gamer Click-Through</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PROMINENT UPDATE & DOWNLOAD CENTER -->
+        <div class="card" id="infoUpdateCard">
+          <div class="card-title-row">
+            <h3>🚀 Live-Update &amp; Download-Center</h3>
+            <span id="infoUpdateStatePill" class="stat-chip">Bereit</span>
+          </div>
+          <p class="hint" id="infoUpdateDescription">
+            Die App synchronisiert sich automatisch mit deinem offiziellen GitHub-Repository. Bei neuen Versionen erscheint sofort ein Download-Button:
+          </p>
+
+          <!-- Update Found Notification Box -->
+          <div id="infoUpdateFoundBox" class="info-update-found-box" style="display:none;">
+            <div class="update-found-header">
+              <span class="update-found-icon">🎉</span>
+              <div>
+                <strong id="infoFoundVersionTitle">Neues Update verfügbar: v...</strong>
+                <p id="infoFoundVersionDate" class="hint">Veröffentlicht auf GitHub</p>
+              </div>
+            </div>
+
+            <div class="update-changelog-box">
+              <strong>Changelog / Was ist neu in dieser Version:</strong>
+              <div id="infoFoundChangelog" class="changelog-content">Lädt...</div>
+            </div>
+
+            <!-- Download Progress Bar -->
+            <div id="infoDownloadProgressWrap" class="update-progress-wrap" style="display:none; margin-top: 10px;">
+              <div class="update-progress-info">
+                <span id="infoDownloadProgressText">Lade Update herunter...</span>
+                <span id="infoDownloadProgressPercent">0%</span>
+              </div>
+              <div class="update-progress-bar-bg">
+                <div class="update-progress-bar-fill" id="infoDownloadProgressBarFill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="row-gap" style="margin-top: 12px;">
+              <button type="button" id="infoStartDownloadBtn" class="btn primary large-btn">
+                ⬇️ Jetzt Update herunterladen &amp; installieren
+              </button>
+              <button type="button" id="infoFinishInstallBtn" class="btn accent large-btn" style="display:none;">
+                🔄 Jetzt neu starten &amp; Installation abschließen
+              </button>
+            </div>
+          </div>
+
+          <!-- Up to date box -->
+          <div id="infoUpToDateBox" class="info-uptodate-box">
+            <div class="uptodate-row">
+              <span class="uptodate-icon">✅</span>
+              <div>
+                <strong>Deine App ist auf dem aktuellsten Stand!</strong>
+                <p class="hint">Du nutzt derzeit Version <span id="infoCurrentVerEcho">2.5.0</span>. Es ist keine Aktualisierung erforderlich.</p>
+              </div>
+            </div>
+            <div class="row-gap" style="margin-top: 10px;">
+              <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut online prüfen</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- GITHUB REPOSITORY & AUTO-UPDATE SETTINGS -->
+          <div class="card">
+            <h3>🌐 GitHub-Repository &amp; Update-Quelle</h3>
+            <p class="hint">Dein verbundenes GitHub-Repository, von dem automatische Updates bezogen werden:</p>
+
+            <div class="form-group">
+              <label>Aktives GitHub-Repository</label>
+              <div class="row-gap">
+                <input type="text" id="infoRepoInput" value="bengessert-ui/twitch-chat-tts" readonly>
+                <button type="button" id="infoOpenGitHubBtn" class="btn secondary">🔗 Auf GitHub ansehen</button>
+              </div>
+            </div>
+
+            <div class="checks-grid" style="margin-top: 12px;">
+              <label>
+                <input type="checkbox" id="infoAutoCheckToggle" checked>
+                Automatisch beim Start nach Updates suchen
+              </label>
+            </div>
+          </div>
+
+          <!-- FEATURES & SHORTCUTS OVERVIEW -->
+          <div class="card">
+            <h3>⚡ Übersicht aller App-Funktionen</h3>
+            <ul class="info-feature-list">
+              <li>🔊 <strong>Edge Neural TTS:</strong> Ultra-realistische deutsche &amp; internationale Stimmen ohne Roboter-Klang.</li>
+              <li>🌍 <strong>Auto-Übersetzer:</strong> Übersetzt fremdsprachige Chat-Nachrichten sofort ins Deutsche.</li>
+              <li>🔔 <strong>Bildschirm-Popups:</strong> Frei verschiebbar mit der Maus, stufenlos in Größe anpassbar.</li>
+              <li>💬 <strong>Chat-Overlay:</strong> Vollständig transparent, immersiver Geister-Modus, immer im Vordergrund.</li>
+              <li>🪟 <strong>Stream PiP:</strong> Schwebendes Bild-im-Bild Fenster mit Transparenz &amp; Gamer Click-Through.</li>
+              <li>🎛️ <strong>Streamer-Dashboard:</strong> Titel &amp; Spiel ändern, 1-Klick Clips, Highlights &amp; Raids.</li>
+              <li>🌟 <strong>Chat-Addons:</strong> Native Unterstützung für 7TV, BetterTTV und FrankerFaceZ Emotes.</li>
+            </ul>
           </div>
         </div>
       </section>

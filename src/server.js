@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const { WebSocketServer, WebSocket } = require('ws');
 const path = require('path');
+const pkg = require('../package.json');
 const twitchManager = require('./twitch-client');
 const settingsManager = require('./settings-manager');
 const emotesManager = require('./emotes-manager');
@@ -93,6 +94,7 @@ twitchManager.on('chatCleared', (info) => {
 
 app.get('/api/status', (req, res) => {
   res.json({
+    version: pkg.version || '2.5.0',
     ...twitchManager.getStatus(),
     clientsCount: wss.clients.size
   });
@@ -691,6 +693,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({
     type: 'init',
     data: {
+      version: pkg.version || '2.5.0',
       settings: settingsManager.get(),
       status: twitchManager.getStatus(),
       updateStatus: updateManager.getStatus(),
