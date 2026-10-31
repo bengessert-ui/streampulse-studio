@@ -157,9 +157,9 @@ class BotManager extends EventEmitter {
     this.commandCooldowns.set(cmd.id, now);
     const formattedReply = this.formatResponse(cmd.response, userObj);
 
-    // Send reply to Twitch chat if client has write token or say method
-    if (typeof twitchClient.say === 'function' && twitchClient.isConnected) {
-      twitchClient.say(formattedReply).catch((err) => {
+    // Send reply to Twitch chat if client is connected and authenticated
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && twitchClient.currentChannel) {
+      twitchClient.client.say(twitchClient.currentChannel, formattedReply).catch((err) => {
         console.warn('[Bot] Failed to send chat message:', err.message);
       });
     }
@@ -188,8 +188,8 @@ class BotManager extends EventEmitter {
         if (this.recentChatCount >= minLines) {
           this.recentChatCount = 0;
           const formatted = this.formatResponse(t.message);
-          if (typeof twitchClient.say === 'function' && twitchClient.isConnected) {
-            twitchClient.say(formatted).catch(() => {});
+          if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && twitchClient.currentChannel) {
+            twitchClient.client.say(twitchClient.currentChannel, formatted).catch(() => {});
           }
           this.emit('timerFired', { timerId: t.id, message: formatted, timestamp: Date.now() });
         }
@@ -206,12 +206,12 @@ class BotManager extends EventEmitter {
   }
 
   saveCommands(commands) {
-    settingsManager.set({ botCommands: commands });
+    settingsManager.save({ botCommands: commands });
     return commands;
   }
 
   saveTimers(timers) {
-    settingsManager.set({ botTimers: timers });
+    settingsManager.save({ botTimers: timers });
     this.startTimers();
     return timers;
   }

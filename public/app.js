@@ -935,6 +935,7 @@ async function connectToChannel(chName) {
     if (data.status) {
       updateStatusUI(data.status);
     }
+    pollLiveStreamUptime();
     showToast(`Verbunden mit #${clean}!`, '#10b981');
   } catch (e) {
     showToast('Verbindungsfehler: ' + e.message, '#ef4444');
@@ -1161,7 +1162,7 @@ async function processTTSQueue() {
 // RENDER CHAT MESSAGE IN LIVE PANEL
 function appendLiveChatMessage(msg) {
   const list = document.getElementById('liveChatList');
-  if (!list) return;
+  if (!list || !msg) return;
 
   const hint = list.querySelector('.empty-chat-hint');
   if (hint) hint.remove();
@@ -1170,40 +1171,53 @@ function appendLiveChatMessage(msg) {
     list.removeChild(list.firstElementChild);
   }
 
+  const rawText = msg.originalText || msg.rawMessage || msg.message || '';
+  const msgChannel = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+
   const item = document.createElement('div');
   item.className = 'chat-item';
   if (msg.id) item.dataset.msgId = msg.id;
   item.dataset.username = (msg.username || '').toLowerCase();
-  item.dataset.text = (msg.originalText || '').toLowerCase();
-  item.dataset.channel = (msg.channel || settings.channel || '').toLowerCase();
+  item.dataset.text = rawText.toLowerCase();
+  item.dataset.channel = msgChannel;
 
-  // Active channel tab filtering
-  const activeTab = settings.activeChatTab || 'all';
-  if (activeTab !== 'all' && item.dataset.channel && item.dataset.channel !== activeTab.toLowerCase()) {
+  // Active channel tab filtering (mit Selbstheilung falls activeChatTab veraltet ist)
+  let activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
+  const joinedLower = Array.isArray(settings.joinedChannels)
+    ? settings.joinedChannels.map((c) => String(c).toLowerCase().replace(/^#/, ''))
+    : [];
+  if (activeTab !== 'all' && !joinedLower.includes(activeTab)) {
+    activeTab = 'all';
+    settings.activeChatTab = 'all';
+  }
+  if (!msg.isBot && activeTab !== 'all' && msgChannel && msgChannel !== activeTab) {
     item.style.display = 'none';
   }
 
   const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
-  const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const timeStr = isNaN(d.getTime())
+    ? String(msg.timestamp || '')
+    : d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const badgesHtml = Array.isArray(msg.badges)
     ? msg.badges.map((b) => `<span class="chat-badge ${b.toLowerCase()}">${b}</span>`).join('')
     : '';
 
-  const chanTag = msg.channel ? `<span class="chat-channel-tag">#${escapeHtml(msg.channel)}</span>` : '';
+  const chanTag = msgChannel ? `<span class="chat-channel-tag">#${escapeHtml(msgChannel)}</span>` : '';
 
-  const transHtml = (msg.wasTranslated && msg.translatedText && msg.translatedText !== msg.originalText)
-    ? `<div class="chat-orig-sub">🌍 Übersetzt (${(msg.detectedLang || '').toUpperCase()}): ${msg.translatedText}</div>`
+  const transHtml = (msg.wasTranslated && msg.translatedText && msg.translatedText !== rawText)
+    ? `<div class="chat-orig-sub">🌍 Übersetzt (${(msg.detectedLang || '').toUpperCase()}): ${escapeHtml(msg.translatedText)}</div>`
     : '';
 
-  const renderedContent = msg.messageHtml || escapeHtml(msg.originalText || '');
+  const renderedContent = msg.messageHtml || escapeHtml(rawText);
+  const displayUsername = msg.displayName || msg.username || 'User';
 
   item.innerHTML = `
     <div class="chat-item-top">
       <div class="chat-user-wrap">
         ${chanTag}
         ${badgesHtml}
-        <span class="chat-username" style="color:${msg.color || '#a970ff'}">${escapeHtml(msg.username || 'User')}</span>
+        <span class="chat-username" style="color:${msg.color || '#a970ff'}">${escapeHtml(displayUsername)}</span>
       </div>
       <span class="chat-time">${timeStr}</span>
     </div>
@@ -1211,16 +1225,16 @@ function appendLiveChatMessage(msg) {
     ${transHtml}
     <div class="chat-mod-bar">
       <button type="button" class="mini-btn speak-btn" title="Jetzt vorlesen">🔊 Vorlesen</button>
-      <button type="button" class="mini-btn mute-btn" title="User für TTS stummschalten">🔇 TTS-Mute</button>
-      <button type="button" class="mini-btn del-btn danger" title="Nachricht löschen">🗑️ Löschen</button>
-      <button type="button" class="mini-btn to1-btn danger" title="1 Min. Timeout">⏱️ 1m</button>
-      <button type="button" class="mini-btn to10-btn danger" title="10 Min. Timeout">⏱️ 10m</button>
-      <button type="button" class="mini-btn ban-btn danger" title="Permanent bannen">🚫 Ban</button>
+      <button type="button" class="mini-btn mute-btn" title="User für TTS stummschalten">🔇 Mute</button>
+      <button type="button" class="mini-btn del-btn danger" title="Nachricht löschen">🗑️</button>
+      <button type="button" class="mini-btn to1-btn danger" title="1 Min. Timeout">1m</button>
+      <button type="button" class="mini-btn to10-btn danger" title="10 Min. Timeout">10m</button>
+      <button type="button" class="mini-btn ban-btn danger" title="Permanent bannen">🚫</button>
     </div>
   `;
 
   item.querySelector('.speak-btn').addEventListener('click', () => {
-    enqueueTTS(formatSpokenText(msg), msg.username);
+    enqueueTTS(formatSpokenText({ ...msg, originalText: rawText }), msg.username);
   });
 
   item.querySelector('.mute-btn').addEventListener('click', () => {
@@ -1337,7 +1351,12 @@ async function loadStreamerDashboard() {
       if (channelNameEl) channelNameEl.textContent = settings.authDisplayName || settings.authUsername || settings.channel || 'Kanal';
     }
 
-    if (live && live.is_live) {
+    const isStreamLive = Boolean(live && (live.is_live || live.type === 'live' || live.started_at));
+    currentStreamIsLive = isStreamLive;
+    currentStreamStartedAt = (isStreamLive && live.started_at) ? new Date(live.started_at).getTime() : null;
+    updateUptimeTickerNow();
+
+    if (isStreamLive) {
       if (liveIndicatorEl) {
         liveIndicatorEl.textContent = '🔴 LIVE';
         liveIndicatorEl.className = 'live-indicator-pill live';
@@ -1359,7 +1378,9 @@ async function loadStreamerDashboard() {
     }
 
     if (followersEl) {
-      const count = (info && info.followerCount !== undefined) ? info.followerCount : (settings.authFollowerCount || 0);
+      const count = (info && (info.followerCount !== undefined || info.follower_count !== undefined))
+        ? (info.followerCount ?? info.follower_count)
+        : (settings.authFollowerCount || 0);
       followersEl.textContent = Number(count).toLocaleString();
 
       if (count === 0) {
@@ -1438,7 +1459,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.0.0';
+let currentAppVersion = '3.2.0';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 
@@ -1448,7 +1469,7 @@ function updateAppVersionUI(ver) {
   const vText = `v${ver}`;
 
   const headerBadge = document.getElementById('headerAppVersionBadge');
-  if (headerBadge) headerBadge.textContent = `${vText} PRO`;
+  if (headerBadge) headerBadge.textContent = vText;
 
   const topbarVer = document.getElementById('topbarVersionText');
   if (topbarVer && !topbarVer.dataset.override) {
@@ -1464,34 +1485,74 @@ function updateAppVersionUI(ver) {
   const infoEcho = document.getElementById('infoCurrentVerEcho');
   if (infoEcho) infoEcho.textContent = ver;
 
+  const modalCurVer = document.getElementById('updateModalCurrentVer');
+  if (modalCurVer) modalCurVer.textContent = `Installiert: ${vText}`;
+
   const navInfoSubtext = document.getElementById('navInfoSubtext');
   if (navInfoSubtext && !navInfoSubtext.dataset.hasUpdate) {
     navInfoSubtext.textContent = vText;
   }
 }
 
-function showUpdateModal(updateData) {
-  const data = updateData || currentAvailableUpdate;
+function setUpdatePipelineStep(stepNum) {
+  const m1 = document.getElementById('modalStep1');
+  const m2 = document.getElementById('modalStep2');
+  const m3 = document.getElementById('modalStep3');
+  const i1 = document.getElementById('infoStepCheck');
+  const i2 = document.getElementById('infoStepDownload');
+  const i3 = document.getElementById('infoStepInstall');
+
+  [m1, i1].forEach((el) => el && el.classList.toggle('active', stepNum >= 1));
+  [m2, i2].forEach((el) => el && el.classList.toggle('active', stepNum >= 2));
+  [m3, i3].forEach((el) => el && el.classList.toggle('active', stepNum >= 3));
+}
+
+function showUpdateModal(updateData, isPreview = false) {
+  const fallbackPreview = {
+    latestVersion: currentAppVersion || '3.2.0',
+    releaseName: `StreamPulse Studio v${currentAppVersion || '3.2.0'} Setup-Assistent`,
+    releaseNotes: [
+      '✨ Aufgeräumtes Next-Gen UI & Kompakte Hover-Moderation im Chat',
+      '🚀 Neues Update- & Installations-Launchpad mit 3-Stufen-Pipeline',
+      '💬 Zuverlässiger Live-Chat & Befehls-Trigger (!discord, !airhorn, !bruh)',
+      '⏱️ Echter Live-Stream Uptime-Timer (läuft nur wenn wirklich LIVE)',
+      '🎬 OBS Studio 100% Auto-Connect & Passwort-Synchronisation',
+      '🪟 Dynamischer Overlay-Button (Öffnen / Schließen Status)'
+    ].join('\n'),
+    isPreview: true
+  };
+
+  const data = updateData || currentAvailableUpdate || (isPreview ? fallbackPreview : null);
   if (!data) return;
-  currentAvailableUpdate = data;
+  if (!isPreview) currentAvailableUpdate = data;
 
   const modal = document.getElementById('updateModal');
   const badge = document.getElementById('updateModalVersionBadge');
   const title = document.getElementById('updateModalTitle');
   const changelog = document.getElementById('updateChangelogContent');
   const startBtn = document.getElementById('startUpdateDownloadBtn');
+  const simBtn = document.getElementById('simulateUpdateDemoBtn');
   const finishBtn = document.getElementById('finishUpdateInstallBtn');
   const progressWrap = document.getElementById('updateProgressWrap');
 
-  const v = data.latestVersion || data.version || 'Neu';
-  if (badge) badge.textContent = `v${v}`;
-  if (title) title.textContent = data.releaseName || `Neues Update v${v} verfügbar!`;
+  const v = data.latestVersion || data.version || currentAppVersion || '3.2.0';
+  if (badge) badge.textContent = `Ziel: v${v}`;
+  if (title) title.textContent = data.releaseName || `StreamPulse Update v${v}`;
   if (changelog) changelog.textContent = data.releaseNotes || 'Keine Versionshinweise angegeben.';
 
+  setUpdatePipelineStep(downloadedUpdateFilePath ? 3 : 1);
+
+  if (simBtn) {
+    simBtn.style.display = (data.isPreview || !data.downloadUrl) ? 'inline-block' : 'none';
+  }
   if (startBtn) {
-    startBtn.style.display = downloadedUpdateFilePath ? 'none' : 'inline-block';
-    startBtn.disabled = false;
-    startBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
+    if (data.isPreview && !data.downloadUrl) {
+      startBtn.style.display = 'none';
+    } else {
+      startBtn.style.display = downloadedUpdateFilePath ? 'none' : 'inline-block';
+      startBtn.disabled = false;
+      startBtn.textContent = '⬇️ Jetzt herunterladen & installieren';
+    }
   }
   if (finishBtn) {
     finishBtn.style.display = downloadedUpdateFilePath ? 'inline-block' : 'none';
@@ -1534,7 +1595,6 @@ function handleUpdateStatus(status) {
     currentAvailableUpdate = status;
     const vLatest = status.latestVersion || status.version || 'Neu';
 
-    // Topbar update button highlight
     if (topbarBtn) {
       topbarBtn.classList.add('update-pulse-btn');
       topbarBtn.title = `🚀 Update v${vLatest} verfügbar! Klicken zum Herunterladen & Installieren.`;
@@ -1552,10 +1612,9 @@ function handleUpdateStatus(status) {
 
     if (navInfoSubtext) {
       navInfoSubtext.dataset.hasUpdate = 'true';
-      navInfoSubtext.innerHTML = `<strong style="color:#10b981;">⚡ Update v${vLatest}!</strong>`;
+      navInfoSubtext.innerHTML = `<strong style="color:#10b981;">⚡ v${vLatest}</strong>`;
     }
 
-    // Info Tab updates
     if (infoStatusBadge) {
       infoStatusBadge.textContent = `⚡ Update v${vLatest} verfügbar!`;
       infoStatusBadge.style.background = 'rgba(16, 185, 129, 0.2)';
@@ -1576,7 +1635,7 @@ function handleUpdateStatus(status) {
     if (infoFoundDate) {
       infoFoundDate.textContent = status.publishedAt
         ? `Veröffentlicht am ${new Date(status.publishedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-        : 'Veröffentlicht auf GitHub Releases';
+        : 'Offizielles StreamPulse Release';
     }
     if (infoFoundChangelog) {
       infoFoundChangelog.textContent = status.releaseNotes || 'Keine Versionshinweise hinterlegt.';
@@ -1598,7 +1657,6 @@ function handleUpdateStatus(status) {
       infoProgressWrap.style.display = 'none';
     }
   } else {
-    // Up to date
     if (topbarBtn) {
       topbarBtn.classList.remove('update-pulse-btn');
       topbarBtn.title = 'Klicken für Update-Prüfung & Info-Tab';
@@ -1615,7 +1673,7 @@ function handleUpdateStatus(status) {
 
     if (navInfoSubtext) {
       delete navInfoSubtext.dataset.hasUpdate;
-      navInfoSubtext.textContent = `Version v${vCurrent} & Updates`;
+      navInfoSubtext.textContent = `v${vCurrent}`;
     }
 
     if (infoStatusBadge) {
@@ -1955,6 +2013,8 @@ async function refreshBotTab() {
 
 // --- STREAM-STATISTIKEN CONTROLLER ---
 let statsSessionStart = Date.now();
+let currentStreamIsLive = false;
+let currentStreamStartedAt = null;
 
 function formatDuration(sec) {
   const s = Math.floor(sec || 0);
@@ -1963,6 +2023,36 @@ function formatDuration(sec) {
   const secs = s % 60;
   const p = (n) => String(n).padStart(2, '0');
   return `${p(hrs)}:${p(mins)}:${p(secs)}`;
+}
+
+function updateUptimeTickerNow() {
+  const el = document.getElementById('statsUptimeVal');
+  if (!el) return;
+  if (currentStreamIsLive && currentStreamStartedAt && !isNaN(currentStreamStartedAt)) {
+    const diffSec = Math.max(0, Math.floor((Date.now() - currentStreamStartedAt) / 1000));
+    el.textContent = formatDuration(diffSec);
+    el.classList.remove('is-offline');
+  } else {
+    el.textContent = 'OFFLINE';
+    el.classList.add('is-offline');
+  }
+}
+
+async function pollLiveStreamUptime() {
+  try {
+    const res = await fetch('/api/streamer/live-info');
+    if (!res.ok) return;
+    const json = await res.json();
+    const live = json && (json.live || json.data);
+    if (live && (live.is_live || live.type === 'live' || live.started_at)) {
+      currentStreamIsLive = true;
+      currentStreamStartedAt = live.started_at ? new Date(live.started_at).getTime() : Date.now();
+    } else {
+      currentStreamIsLive = false;
+      currentStreamStartedAt = null;
+    }
+    updateUptimeTickerNow();
+  } catch (e) {}
 }
 
 function updateStatsUI(st) {
@@ -2022,6 +2112,7 @@ function updateStatsUI(st) {
 }
 
 async function refreshStatsTab() {
+  pollLiveStreamUptime();
   try {
     const res = await fetch('/api/stats');
     const json = await res.json();
@@ -2029,12 +2120,10 @@ async function refreshStatsTab() {
   } catch (e) {}
 }
 
-// Live uptime timer ticker
-setInterval(() => {
-  const diffSec = Math.max(0, Math.floor((Date.now() - statsSessionStart) / 1000));
-  const el = document.getElementById('statsUptimeVal');
-  if (el) el.textContent = formatDuration(diffSec);
-}, 1000);
+// Live uptime timer ticker (ticks ONLY when the channel is actually LIVE on Twitch)
+setInterval(updateUptimeTickerNow, 1000);
+setInterval(pollLiveStreamUptime, 25000);
+setTimeout(pollLiveStreamUptime, 1200);
 
 // --- OBS STUDIO CONTROLLER ---
 function updateObsUI(obs) {
@@ -2042,10 +2131,21 @@ function updateObsUI(obs) {
   const badge = document.getElementById('obsConnectionBadge');
   const connBtn = document.getElementById('btnConnectObs');
   const disconnBtn = document.getElementById('btnDisconnectObs');
+  const autoSetupBtn = document.getElementById('btnObsAutoSetup');
   const sceneText = document.getElementById('obsActiveSceneText');
   const scenesGrid = document.getElementById('obsScenesGrid');
   const streamBtn = document.getElementById('btnObsToggleStream');
   const recBtn = document.getElementById('btnObsToggleRecord');
+  const errBanner = document.getElementById('obsErrorBanner');
+
+  if (errBanner) {
+    if (!obs.connected && obs.lastError) {
+      errBanner.style.display = 'block';
+      errBanner.textContent = `ℹ️ ${obs.lastError}`;
+    } else {
+      errBanner.style.display = 'none';
+    }
+  }
 
   if (obs.connected) {
     if (badge) {
@@ -2053,6 +2153,7 @@ function updateObsUI(obs) {
       badge.innerHTML = '<span class="dot"></span> Verbunden mit OBS';
     }
     if (connBtn) connBtn.style.display = 'none';
+    if (autoSetupBtn) autoSetupBtn.style.display = 'none';
     if (disconnBtn) disconnBtn.style.display = 'inline-block';
     if (sceneText) sceneText.textContent = `Aktive Szene: ${obs.currentScene || 'Keine'}`;
 
@@ -2087,13 +2188,14 @@ function updateObsUI(obs) {
   } else {
     if (badge) {
       badge.className = 'conn-pill disconnected';
-      badge.innerHTML = '<span class="dot"></span> Nicht verbunden';
+      badge.innerHTML = '<span class="dot"></span> Warte auf OBS (Auto-Sync)';
     }
     if (connBtn) connBtn.style.display = 'inline-block';
+    if (autoSetupBtn) autoSetupBtn.style.display = 'inline-block';
     if (disconnBtn) disconnBtn.style.display = 'none';
     if (sceneText) sceneText.textContent = 'Aktive Szene: Nicht verbunden';
     if (scenesGrid) {
-      scenesGrid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">Verbinde dich oben mit OBS Studio, um deine Szenen hier interaktiv anzuzeigen.</div>';
+      scenesGrid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">Sobald OBS Studio geöffnet ist, verbindet sich StreamPulse automatisch im Hintergrund. Alternativ kannst du oben auf „⚡ Auto-Konfiguration & Verbinden“ klicken.</div>';
     }
   }
 }
@@ -2262,15 +2364,26 @@ function renderFollowedChannels() {
   grid.innerHTML = '';
   filtered.forEach((ch) => {
     const card = document.createElement('div');
-    card.className = `followed-card ${ch.isLive ? 'is-live' : ''}`;
+    card.className = `followed-card ${ch.isLive ? 'is-live' : 'is-offline'}`;
 
     const thumbSrc = ch.thumbnailUrl || `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
     const avatarLetter = (ch.displayName || ch.login || '?')[0].toUpperCase();
     const viewersText = ch.isLive ? `🔴 LIVE (${Number(ch.viewerCount || 0).toLocaleString()})` : '⚫ Offline';
+    const followersStr = Number(ch.followerCount || 0) > 0 ? `👥 ${Number(ch.followerCount).toLocaleString()}` : '';
+
+    const thumbVisualHtml = ch.isLive
+      ? `<img class="followed-thumb-img" src="${thumbSrc}" alt="${escapeHtml(ch.displayName)}" onerror="this.style.display='none'">`
+      : `<div class="followed-offline-banner">
+           <div class="offline-banner-glow"></div>
+           <div class="offline-banner-avatar">
+             ${ch.avatarUrl ? `<img src="${escapeHtml(ch.avatarUrl)}" alt="">` : `<span>${avatarLetter}</span>`}
+           </div>
+           <span class="offline-banner-label">DERZEIT OFFLINE</span>
+         </div>`;
 
     card.innerHTML = `
       <div class="followed-thumb-wrap">
-        <img class="followed-thumb-img" src="${thumbSrc}" alt="${ch.displayName}" onerror="this.src='https://vod-secure.twitch.tv/_404/404_processing_320x180.png'">
+        ${thumbVisualHtml}
         <div class="followed-thumb-overlay">
           <div class="followed-thumb-top">
             <span class="followed-status-badge ${ch.isLive ? 'live' : 'offline'}">${viewersText}</span>
@@ -2294,13 +2407,18 @@ function renderFollowedChannels() {
 
       <div class="followed-card-body">
         <div class="followed-streamer-row">
-          <div class="followed-avatar-circle">${avatarLetter}</div>
+          <div class="followed-avatar-circle">
+            ${ch.avatarUrl ? `<img src="${escapeHtml(ch.avatarUrl)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : avatarLetter}
+          </div>
           <div class="followed-streamer-meta">
-            <div class="followed-streamer-name">@${ch.displayName || ch.login}</div>
-            <div class="followed-game-tag">${ch.gameName ? `🎮 ${ch.gameName}` : (ch.isLive ? '🎮 Twitch Stream' : 'Schläft')}</div>
+            <div class="followed-streamer-name">
+              <span>@${escapeHtml(ch.displayName || ch.login)}</span>
+              ${followersStr ? `<span class="followed-followers-pill">${followersStr}</span>` : ''}
+            </div>
+            <div class="followed-game-tag">${ch.gameName ? `🎮 ${escapeHtml(ch.gameName)}` : (ch.isLive ? '🎮 Twitch Stream' : 'Kein aktives Spiel')}</div>
           </div>
         </div>
-        <div class="followed-stream-title" title="${ch.title || ''}">${ch.title || 'Kein Stream-Titel aktiv'}</div>
+        <div class="followed-stream-title" title="${escapeHtml(ch.title || '')}">${escapeHtml(ch.title || 'Kein Stream-Titel aktiv')}</div>
       </div>
 
       <div class="followed-card-footer">
@@ -2339,7 +2457,7 @@ function renderFollowedChannels() {
     if (pipBtn) {
       pipBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await fetch('/api/stream-pip/toggle', {
+        await fetch('/api/stream/toggle-pip', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ channel: ch.login })
@@ -2483,7 +2601,7 @@ function setupHotkeyRecorders() {
 
   const testOverlay = document.getElementById('btnTestToggleOverlay');
   if (testOverlay) testOverlay.addEventListener('click', () => {
-    fetch('/api/overlay/toggle', { method: 'POST' }).then(() => showToast('Chat-Overlay umgeschaltet!'));
+    toggleOverlayWindow();
   });
 
   const testClip = document.getElementById('btnTestCreateClip');
@@ -2510,6 +2628,44 @@ function setupHotkeyRecorders() {
     hotkeysToggle.addEventListener('change', (e) => {
       saveSettingsPatch({ hotkeysEnabled: e.target.checked }, true);
     });
+  }
+}
+
+let isOverlayOpenState = false;
+function updateOverlayButtonUI(isOpen) {
+  isOverlayOpenState = Boolean(isOpen);
+  const topBtn = document.getElementById('toggleOverlayBtn');
+  if (topBtn) {
+    topBtn.textContent = isOverlayOpenState ? '✕ Overlay schließen' : '💬 Overlay öffnen';
+    topBtn.classList.toggle('overlay-open-active', isOverlayOpenState);
+    topBtn.title = isOverlayOpenState
+      ? 'Transparentes Chat-Overlay schließen'
+      : 'Transparentes Chat-Overlay über dem Spiel öffnen';
+  }
+  const btn2 = document.getElementById('openOverlayBtn2');
+  if (btn2) {
+    btn2.textContent = isOverlayOpenState
+      ? '✕ Chat-Overlay schließen'
+      : '💬 Chat-Overlay öffnen / schließen';
+    btn2.classList.toggle('overlay-open-active', isOverlayOpenState);
+  }
+  const quickBtn = document.getElementById('openOverlayQuickBtn');
+  if (quickBtn) {
+    quickBtn.textContent = isOverlayOpenState ? '✕ Overlay schließen' : '💬 Chat-Overlay';
+    quickBtn.classList.toggle('overlay-open-active', isOverlayOpenState);
+  }
+}
+
+async function toggleOverlayWindow() {
+  try {
+    const res = await fetch('/api/overlay/toggle', { method: 'POST' });
+    const data = await res.json();
+    if (data && typeof data.open === 'boolean') {
+      updateOverlayButtonUI(data.open);
+      showToast(data.open ? '💬 Chat-Overlay geöffnet!' : '✕ Chat-Overlay geschlossen', data.open ? '#00f5d4' : '#94a3b8');
+    }
+  } catch (e) {
+    showToast('Fehler beim Umschalten des Overlays', '#ef4444');
   }
 }
 
@@ -2587,9 +2743,7 @@ function bindUIEvents() {
     showToast(next ? '🔔 Bildschirm-Popups aktiviert' : '🔕 Bildschirm-Popups deaktiviert');
   });
 
-  const toggleOverlay = async () => {
-    await fetch('/api/overlay/toggle', { method: 'POST' });
-  };
+  const toggleOverlay = () => toggleOverlayWindow();
   document.getElementById('toggleOverlayBtn').addEventListener('click', toggleOverlay);
   document.getElementById('openOverlayBtn2').addEventListener('click', toggleOverlay);
 
@@ -3358,9 +3512,7 @@ function bindUIEvents() {
   }
   const openOverlayBtn = document.getElementById('openOverlayQuickBtn');
   if (openOverlayBtn) {
-    openOverlayBtn.addEventListener('click', async () => {
-      await fetch('/api/overlay/toggle', { method: 'POST' });
-    });
+    openOverlayBtn.addEventListener('click', () => toggleOverlayWindow());
   }
 
   // DIRECT WEB TWITCH LOGIN BUTTONS
@@ -3598,19 +3750,64 @@ function bindUIEvents() {
 
   const notifUpdateBtn = document.getElementById('updateNotificationBtn');
   if (notifUpdateBtn) {
-    notifUpdateBtn.addEventListener('click', () => showUpdateModal());
+    notifUpdateBtn.addEventListener('click', () => showUpdateModal(false));
   }
 
   const quickUpdateModalBtn = document.getElementById('openUpdateModalQuickBtn');
   if (quickUpdateModalBtn) {
-    quickUpdateModalBtn.addEventListener('click', () => showUpdateModal());
+    quickUpdateModalBtn.addEventListener('click', () => showUpdateModal(false));
   }
 
+  const openUpdatePreviewBtn = document.getElementById('openUpdatePreviewBtn');
+  if (openUpdatePreviewBtn) {
+    openUpdatePreviewBtn.addEventListener('click', () => showUpdateModal(true));
+  }
+
+  const infoOpenInstallerPreviewBtn = document.getElementById('infoOpenInstallerPreviewBtn');
+  if (infoOpenInstallerPreviewBtn) {
+    infoOpenInstallerPreviewBtn.addEventListener('click', () => showUpdateModal(true));
+  }
+
+  const closeUpdateModal = () => {
+    const modal = document.getElementById('updateModal');
+    if (modal) modal.style.display = 'none';
+  };
   const closeUpdateBtn = document.getElementById('closeUpdateModalBtn');
-  if (closeUpdateBtn) {
-    closeUpdateBtn.addEventListener('click', () => {
-      const modal = document.getElementById('updateModal');
-      if (modal) modal.style.display = 'none';
+  if (closeUpdateBtn) closeUpdateBtn.addEventListener('click', closeUpdateModal);
+  const closeUpdateXBtn = document.getElementById('closeUpdateModalXBtn');
+  if (closeUpdateXBtn) closeUpdateXBtn.addEventListener('click', closeUpdateModal);
+
+  const simulateUpdateDemoBtn = document.getElementById('simulateUpdateDemoBtn');
+  if (simulateUpdateDemoBtn) {
+    simulateUpdateDemoBtn.addEventListener('click', () => {
+      simulateUpdateDemoBtn.disabled = true;
+      simulateUpdateDemoBtn.textContent = '⏳ Simuliere Update-Installation...';
+      setUpdatePipelineStep(2);
+
+      const modalPWrap = document.getElementById('updateProgressWrap');
+      const modalPTxt = document.getElementById('updateProgressText');
+      const modalPPct = document.getElementById('updateProgressPercent');
+      const modalPFill = document.getElementById('updateProgressBarFill');
+      if (modalPWrap) modalPWrap.style.display = 'flex';
+
+      let pct = 0;
+      const demoTimer = setInterval(() => {
+        pct += 8;
+        if (pct > 100) pct = 100;
+        const mbTrans = ((pct / 100) * 68.4).toFixed(1);
+        if (modalPPct) modalPPct.textContent = `${pct}%`;
+        if (modalPFill) modalPFill.style.width = `${pct}%`;
+        if (modalPTxt) modalPTxt.textContent = `Lade StreamPulse Setup v${currentAppVersion} herunter: ${mbTrans} MB von 68.4 MB`;
+
+        if (pct >= 100) {
+          clearInterval(demoTimer);
+          setUpdatePipelineStep(3);
+          if (modalPTxt) modalPTxt.textContent = '✅ Setup-Paket verifiziert & bereit zur Installation!';
+          simulateUpdateDemoBtn.disabled = false;
+          simulateUpdateDemoBtn.textContent = '✨ Demo abgeschlossen (Erneut abspielen)';
+          showToast('✨ Update- & Installations-Vorschau erfolgreich abgeschlossen!', '#00f5d4');
+        }
+      }, 90);
     });
   }
 
@@ -3916,7 +4113,33 @@ function bindUIEvents() {
   if (btnConnectObs) {
     btnConnectObs.addEventListener('click', async () => {
       showToast('🔌 Verbinde mit OBS Studio...', '#9146ff');
-      await fetch('/api/obs/connect', { method: 'POST' });
+      const res = await fetch('/api/obs/connect', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (data && data.obsStatus) updateObsUI(data.obsStatus);
+    });
+  }
+  const btnObsAutoSetup = document.getElementById('btnObsAutoSetup');
+  if (btnObsAutoSetup) {
+    btnObsAutoSetup.addEventListener('click', async () => {
+      btnObsAutoSetup.disabled = true;
+      const origTxt = btnObsAutoSetup.textContent;
+      btnObsAutoSetup.textContent = '⏳ Aktiviere OBS WebSocket & verbinde...';
+      showToast('⚡ Konfiguriere OBS WebSocket v5 automatisch...', '#00f5d4');
+      try {
+        const res = await fetch('/api/obs/auto-setup', { method: 'POST' });
+        const data = await res.json();
+        if (data && data.obsStatus) updateObsUI(data.obsStatus);
+        if (data && data.result && data.result.ok) {
+          showToast('✅ OBS Studio WebSocket aktiviert & verbunden!', '#10b981');
+        } else if (data && data.result && data.result.message) {
+          showToast(data.result.message, '#f59e0b');
+        }
+      } catch (e) {
+        showToast('OBS Auto-Setup Fehler: ' + e.message, '#ef4444');
+      } finally {
+        btnObsAutoSetup.disabled = false;
+        btnObsAutoSetup.textContent = origTxt;
+      }
     });
   }
   const btnDisconnectObs = document.getElementById('btnDisconnectObs');
@@ -4095,6 +4318,9 @@ function connectWebSocket() {
         if (payload.data.version) updateAppVersionUI(payload.data.version);
         if (payload.data.settings) populateSettingsUI(payload.data.settings);
         if (payload.data.status) updateStatusUI(payload.data.status);
+        if (typeof payload.data.overlayOpen === 'boolean') {
+          updateOverlayButtonUI(payload.data.overlayOpen);
+        }
         if (payload.data.updateStatus && payload.data.updateStatus.cachedUpdate) {
           handleUpdateStatus(payload.data.updateStatus.cachedUpdate);
         }
@@ -4114,9 +4340,14 @@ function connectWebSocket() {
         loadVoices(payload.data.voices);
         loadDisplays();
         loadAudioDevices();
+        pollLiveStreamUptime();
       } else if (payload.type === 'status') {
         if (payload.data && payload.data.version) updateAppVersionUI(payload.data.version);
         updateStatusUI(payload.data);
+      } else if (payload.type === 'overlayStatus') {
+        if (payload.data && typeof payload.data.open === 'boolean') {
+          updateOverlayButtonUI(payload.data.open);
+        }
       } else if (payload.type === 'playSound') {
         if (window.soundEngine) {
           window.soundEngine.playSound(payload.data);
@@ -4140,7 +4371,10 @@ function connectWebSocket() {
           username: 'StreamPulseBot',
           displayName: '🤖 StreamPulse Bot',
           color: '#00f5d4',
+          channel: settings.channel || '',
           message: payload.data.reply,
+          originalText: payload.data.reply,
+          rawMessage: payload.data.reply,
           timestamp: payload.data.timestamp || Date.now(),
           isBot: true
         });
@@ -4149,7 +4383,10 @@ function connectWebSocket() {
           username: 'StreamPulseTimer',
           displayName: '⏱️ Timer-Ansage',
           color: '#9146ff',
+          channel: settings.channel || '',
           message: payload.data.message,
+          originalText: payload.data.message,
+          rawMessage: payload.data.message,
           timestamp: payload.data.timestamp || Date.now(),
           isBot: true
         });
@@ -4159,6 +4396,7 @@ function connectWebSocket() {
         handleUpdateStatus(payload.data);
         showToast(`🚀 Update v${payload.data.latestVersion} verfügbar!`, '#10b981');
       } else if (payload.type === 'updateProgress') {
+        setUpdatePipelineStep(2);
         const p = payload.data;
         const modalPWrap = document.getElementById('updateProgressWrap');
         const modalPTxt = document.getElementById('updateProgressText');
@@ -4185,6 +4423,7 @@ function connectWebSocket() {
         if (modalPTxt) modalPTxt.textContent = progressMsg;
         if (infoPTxt) infoPTxt.textContent = progressMsg;
       } else if (payload.type === 'updateReady') {
+        setUpdatePipelineStep(3);
         downloadedUpdateFilePath = payload.data.filePath;
         const modalStartBtn = document.getElementById('startUpdateDownloadBtn');
         const modalFinishBtn = document.getElementById('finishUpdateInstallBtn');
@@ -4250,6 +4489,9 @@ function connectWebSocket() {
 
 function updateStatusUI(st) {
   if (!st) return;
+  if (typeof st.overlayOpen === 'boolean') {
+    updateOverlayButtonUI(st.overlayOpen);
+  }
   const pill = document.getElementById('connectionPill');
   const txt = document.getElementById('connText');
   const chBadge = document.getElementById('chatChannelBadge');

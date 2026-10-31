@@ -227,7 +227,19 @@ class TwitchManager extends EventEmitter {
           followerCount = (folData && folData.total) || 0;
         }
 
-        // Fallback: Wenn Helix 401/403 liefert oder 0 ergibt, hole echte öffentliche Followerzahl via DecAPI
+        // Fallback via Twitch Public GQL & DecAPI wenn Helix keine Follower/Profildaten liefert
+        if (!followerCount || !avatarUrl) {
+          const gqlMap = await this.fetchGqlUsers([data.login]);
+          const gqlUser = gqlMap.get(String(data.login).toLowerCase());
+          if (gqlUser) {
+            if (!displayName || displayName === data.login) displayName = gqlUser.displayName || displayName;
+            if (!avatarUrl) avatarUrl = gqlUser.avatarUrl || '';
+            if (!description) description = gqlUser.description || '';
+            if (!broadcasterType) broadcasterType = gqlUser.broadcasterType || 'Streamer';
+            if (!followerCount && gqlUser.followerCount) followerCount = gqlUser.followerCount;
+          }
+        }
+
         if (!followerCount || followerCount === 0) {
           try {
             const decRes = await fetch(`https://decapi.me/twitch/followcount/${encodeURIComponent(data.login)}`);
@@ -566,6 +578,7 @@ class TwitchManager extends EventEmitter {
       isMod,
       isVip,
       isSub,
+      message: rawText,
       originalText: rawText,
       rawMessage: rawText,
       messageHtml,
@@ -645,64 +658,58 @@ class TwitchManager extends EventEmitter {
     const msg = String(text || '').trim();
     if (!msg) return;
 
+    const settings = settingsManager.get();
+    const emitLocalChatMessage = (fallbackUser) => {
+      const username = fallbackUser || (this.authInfo && this.authInfo.displayName) || settings.authDisplayName || settings.authUsername || 'Ich';
+      const badges = [];
+      if (this.userModState.isBroadcaster) badges.push('BROADCASTER');
+      else if (this.userModState.isMod) badges.push('MOD');
+      else badges.push('VIP');
+
+      const payload = {
+        id: `self-${Date.now()}`,
+        channel: (this.currentChannel || settings.channel || '').toLowerCase(),
+        username,
+        login: username.toLowerCase(),
+        userId: (this.authInfo && this.authInfo.userId) || 'local-user',
+        color: '#00f5d4',
+        badges,
+        isBroadcaster: Boolean(this.userModState.isBroadcaster || !this.isAuthenticated),
+        isMod: Boolean(this.userModState.isMod || !this.isAuthenticated),
+        message: msg,
+        originalText: msg,
+        rawMessage: msg,
+        translatedText: msg,
+        translatedMessage: msg,
+        wasTranslated: false,
+        isTranslated: false,
+        detectedLang: 'de',
+        sourceLang: 'de',
+        timestamp: new Date().toISOString()
+      };
+      this.emit('chatMessage', payload);
+    };
+
     // Erlaube Befehle (z.B. !airhorn, !bruh, !discord etc.) auch im Gast-Modus zur lokalen Ausführung & Test
     if (!this.isAuthenticated) {
       if (msg.startsWith('!')) {
-        const payload = {
-          id: `local-${Date.now()}`,
-          channel: this.currentChannel,
-          username: 'Gast (Du)',
-          login: 'gast',
-          userId: 'local-guest',
-          color: '#38bdf8',
-          badges: ['VIP'],
-          isBroadcaster: true,
-          isMod: true,
-          originalText: msg,
-          rawMessage: msg,
-          translatedText: msg,
-          translatedMessage: msg,
-          wasTranslated: false,
-          isTranslated: false,
-          detectedLang: 'de',
-          sourceLang: 'de',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
-        this.emit('message', payload);
+        emitLocalChatMessage('Gast (Du)');
         return;
       }
       throw new Error('Bitte melde dich zuerst unter "🔑 Twitch-Profil" an, um öffentliche Nachrichten auf Twitch zu schreiben. Chat-Befehle mit ! funktionieren auch ohne Login.');
     }
 
-    await this.client.say(this.currentChannel, msg);
+    try {
+      await this.client.say(this.currentChannel, msg);
+    } catch (err) {
+      if (msg.startsWith('!')) {
+        emitLocalChatMessage();
+        return;
+      }
+      throw err;
+    }
 
-    const settings = settingsManager.get();
-    const username = (this.authInfo && this.authInfo.displayName) || settings.authDisplayName || settings.authUsername || 'Ich';
-    const badges = [];
-    if (this.userModState.isBroadcaster) badges.push('BROADCASTER');
-    else if (this.userModState.isMod) badges.push('MOD');
-
-    const payload = {
-      id: `self-${Date.now()}`,
-      channel: this.currentChannel,
-      username,
-      login: username.toLowerCase(),
-      userId: (this.authInfo && this.authInfo.userId) || '',
-      color: '#00f5d4',
-      badges,
-      isBroadcaster: this.userModState.isBroadcaster,
-      isMod: this.userModState.isMod,
-      originalText: msg,
-      rawMessage: msg,
-      translatedText: msg,
-      translatedMessage: msg,
-      wasTranslated: false,
-      isTranslated: false,
-      detectedLang: 'de',
-      sourceLang: 'de',
-      timestamp: new Date().toISOString()
-    };
-    this.emit('chatMessage', payload);
+    emitLocalChatMessage();
   }
 
   async deleteChatMessage(messageId) {
@@ -850,18 +857,104 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
+  // PUBLIC TWITCH GQL HELPER (Funktioniert auch ohne OAuth-Token für Live-Status, Follower, Titel & Avatare)
+  async fetchGqlUsers(logins = []) {
+    const cleanLogins = Array.from(new Set(
+      logins.map((l) => extractChannelName(l)).filter(Boolean)
+    ));
+    const resultMap = new Map();
+    if (cleanLogins.length === 0) return resultMap;
+
+    for (let i = 0; i < cleanLogins.length; i += 35) {
+      const slice = cleanLogins.slice(i, i + 35);
+      const query = `query { users(logins: ${JSON.stringify(slice)}) { id login displayName profileImageURL(width: 300) description roles { isAffiliate isPartner } followers { totalCount } broadcastSettings { title game { id displayName } } stream { id title viewersCount createdAt game { id displayName } } } }`;
+      try {
+        const res = await fetch('https://gql.twitch.tv/gql', {
+          method: 'POST',
+          headers: {
+            'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ query })
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const users = json && json.data && Array.isArray(json.data.users) ? json.data.users : [];
+        users.forEach((u) => {
+          if (!u || !u.login) return;
+          const loginLower = u.login.toLowerCase();
+          const isPartner = Boolean(u.roles && u.roles.isPartner);
+          const isAffiliate = Boolean(u.roles && u.roles.isAffiliate);
+          const bs = u.broadcastSettings || {};
+          const st = u.stream || null;
+          resultMap.set(loginLower, {
+            id: u.id,
+            login: loginLower,
+            displayName: u.displayName || u.login,
+            avatarUrl: u.profileImageURL || '',
+            description: u.description || '',
+            broadcasterType: isPartner ? 'Partner' : (isAffiliate ? 'Affiliate' : 'Streamer'),
+            followerCount: (u.followers && Number(u.followers.totalCount)) || 0,
+            title: (st && st.title) || bs.title || '',
+            gameName: (st && st.game && st.game.displayName) || (bs.game && bs.game.displayName) || 'Just Chatting',
+            gameId: (st && st.game && st.game.id) || (bs.game && bs.game.id) || '',
+            isLive: Boolean(st && st.id),
+            viewerCount: st ? (Number(st.viewersCount) || 0) : 0,
+            startedAt: st ? st.createdAt : null,
+            thumbnailUrl: st ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${loginLower}-440x248.jpg` : ''
+          });
+        });
+      } catch (err) {
+        console.warn('[Twitch GQL] Fehler beim Abrufen der Kanal-Metadaten:', err.message);
+      }
+    }
+    return resultMap;
+  }
+
   // STREAMER DASHBOARD & CHANNEL MANAGEMENT
   async getChannelInformation(broadcasterId) {
-    const { headers } = await this.getHelixHeaders();
-    const bid = broadcasterId || (this.authInfo && this.authInfo.userId);
-    if (!bid) throw new Error('Nicht angemeldet oder keine Broadcaster-ID vorhanden');
-    const res = await fetch(`https://api.twitch.tv/helix/channels?broadcaster_id=${encodeURIComponent(bid)}`, { headers });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Kanal-Informationen konnten nicht geladen werden');
-    }
-    const data = await res.json();
-    return data && data.data && data.data[0] ? data.data[0] : null;
+    try {
+      const { headers } = await this.getHelixHeaders();
+      const bid = broadcasterId || (this.authInfo && this.authInfo.userId);
+      if (bid) {
+        const res = await fetch(`https://api.twitch.tv/helix/channels?broadcaster_id=${encodeURIComponent(bid)}`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.data && data.data[0]) {
+            const info = data.data[0];
+            // Ergänze öffentliche Follower-Zahl via GQL falls gewünscht
+            const gqlMap = await this.fetchGqlUsers([info.broadcaster_login || this.currentChannel]);
+            const gUser = gqlMap.get(String(info.broadcaster_login || this.currentChannel || '').toLowerCase());
+            if (gUser) {
+              info.follower_count = gUser.followerCount;
+              info.followerCount = gUser.followerCount;
+              info.avatar_url = gUser.avatarUrl;
+            }
+            return info;
+          }
+        }
+      }
+    } catch (e) {}
+
+    // Fallback via Twitch GQL (funktioniert immer für den verbundenen oder angemeldeten Kanal)
+    const settings = settingsManager.get();
+    const targetLogin = extractChannelName(this.currentChannel || (this.authInfo && this.authInfo.login) || settings.channel || settings.authUsername || '');
+    if (!targetLogin) return null;
+    const gqlMap = await this.fetchGqlUsers([targetLogin]);
+    const u = gqlMap.get(targetLogin.toLowerCase());
+    if (!u) return null;
+    return {
+      broadcaster_id: u.id,
+      broadcaster_login: u.login,
+      broadcaster_name: u.displayName,
+      title: u.title || '',
+      game_name: u.gameName || 'Just Chatting',
+      game_id: u.gameId || '',
+      tags: ['Deutsch', 'Stream'],
+      follower_count: u.followerCount || 0,
+      followerCount: u.followerCount || 0,
+      avatar_url: u.avatarUrl || ''
+    };
   }
 
   async modifyChannelInformation(broadcasterId, patch = {}) {
@@ -898,13 +991,43 @@ class TwitchManager extends EventEmitter {
   }
 
   async getLiveStreamInfo(broadcasterId) {
-    const { headers } = await this.getHelixHeaders();
-    const bid = broadcasterId || (this.authInfo && this.authInfo.userId);
-    if (!bid) return null;
-    const res = await fetch(`https://api.twitch.tv/helix/streams?user_id=${encodeURIComponent(bid)}`, { headers });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return (data && data.data && data.data[0]) ? data.data[0] : null;
+    try {
+      const { headers } = await this.getHelixHeaders();
+      const bid = broadcasterId || (this.authInfo && this.authInfo.userId);
+      if (bid) {
+        const res = await fetch(`https://api.twitch.tv/helix/streams?user_id=${encodeURIComponent(bid)}`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.data && data.data[0]) {
+            const streamObj = data.data[0];
+            streamObj.is_live = true;
+            return streamObj;
+          }
+        }
+      }
+    } catch (e) {}
+
+    // Fallback via Twitch GQL (prüft Live-Status für den aktuell verbundenen Kanal oder eigenen Kanal)
+    const settings = settingsManager.get();
+    const targetLogin = extractChannelName(this.currentChannel || (this.authInfo && this.authInfo.login) || settings.channel || settings.authUsername || '');
+    if (!targetLogin) return null;
+    const gqlMap = await this.fetchGqlUsers([targetLogin]);
+    const u = gqlMap.get(targetLogin.toLowerCase());
+    if (!u || !u.isLive) return null;
+    return {
+      is_live: true,
+      user_id: u.id,
+      user_login: u.login,
+      user_name: u.displayName,
+      game_name: u.gameName || 'Just Chatting',
+      game_id: u.gameId || '',
+      type: 'live',
+      title: u.title || '',
+      viewer_count: u.viewerCount || 0,
+      started_at: u.startedAt,
+      thumbnail_url: u.thumbnailUrl,
+      follower_count: u.followerCount || 0
+    };
   }
 
   async createClip(broadcasterId) {
@@ -1038,7 +1161,7 @@ class TwitchManager extends EventEmitter {
         'crew_sun79',
         'realgodwalk',
         'papaplatte',
-        'montanablack',
+        'montanablack88',
         'trymacs',
         'eliasn97',
         'rewinside',
@@ -1064,7 +1187,10 @@ class TwitchManager extends EventEmitter {
         'jasonthorhall',
         'theprimeagen'
       ];
-      const combined = Array.from(new Set([...favorites, ...defaultList.map((c) => c.toLowerCase())]));
+      const combined = Array.from(new Set([
+        ...favorites.map((c) => c.toLowerCase() === 'montanablack' ? 'montanablack88' : c.toLowerCase()),
+        ...defaultList.map((c) => c.toLowerCase())
+      ]));
       channels = combined.map((ch) => ({
         id: null,
         login: ch.toLowerCase(),
@@ -1083,44 +1209,32 @@ class TwitchManager extends EventEmitter {
       });
     }
 
-    // 4. Enrich live status for channels
-    if (this.isAuthenticated && this.authInfo) {
-      try {
-        const { headers } = await this.getHelixHeaders();
-        const logins = channels.map((c) => c.login);
-        for (let i = 0; i < logins.length; i += 100) {
-          const slice = logins.slice(i, i + 100);
-          const queryParams = slice.map((l) => `user_login=${encodeURIComponent(l)}`).join('&');
-          if (!queryParams) continue;
-          const streamsRes = await fetch(`https://api.twitch.tv/helix/streams?${queryParams}`, { headers });
-          if (streamsRes.ok) {
-            const streamsData = await streamsRes.json();
-            const liveMap = new Map();
-            if (streamsData && Array.isArray(streamsData.data)) {
-              streamsData.data.forEach((s) => liveMap.set(s.user_login.toLowerCase(), s));
-            }
-
-            channels.forEach((ch) => {
-              const live = liveMap.get(ch.login.toLowerCase());
-              if (live) {
-                ch.isLive = true;
-                ch.viewerCount = live.viewer_count;
-                ch.gameName = live.game_name || 'Just Chatting';
-                ch.title = live.title || '';
-                ch.startedAt = live.started_at;
-                ch.thumbnailUrl = live.thumbnail_url
-                  ? live.thumbnail_url.replace('{width}', '440').replace('{height}', '248')
-                  : `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
-              } else if (ch.isLive === undefined) {
-                ch.isLive = false;
-                ch.viewerCount = 0;
-              }
-            });
+    // 4. Enrich live status, avatars, follower counts & stream titles via Twitch GQL (works with or without Helix token!)
+    try {
+      const logins = channels.map((c) => c.login);
+      const gqlMap = await this.fetchGqlUsers(logins);
+      channels.forEach((ch) => {
+        const g = gqlMap.get(ch.login.toLowerCase());
+        if (g) {
+          ch.id = ch.id || g.id;
+          ch.displayName = g.displayName || ch.displayName;
+          ch.avatarUrl = g.avatarUrl || '';
+          ch.followerCount = g.followerCount || 0;
+          ch.isLive = Boolean(g.isLive);
+          ch.viewerCount = g.viewerCount || 0;
+          ch.gameName = g.gameName || 'Just Chatting';
+          ch.title = g.title || '';
+          ch.startedAt = g.startedAt || null;
+          if (g.isLive) {
+            ch.thumbnailUrl = g.thumbnailUrl || `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch.login}-440x248.jpg`;
           }
+        } else if (ch.isLive === undefined) {
+          ch.isLive = false;
+          ch.viewerCount = 0;
         }
-      } catch (err) {
-        console.warn('[Twitch] Stream-Status abrufen fehlgeschlagen:', err.message);
-      }
+      });
+    } catch (err) {
+      console.warn('[Twitch] GQL Live-Status abrufen fehlgeschlagen:', err.message);
     }
 
     // Sort: Live channels first (by viewer count descending), then favorites, then alphabetical

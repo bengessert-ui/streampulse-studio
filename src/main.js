@@ -3,7 +3,7 @@ const path = require('path');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-const { startServer, registerWindowControllers, triggerEmergencyStop } = require('./server');
+const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus } = require('./server');
 const settingsManager = require('./settings-manager');
 const twitchManager = require('./twitch-client');
 
@@ -413,12 +413,17 @@ function updateStreamPiPWindow(settings) {
   }
 }
 
+function isOverlayWindowOpen() {
+  return Boolean(overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible());
+}
+
 function createOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     if (overlayWindow.isMinimized()) overlayWindow.restore();
     overlayWindow.show();
     overlayWindow.focus();
-    return;
+    if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(true);
+    return true;
   }
 
   const primaryDisplay = screen.getPrimaryDisplay();
@@ -471,9 +476,21 @@ function createOverlayWindow() {
     settingsManager.save({ overlayX: x, overlayY: y });
   });
 
+  overlayWindow.on('show', () => {
+    if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(true);
+  });
+
+  overlayWindow.on('hide', () => {
+    if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(false);
+  });
+
   overlayWindow.on('closed', () => {
     overlayWindow = null;
+    if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(false);
   });
+
+  if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(true);
+  return true;
 }
 
 function closeOverlayWindow() {
@@ -481,13 +498,17 @@ function closeOverlayWindow() {
     overlayWindow.close();
     overlayWindow = null;
   }
+  if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(false);
+  return false;
 }
 
 function toggleOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
     closeOverlayWindow();
+    return false;
   } else {
     createOverlayWindow();
+    return true;
   }
 }
 
@@ -669,6 +690,12 @@ function openAuthWindow(url, onTokenCaptured) {
 
 async function checkTwitchSessionCookies() {
   try {
+    const s = settingsManager.get();
+    // Überschreibe niemals einen bereits gültigen offiziellen Device/API-Token mit dem Web-Browser-Cookie!
+    if (s.authOAuthToken && s.authClientId && s.authClientId !== 'kimne78kx3ncx6brgo4mv6wki5h1ko') {
+      await twitchManager.validateToken(s.authOAuthToken).catch(() => {});
+      return;
+    }
     const userSession = session.fromPartition('persist:twitch_user');
     const cookies = await userSession.cookies.get({ domain: '.twitch.tv', name: 'auth-token' });
     if (cookies && cookies.length > 0 && cookies[0].value) {
@@ -689,6 +716,7 @@ registerWindowControllers({
   openOverlay: createOverlayWindow,
   closeOverlay: closeOverlayWindow,
   toggleOverlay: toggleOverlayWindow,
+  isOverlayOpen: isOverlayWindowOpen,
   toggleStreamPiP: toggleStreamPiPWindow,
   updateStreamPiP: updateStreamPiPWindow,
   updateOverlayWindow: updateOverlayWindowSettings,

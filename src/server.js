@@ -87,8 +87,13 @@ botManager.on('timerFired', (timerData) => broadcast('timerFired', timerData));
 statsManager.on('statsUpdated', (statsData) => broadcast('statsUpdated', statsData));
 obsManager.on('status', (obsStatus) => broadcast('obsStatus', obsStatus));
 
-// Start bot background interval timers
+// Start bot background interval timers & OBS auto-connect
 botManager.init();
+obsManager.init();
+
+function notifyOverlayStatus(isOpen) {
+  broadcast('overlayStatus', { open: Boolean(isOpen) });
+}
 
 twitchManager.on('chatMessage', (msg) => {
   recentMessages.push(msg);
@@ -99,11 +104,13 @@ twitchManager.on('chatMessage', (msg) => {
   // Update live stream statistics
   statsManager.recordMessage(msg);
 
+  const msgText = msg.originalText || msg.rawMessage || msg.message || '';
+
   // Check Soundboard triggers
-  soundboardManager.checkChatForTrigger(msg.message, msg);
+  soundboardManager.checkChatForTrigger(msgText, msg);
 
   // Check Bot commands
-  botManager.checkMessage(msg.message, msg);
+  botManager.checkMessage(msgText, msg);
 
   broadcast('chatMessage', msg);
 });
@@ -119,8 +126,9 @@ twitchManager.on('chatCleared', (info) => {
 
 app.get('/api/status', (req, res) => {
   res.json({
-    version: pkg.version || '2.5.0',
+    version: pkg.version || '3.2.0',
     ...twitchManager.getStatus(),
+    overlayOpen: windowControllers.isOverlayOpen ? windowControllers.isOverlayOpen() : false,
     clientsCount: wss.clients.size
   });
 });
@@ -229,13 +237,25 @@ app.get('/api/obs/status', (req, res) => {
 });
 
 app.post('/api/obs/connect', (req, res) => {
-  obsManager.connect();
-  res.json({ ok: true });
+  obsManager.connect(false);
+  res.json({ ok: true, status: obsManager.getStatus(), settings: settingsManager.get() });
 });
 
 app.post('/api/obs/disconnect', (req, res) => {
   obsManager.disconnect();
-  res.json({ ok: true });
+  res.json({ ok: true, status: obsManager.getStatus() });
+});
+
+app.post('/api/obs/auto-setup', async (req, res) => {
+  try {
+    const restartObs = req.body && req.body.restartObs !== undefined ? Boolean(req.body.restartObs) : true;
+    const result = await obsManager.autoSetupAndConnect(restartObs);
+    broadcast('settingsUpdated', settingsManager.get());
+    broadcast('obsStatus', obsManager.getStatus());
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/obs/scene', async (req, res) => {
@@ -615,12 +635,12 @@ app.get('/api/displays', (req, res) => {
 
 app.post('/api/overlay/toggle', (req, res) => {
   if (windowControllers.toggleOverlay) {
-    windowControllers.toggleOverlay();
-    return res.json({ ok: true, success: true });
+    const isOpen = windowControllers.toggleOverlay();
+    return res.json({ ok: true, success: true, open: Boolean(isOpen) });
   }
   if (windowControllers.openOverlay) {
     windowControllers.openOverlay();
-    return res.json({ ok: true, success: true });
+    return res.json({ ok: true, success: true, open: true });
   }
   res.json({ ok: false });
 });
@@ -628,7 +648,7 @@ app.post('/api/overlay/toggle', (req, res) => {
 app.post('/api/overlay/open', (req, res) => {
   if (windowControllers.openOverlay) {
     windowControllers.openOverlay();
-    return res.json({ ok: true, success: true });
+    return res.json({ ok: true, success: true, open: true });
   }
   res.json({ ok: false });
 });
@@ -637,7 +657,7 @@ app.post('/api/overlay/close', (req, res) => {
   if (windowControllers.closeOverlay) {
     windowControllers.closeOverlay();
   }
-  res.json({ ok: true, success: true });
+  res.json({ ok: true, success: true, open: false });
 });
 
 app.post('/api/popup/drag-mode', (req, res) => {
@@ -886,10 +906,11 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({
     type: 'init',
     data: {
-      version: pkg.version || '3.0.0',
+      version: pkg.version || '3.2.0',
       productName: pkg.productName || 'StreamPulse Studio',
       settings: settingsManager.get(),
       status: twitchManager.getStatus(),
+      overlayOpen: windowControllers.isOverlayOpen ? windowControllers.isOverlayOpen() : false,
       updateStatus: updateManager.getStatus(),
       soundboardSounds: soundboardManager.getAllSounds(),
       botCommands: botManager.getCommands(),
@@ -962,7 +983,8 @@ module.exports = {
   server,
   startServer,
   registerWindowControllers,
-  triggerEmergencyStop
+  triggerEmergencyStop,
+  notifyOverlayStatus
 };
 
 if (require.main === module) {

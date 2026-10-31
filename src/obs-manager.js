@@ -1,5 +1,8 @@
 const EventEmitter = require('events');
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
+const { exec } = require('child_process');
 const WebSocket = require('ws');
 const settingsManager = require('./settings-manager');
 
@@ -13,6 +16,11 @@ class ObsManager extends EventEmitter {
     this.isStreaming = false;
     this.isRecording = false;
     this.micMuted = false;
+    this.lastError = null;
+    this.obsConfigDetected = false;
+    this.obsNeedsRestart = false;
+    this.manualDisconnect = false;
+    this.autoConnectTimer = null;
     this.requestCallbacks = new Map();
   }
 
@@ -20,56 +28,159 @@ class ObsManager extends EventEmitter {
     return settingsManager.get();
   }
 
-  connect() {
+  getObsWebsocketConfigPath() {
+    const appData = process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming');
+    return path.join(appData, 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json');
+  }
+
+  /**
+   * Liest die lokale OBS-Studio WebSocket-Konfiguration aus %APPDATA%\obs-studio\plugin_config\obs-websocket\config.json,
+   * aktiviert server_enabled automatisch und übernimmt Passwort & Port falls noch nicht gesetzt.
+   */
+  syncWithObsPluginConfig(forceOverwritePassword = false) {
+    try {
+      const cfgPath = this.getObsWebsocketConfigPath();
+      if (!fs.existsSync(cfgPath)) {
+        return null;
+      }
+      const raw = fs.readFileSync(cfgPath, 'utf-8');
+      const cfg = JSON.parse(raw);
+      this.obsConfigDetected = true;
+
+      let modified = false;
+      if (cfg.server_enabled === false) {
+        cfg.server_enabled = true;
+        cfg.first_load = false;
+        modified = true;
+        this.obsNeedsRestart = true;
+      }
+
+      if (modified) {
+        try {
+          fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf-8');
+          console.log('[OBS] WebSocket-Server in OBS config.json automatisch aktiviert (server_enabled: true).');
+        } catch (writeErr) {
+          console.warn('[OBS] Konnte OBS config.json nicht schreiben:', writeErr.message);
+        }
+      }
+
+      const s = this.getSettings();
+      const updates = {};
+      if (cfg.server_port && (!s.obsPort || forceOverwritePassword)) {
+        updates.obsPort = Number(cfg.server_port) || 4455;
+      }
+      if (cfg.auth_required && cfg.server_password && (!s.obsPassword || forceOverwritePassword)) {
+        updates.obsPassword = String(cfg.server_password);
+      }
+      if (Object.keys(updates).length > 0) {
+        settingsManager.save(updates);
+      }
+
+      return cfg;
+    } catch (err) {
+      console.warn('[OBS] Konnte OBS WebSocket config.json nicht lesen:', err.message);
+      return null;
+    }
+  }
+
+  init() {
+    this.syncWithObsPluginConfig(false);
+    const s = this.getSettings();
+    if (s.obsAutoConnect !== false) {
+      setTimeout(() => this.connect(true), 800);
+    }
+    if (this.autoConnectTimer) clearInterval(this.autoConnectTimer);
+    this.autoConnectTimer = setInterval(() => {
+      const currentSettings = this.getSettings();
+      if (currentSettings.obsAutoConnect !== false && !this.connected && !this.manualDisconnect) {
+        this.connect(true);
+      }
+    }, 4500);
+  }
+
+  connect(silent = false) {
     if (this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN)) {
       return;
     }
 
+    if (!silent) {
+      this.manualDisconnect = false;
+    }
+
+    // Synchronisiere vor jedem Verbindungsaufbau mit OBS config.json (falls Passwort leer ist)
+    const obsCfg = this.syncWithObsPluginConfig(false);
+
     const s = this.getSettings();
-    let host = s.obsHost || '127.0.0.1';
-    if (host === 'localhost') host = '127.0.0.1';
-    const port = Number(s.obsPort) || 4455;
+    let host = (s.obsHost || '127.0.0.1').trim();
+    if (host === 'localhost' || !host) host = '127.0.0.1';
+    const port = Number(s.obsPort) || (obsCfg && Number(obsCfg.server_port)) || 4455;
     const url = `ws://${host}:${port}`;
 
-    this.lastError = null;
+    if (!silent) {
+      this.lastError = null;
+    }
 
+    let socket;
     try {
-      this.ws = new WebSocket(url);
+      socket = new WebSocket(url, { handshakeTimeout: 2500 });
+      this.ws = socket;
     } catch (err) {
-      console.warn('[OBS] Connection init error:', err.message);
-      this.lastError = `Verbindung fehlgeschlagen: ${err.message}`;
-      this.emit('status', this.getStatus());
+      if (!silent) {
+        this.lastError = `Verbindung fehlgeschlagen: ${err.message}`;
+        this.emit('status', this.getStatus());
+      }
       return;
     }
 
-    this.ws.on('open', () => {
-      console.log('[OBS] WebSocket connection opened to', url);
+    socket.on('open', () => {
+      console.log('[OBS] WebSocket verbunden mit', url);
       this.lastError = null;
+      this.obsNeedsRestart = false;
     });
 
-    this.ws.on('message', (data) => {
+    socket.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString());
-        this.handleMessage(msg);
+        this.handleMessage(msg, obsCfg);
       } catch (e) {
         console.error('[OBS] Message parse error:', e);
       }
     });
 
-    this.ws.on('close', () => {
+    socket.on('close', (code, reason) => {
+      const wasConnected = this.connected;
       this.connected = false;
-      this.emit('status', this.getStatus());
+      if (this.ws === socket) {
+        this.ws = null;
+      }
+      if (code === 4009) {
+        // Authentication failed -> Sync password from OBS config.json with forceOverwritePassword=true
+        this.syncWithObsPluginConfig(true);
+        this.lastError = 'OBS-Passwort wurde automatisch mit deiner lokalen OBS-Konfiguration synchronisiert. Verbinde erneut...';
+        this.emit('status', this.getStatus());
+        setTimeout(() => this.connect(true), 600);
+        return;
+      }
+      if (wasConnected || !silent) {
+        this.emit('status', this.getStatus());
+      }
     });
 
-    this.ws.on('error', (err) => {
-      console.warn('[OBS] Socket error:', err.message);
-      this.lastError = `OBS nicht erreichbar (${err.message}). Bitte prüfe in OBS unter 'Werkzeuge' > 'WebSocket-Servereinstellungen', ob der Server aktiviert ist (Port 4455).`;
+    socket.on('error', (err) => {
       this.connected = false;
-      this.emit('status', this.getStatus());
+      if (!silent) {
+        if (this.obsNeedsRestart) {
+          this.lastError = 'OBS WebSocket wurde automatisch aktiviert! Bitte klicke auf „1-Klick OBS Auto-Setup“ oder starte OBS kurz neu.';
+        } else {
+          this.lastError = `OBS noch nicht erreichbar (${err.code || err.message}). Sobald OBS Studio geöffnet ist, verbindet sich StreamPulse automatisch.`;
+        }
+        this.emit('status', this.getStatus());
+      }
     });
   }
 
   disconnect() {
+    this.manualDisconnect = true;
     if (this.ws) {
       try {
         this.ws.close();
@@ -77,17 +188,20 @@ class ObsManager extends EventEmitter {
       this.ws = null;
     }
     this.connected = false;
+    this.lastError = null;
     this.emit('status', this.getStatus());
   }
 
-  handleMessage(msg) {
+  handleMessage(msg, obsCfg) {
     // op 0: Hello from OBS
     if (msg.op === 0) {
-      this.handleHello(msg.d);
+      this.handleHello(msg.d, obsCfg);
     }
     // op 2: Identified (Handshake complete)
     else if (msg.op === 2) {
       this.connected = true;
+      this.lastError = null;
+      this.obsNeedsRestart = false;
       this.emit('status', this.getStatus());
       this.refreshSceneList();
       this.refreshStatus();
@@ -106,16 +220,14 @@ class ObsManager extends EventEmitter {
     }
   }
 
-  handleHello(data) {
+  handleHello(data, obsCfg) {
     const s = this.getSettings();
-    const password = s.obsPassword || '';
+    const password = s.obsPassword || (obsCfg && obsCfg.server_password) || '';
     let authString = undefined;
 
     if (data.authentication) {
       const { salt, challenge } = data.authentication;
-      // Step 1: sha256(password + salt) -> base64
       const secret = crypto.createHash('sha256').update(password + salt).digest('base64');
-      // Step 2: sha256(secret + challenge) -> base64
       authString = crypto.createHash('sha256').update(secret + challenge).digest('base64');
     }
 
@@ -124,7 +236,7 @@ class ObsManager extends EventEmitter {
       d: {
         rpcVersion: 1,
         authentication: authString,
-        eventSubscriptions: 33 // General + Scenes + Inputs + Stream/Record
+        eventSubscriptions: 33
       }
     };
 
@@ -221,7 +333,62 @@ class ObsManager extends EventEmitter {
     return this.isRecording;
   }
 
+  /**
+   * Aktiviert den OBS WebSocket-Server in %APPDATA%\obs-studio\plugin_config\obs-websocket\config.json,
+   * übernimmt Passwort & Port, und startet OBS Studio bei Bedarf automatisch neu, damit Port 4455 sofort aktiv ist.
+   */
+  async autoSetupAndConnect(restartObsIfRunning = true) {
+    this.manualDisconnect = false;
+    const cfg = this.syncWithObsPluginConfig(true);
+    settingsManager.save({ obsAutoConnect: true });
+
+    if (process.platform === 'win32' && restartObsIfRunning) {
+      await new Promise((resolve) => {
+        const psCmd = `
+          $portOpen = Get-NetTCPConnection -LocalPort 4455 -State Listen -ErrorAction SilentlyContinue;
+          if (-not $portOpen) {
+            $proc = Get-Process obs64 -ErrorAction SilentlyContinue | Select-Object -First 1;
+            $exePath = 'C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe';
+            if ($proc) {
+              if ($proc.Path) { $exePath = $proc.Path; }
+              Stop-Process -Name obs64 -Force -ErrorAction SilentlyContinue;
+              Start-Sleep -Milliseconds 1200;
+            }
+            $cfgFile = Join-Path $env:APPDATA 'obs-studio\\plugin_config\\obs-websocket\\config.json';
+            if (Test-Path $cfgFile) {
+              $json = Get-Content $cfgFile -Raw | ConvertFrom-Json;
+              $json.server_enabled = $true;
+              $json.first_load = $false;
+              $json | ConvertTo-Json -Depth 5 | Set-Content $cfgFile -Encoding UTF8;
+            }
+            if ($exePath -and (Test-Path $exePath)) {
+              $workDir = Split-Path -Parent $exePath;
+              try { Start-Process -FilePath $exePath -WorkingDirectory $workDir -ErrorAction Stop; } catch {}
+            }
+          }
+        `.replace(/\r?\n/g, ' ');
+        exec(`powershell -NoProfile -ExecutionPolicy Bypass -Command "${psCmd.replace(/"/g, '\\"')}"`, () => {
+          resolve();
+        });
+      });
+      this.obsNeedsRestart = false;
+      this.connect(false);
+      setTimeout(() => this.connect(true), 2500);
+      setTimeout(() => this.connect(true), 4500);
+    } else {
+      this.connect(false);
+    }
+
+    return {
+      ok: true,
+      configSynced: Boolean(cfg),
+      settings: settingsManager.get(),
+      status: this.getStatus()
+    };
+  }
+
   getStatus() {
+    const s = this.getSettings();
     return {
       connected: this.connected,
       currentScene: this.currentScene,
@@ -229,7 +396,10 @@ class ObsManager extends EventEmitter {
       isStreaming: this.isStreaming,
       isRecording: this.isRecording,
       micMuted: this.micMuted,
-      lastError: this.lastError
+      lastError: this.lastError,
+      autoConnect: s.obsAutoConnect !== false,
+      obsConfigDetected: this.obsConfigDetected,
+      obsNeedsRestart: this.obsNeedsRestart
     };
   }
 }

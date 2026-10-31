@@ -128,11 +128,11 @@ const DEFAULT_SETTINGS = {
   botTimers: [],
 
   // OBS Studio WebSocket Integration (v5)
-  obsEnabled: false,
+  obsEnabled: true,
   obsHost: '127.0.0.1',
   obsPort: 4455,
   obsPassword: '',
-  obsAutoConnect: false,
+  obsAutoConnect: true,
 
   // Übersetzer Einstellungen
   translateEnabled: true,
@@ -247,6 +247,43 @@ class SettingsManager {
         const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8');
         const parsed = JSON.parse(raw);
         this.settings = { ...DEFAULT_SETTINGS, ...parsed };
+
+        // Ensure channel is always in joinedChannels and activeChatTab is valid
+        const mainCh = String(this.settings.channel || 'crew_sun79').trim().toLowerCase();
+        const joined = Array.isArray(this.settings.joinedChannels) ? this.settings.joinedChannels.map((c) => String(c).trim().toLowerCase()).filter(Boolean) : [];
+        if (mainCh && !joined.includes(mainCh)) {
+          joined.unshift(mainCh);
+        }
+        this.settings.joinedChannels = Array.from(new Set(joined));
+
+        if (!this.settings.activeChatTab || (this.settings.activeChatTab !== 'all' && !this.settings.joinedChannels.includes(String(this.settings.activeChatTab).toLowerCase()))) {
+          this.settings.activeChatTab = 'all';
+        }
+        // If activeChatTab doesn't match the primary connected channel, default to 'all' so messages are never hidden on startup
+        if (this.settings.activeChatTab !== 'all' && this.settings.activeChatTab.toLowerCase() !== mainCh) {
+          this.settings.activeChatTab = 'all';
+        }
+
+        if (this.settings.obsHost === 'localhost' || !this.settings.obsHost) {
+          this.settings.obsHost = '127.0.0.1';
+        }
+        if (parsed.obsAutoConnect === undefined || parsed.obsAutoConnect === false) {
+          this.settings.obsAutoConnect = true;
+        }
+
+        // Recover official Helix token if web cookie overwrote it
+        if (this.settings.authClientId === 'kimne78kx3ncx6brgo4mv6wki5h1ko' && process.env.APPDATA) {
+          const legacyPath = path.join(process.env.APPDATA, 'Twitch Chat TTS', 'settings.json');
+          if (fs.existsSync(legacyPath)) {
+            try {
+              const leg = JSON.parse(fs.readFileSync(legacyPath, 'utf-8'));
+              if (leg.authOAuthToken && leg.authClientId && leg.authClientId !== 'kimne78kx3ncx6brgo4mv6wki5h1ko') {
+                this.settings.authOAuthToken = leg.authOAuthToken;
+                this.settings.authClientId = leg.authClientId;
+              }
+            } catch (e) {}
+          }
+        }
       } else {
         this.save();
       }
