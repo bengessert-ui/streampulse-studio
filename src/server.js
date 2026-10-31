@@ -568,7 +568,8 @@ app.post('/api/update/download', async (req, res) => {
 app.post('/api/update/install', (req, res) => {
   try {
     const filePath = req.body && req.body.filePath;
-    updateManager.applyUpdate(filePath);
+    const silent = Boolean(req.body && req.body.silent);
+    updateManager.applyUpdate(filePath, silent);
     res.json({ ok: true });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });

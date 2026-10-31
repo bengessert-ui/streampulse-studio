@@ -164,7 +164,7 @@ class UpdateManager extends EventEmitter {
               releaseName: release.name || latestTag,
               releaseNotes: release.body || '',
               publishedAt: release.published_at,
-              downloadUrl: downloadUrl || release.html_url,
+              downloadUrl: downloadUrl || '',
               assetName,
               assetSize,
               htmlUrl: release.html_url
@@ -276,18 +276,34 @@ class UpdateManager extends EventEmitter {
   }
 
   // DOWNLOAD AND INSTALLATION
-  downloadUpdate(downloadUrl = null, targetPath = null) {
+  async downloadUpdate(downloadUrl = null, targetPath = null) {
     if (this.downloading) {
-      return Promise.reject(new Error('Ein Download läuft bereits.'));
+      const err = new Error('Ein Download läuft bereits.');
+      this.broadcast('updateError', { error: err.message });
+      throw err;
     }
-    const finalUrl = downloadUrl || (this.cachedUpdate && this.cachedUpdate.downloadUrl);
-    if (!finalUrl) {
-      return Promise.reject(new Error('Keine Download-URL für das Update vorhanden.'));
+
+    let finalUrl = downloadUrl || (this.cachedUpdate && this.cachedUpdate.downloadUrl);
+    if (!finalUrl || typeof finalUrl !== 'string' || !finalUrl.startsWith('http')) {
+      try {
+        const freshCheck = await this.checkForUpdates(true);
+        if (freshCheck && freshCheck.downloadUrl) {
+          finalUrl = freshCheck.downloadUrl;
+        }
+      } catch (e) {
+        // ignore check error here, handled below
+      }
+    }
+
+    if (!finalUrl || typeof finalUrl !== 'string' || !finalUrl.startsWith('http')) {
+      const err = new Error('Keine gültige Download-URL (.exe) für dieses Release gefunden.');
+      this.broadcast('updateError', { error: err.message });
+      throw err;
     }
 
     const savePath =
       targetPath ||
-      path.join(os.tmpdir(), `Twitch-Chat-TTS-Setup-${Date.now()}.exe`);
+      path.join(os.tmpdir(), `StreamPulse-Studio-Setup-${Date.now()}.exe`);
 
     this.downloading = true;
     this.downloadProgress = 0;
@@ -299,6 +315,14 @@ class UpdateManager extends EventEmitter {
         this.broadcast('updateProgress', progress);
       })
         .then(() => {
+          let statSize = 0;
+          try {
+            statSize = fs.statSync(savePath).size;
+          } catch (e) {}
+          if (statSize < 102400) {
+            try { fs.unlinkSync(savePath); } catch (e) {}
+            throw new Error('Heruntergeladene Datei ist unvollständig oder keine gültige Setup-Datei.');
+          }
           this.downloading = false;
           this.downloadProgress = 100;
           this.downloadedFilePath = savePath;
@@ -391,23 +415,58 @@ class UpdateManager extends EventEmitter {
     });
   }
 
-  applyUpdate(installerPath = null) {
+  applyUpdate(installerPath = null, silent = false) {
     const file = installerPath || this.downloadedFilePath;
     if (!file || !fs.existsSync(file)) {
       throw new Error('Keine heruntergeladene Installationsdatei gefunden.');
     }
 
     try {
-      const child = spawn(file, [], {
-        detached: true,
-        stdio: 'ignore'
-      });
-      child.unref();
+      if (process.platform === 'win32') {
+        const batPath = path.join(os.tmpdir(), `streampulse-updater-${Date.now()}.bat`);
+        const installedExe = path.join(
+          process.env.LOCALAPPDATA || '',
+          'Programs',
+          'streampulse-studio',
+          'StreamPulse Studio.exe'
+        );
+        const batLines = [
+          '@echo off',
+          'timeout /t 2 /nobreak >nul',
+          'taskkill /F /IM "StreamPulse Studio.exe" >nul 2>&1',
+          'taskkill /F /IM "StreamPulse-Studio-Portable.exe" >nul 2>&1',
+          'timeout /t 1 /nobreak >nul'
+        ];
+
+        if (silent) {
+          batLines.push(`start "" /wait "${file}" /S`);
+          batLines.push('timeout /t 1 /nobreak >nul');
+          batLines.push(`if exist "${installedExe}" start "" "${installedExe}"`);
+        } else {
+          batLines.push(`start "" "${file}"`);
+        }
+
+        batLines.push('del "%~f0" >nul 2>&1');
+        fs.writeFileSync(batPath, batLines.join('\r\n'), 'utf8');
+
+        const child = spawn('cmd.exe', ['/c', batPath], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+      } else {
+        const child = spawn(file, silent ? ['/S'] : [], {
+          detached: true,
+          stdio: 'ignore'
+        });
+        child.unref();
+      }
 
       if (typeof this.quitCallback === 'function') {
-        setTimeout(this.quitCallback, 800);
+        setTimeout(this.quitCallback, 450);
       } else {
-        setTimeout(() => process.exit(0), 800);
+        setTimeout(() => process.exit(0), 450);
       }
       return { ok: true };
     } catch (err) {

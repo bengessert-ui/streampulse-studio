@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.3.2 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.4.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +20,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge">v3.3.2</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.4.0</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -46,6 +46,9 @@
       <button id="quickPopupToggleBtn" class="top-btn active" title="Bildschirm-Popups aktivieren / deaktivieren">🔔 Popups: AN</button>
       <button type="button" id="topbarStreamPopupBtn" class="top-btn stream-pip-btn" title="Stream-Popup (Mini PiP-Player) öffnen / schließen">
         📺 Stream-Popup
+      </button>
+      <button type="button" id="topbarUpdateBtn" class="top-btn" title="Update- &amp; Installations-Assistent öffnen">
+        <span id="topbarUpdateIcon">🔄</span> <span id="topbarVersionText">Updates</span>
       </button>
       <button id="toggleOverlayBtn" class="top-btn primary" title="Chat-Overlay öffnen / schließen">💬 Overlay öffnen</button>
     </div>
@@ -135,7 +138,7 @@
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.2</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.4.0</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2071,10 +2074,26 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.3.1 -->
+          <!-- RELEASE v3.4.0 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.3.1 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.4.0 (Aktuell)</div>
+              <span class="changelog-date">31. Oktober 2026</span>
+            </div>
+            <h3>🚀 Neues Custom Update-Center, Auto-Installer Fix, Topbar Stream-Tabs &amp; Discord Soundboard</h3>
+            <ul class="changelog-list">
+              <li>🔄 <strong>Repariertes Custom Update- &amp; Setup-Fenster:</strong> Komplett überarbeitetes Update-Modal mit sauberer 3-Stufen-Pipeline, direkter Live-Prüfung im Fenster, Echtzeit-Downloadbalken und automatischer Weiterleitung zur Installation.</li>
+              <li>🛠️ <strong>NSIS Installer &amp; Auto-Update Fix:</strong> Behebt den Fehler, bei dem sich der Windows-Installer durch einen Prozessbaum-Kill (<code>taskkill /T</code>) selbst beendet hat. Updates werden nun über einen entkoppelten Updater-Runner zuverlässig installiert (wahlweise klassisch oder als 1-Klick Silent-Update mit Auto-Neustart).</li>
+              <li>📑 <strong>Topbar Stream- &amp; Chat-Tabs + Stream-Popup:</strong> Alle offenen Kanal-Tabs (inkl. Live-Punkt &amp; Schnellwechsel) sowie der <code>📺 Stream-Popup</code> Button sind nun direkt oben in der Kopfzeile erreichbar.</li>
+              <li>🎙️ <strong>Discord &amp; Virtual Cable Soundboard-Routing:</strong> Soundboard-Sounds können parallel über ein zweites Ausgabegerät (z.B. VB-Cable) direkt ins Discord-Mikrofon eingespeist werden.</li>
+              <li>🔊 <strong>Übersichtliche Soundboard-Karten &amp; Exakter Stream-Timer:</strong> Deutlich sichtbare Sound-Namen &amp; Chat-Trigger auf allen 75+ Karten sowie exakter Uptime-Check für den eigenen Kanal.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.3.1 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.3.1</div>
               <span class="changelog-date">31. Oktober 2026</span>
             </div>
             <h3>⚡ Sofortige Soundboard-Anzeige (75+ Sounds), Auswahlschutz &amp; Event-Listener Hotfix</h3>
@@ -2178,7 +2197,7 @@
             <p>Programmversion, System-Architektur, 1-Klick Auto-Installer und Feature-Übersicht.</p>
           </div>
           <div class="header-actions">
-            <button type="button" id="openUpdatePreviewBtn" class="btn secondary" title="Öffnet das neue Update- &amp; Installationsfenster als interaktive Vorschau">✨ Installations-Fenster Vorschau</button>
+            <button type="button" id="openUpdatePreviewBtn" class="btn secondary" title="Öffnet das interaktive Update- &amp; Installations-Fenster">🚀 Update-Fenster öffnen</button>
             <button type="button" id="infoCheckUpdateBtn" class="btn primary">🔄 Nach Updates suchen</button>
           </div>
         </div>
@@ -2192,16 +2211,16 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.2.0</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.4.0</span>
               </div>
-              <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 35+ Soundboard &amp; Live-Regie.</p>
+              <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 75+ Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
                 <span class="info-tag-pill" id="infoAppStatusBadge">✅ Auf dem neuesten Stand</span>
-                <span class="info-tag-pill">🔊 35+ Real Soundboard</span>
+                <span class="info-tag-pill">🔊 75+ Real Soundboard</span>
+                <span class="info-tag-pill">🎙️ Discord Audio-Routing</span>
                 <span class="info-tag-pill">⚡ Edge Neural TTS</span>
                 <span class="info-tag-pill">🤖 Chat-Bot &amp; Timer</span>
                 <span class="info-tag-pill">🎬 OBS Auto-Sync</span>
-                <span class="info-tag-pill">⌨️ In-Game Hotkeys</span>
               </div>
             </div>
           </div>
@@ -2288,11 +2307,11 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.2.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.4.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
-                <button type="button" id="infoOpenInstallerPreviewBtn" class="btn primary">✨ Update-Fenster ansehen</button>
+                <button type="button" id="infoOpenInstallerPreviewBtn" class="btn primary">🚀 Update-Fenster öffnen</button>
               </div>
             </div>
           </div>
@@ -2442,43 +2461,47 @@
         <div class="update-modal-glow-orb"></div>
         <div class="update-modal-header">
           <div class="update-modal-logo-wrap">
-            <img src="icon.svg" alt="StreamPulse" style="width:42px;height:42px;">
+            <img src="icon.svg" alt="StreamPulse" style="width:42px;height:42px;" onerror="this.onerror=null; this.src='icon.png';">
           </div>
-          <div style="flex:1;">
-            <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-INSTALLER</div>
+          <div class="update-modal-title-col">
+            <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.2.0</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.4.0</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">v3.2.0</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.4.0</span>
+              <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>
-          <button type="button" id="closeUpdateModalXBtn" class="stream-close-mini" title="Schließen">✕</button>
+          <button type="button" id="closeUpdateModalXBtn" class="update-modal-close-x" title="Schließen">✕</button>
         </div>
 
         <!-- 3-STEP INSTALLER WIZARD BAR -->
         <div class="modal-installer-steps">
           <div class="m-step active" id="modalStep1">
-            <span class="m-step-dot">✓</span>
-            <span>1. Release-Check</span>
+            <span class="m-step-dot">1</span>
+            <span class="m-step-label">Release-Check</span>
           </div>
           <div class="m-step-line"></div>
           <div class="m-step" id="modalStep2">
             <span class="m-step-dot">2</span>
-            <span>2. Paket-Download</span>
+            <span class="m-step-label">Paket-Download</span>
           </div>
           <div class="m-step-line"></div>
           <div class="m-step" id="modalStep3">
             <span class="m-step-dot">3</span>
-            <span>3. Setup &amp; Neustart</span>
+            <span class="m-step-label">Setup &amp; Neustart</span>
           </div>
         </div>
       </div>
 
       <div class="update-modal-body">
-        <p class="hint" id="updateModalSummary">Das Update wird im Hintergrund geladen und aktualisiert deine Installation vollautomatisch, während alle deine Einstellungen, Favoriten und Sounds erhalten bleiben.</p>
+        <p class="hint" id="updateModalSummary">Updates werden direkt von GitHub geladen und aktualisieren deine Installation nahtlos. Alle deine Einstellungen, Kanäle, Sounds und Bot-Befehle bleiben zu 100% erhalten.</p>
         <div class="update-changelog-box" id="updateChangelogBox">
-          <strong>✨ Release-Highlights &amp; Neuerungen:</strong>
+          <div class="update-changelog-header-row">
+            <strong>✨ Release-Highlights &amp; Neuerungen:</strong>
+            <button type="button" id="modalCheckUpdateNowBtn" class="mini-tag-btn" title="Jetzt live auf GitHub nach einer neuen Version suchen">🔄 Jetzt nach Update suchen</button>
+          </div>
           <div class="changelog-content" id="updateChangelogContent">Lädt Changelog...</div>
         </div>
 
@@ -2496,9 +2519,10 @@
 
       <div class="modal-actions update-modal-actions">
         <button type="button" id="closeUpdateModalBtn" class="btn secondary">Schließen</button>
-        <button type="button" id="simulateUpdateDemoBtn" class="btn secondary" title="Simuliert den Download- &amp; Installations-Ablauf als Vorschau">⚡ Demo-Durchlauf testen</button>
+        <button type="button" id="simulateUpdateDemoBtn" class="btn secondary" title="Simuliert den Download- &amp; Installations-Ablauf als interaktive Vorschau">✨ Demo-Ablauf testen</button>
         <button type="button" id="startUpdateDownloadBtn" class="btn primary">⬇️ Jetzt herunterladen &amp; installieren</button>
-        <button type="button" id="finishUpdateInstallBtn" class="btn accent" style="display:none;">🔄 Jetzt neu starten &amp; abschließen</button>
+        <button type="button" id="finishUpdateInstallBtn" class="btn accent" style="display:none;">🚀 Setup-Assistent starten</button>
+        <button type="button" id="finishUpdateSilentBtn" class="btn primary" style="display:none;" title="Installiert das Update automatisch im Hintergrund und startet StreamPulse Studio neu">⚡ Schnell-Installation (Auto-Neustart)</button>
       </div>
     </div>
   </div>
