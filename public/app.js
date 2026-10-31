@@ -63,7 +63,7 @@ function switchToTab(tabId) {
   } else if (tabId === 'tab-info') {
     refreshInfoTab();
   } else if (tabId === 'tab-soundboard') {
-    renderSoundboard();
+    refreshSoundboardTab();
   } else if (tabId === 'tab-bot') {
     refreshBotTab();
   } else if (tabId === 'tab-stats') {
@@ -573,7 +573,7 @@ function populateSettingsUI(s) {
   }
 
   // Rollen & Berechtigungen & Anti-Spam
-  setVal('ttsAllowedRolesSelect', s.ttsAllowedRoles || 'all');
+  setVal('botTtsAllowedRolesSelect', s.ttsAllowedRoles || 'all');
   setVal('ttsMaxPerUserPerMinuteInput', s.ttsMaxPerUserPerMinute || 0);
   setCheck('ttsChannelPointsOnlyToggle', !!s.ttsChannelPointsOnly);
   setVal('ttsChannelPointsRewardTitleInput', s.ttsChannelPointsRewardTitle || '');
@@ -1839,25 +1839,37 @@ async function executeUpdateInstall() {
 // ==========================================================================
 
 // --- SOUNDBOARD CONTROLLER ---
-let allSoundboardSounds = [];
+let allSoundboardSounds = Array.isArray(window.DEFAULT_BUILTIN_SOUNDS) ? [...window.DEFAULT_BUILTIN_SOUNDS] : [];
 let currentSoundCat = 'all';
 let currentSoundSearch = '';
 
 function renderSoundboard(sounds = allSoundboardSounds, cat = currentSoundCat, query = currentSoundSearch) {
   if (Array.isArray(sounds) && sounds.length > 0) {
     allSoundboardSounds = sounds;
+  } else if ((!allSoundboardSounds || allSoundboardSounds.length === 0) && Array.isArray(window.DEFAULT_BUILTIN_SOUNDS)) {
+    allSoundboardSounds = [...window.DEFAULT_BUILTIN_SOUNDS];
   }
   const grid = document.getElementById('soundboardGrid');
   if (!grid) return;
 
   const q = String(query || '').toLowerCase().trim();
   const filtered = allSoundboardSounds.filter((s) => {
-    const matchesCat = cat === 'all' || s.category === cat;
+    let matchesCat = false;
+    if (cat === 'all') matchesCat = true;
+    else if (cat === 'meme') matchesCat = s.category === 'meme';
+    else if (cat === 'gaming') matchesCat = s.category === 'gaming' || s.category === 'retro';
+    else if (cat === 'twitch') matchesCat = s.category === 'twitch' || s.category === 'alert';
+    else if (cat === 'anime') matchesCat = s.category === 'anime';
+    else if (cat === 'sfx') matchesCat = s.category === 'sfx';
+    else if (cat === 'custom') matchesCat = Boolean(s.isCustom || s.category === 'custom');
+    else matchesCat = s.category === cat;
+
     if (!matchesCat) return false;
     if (!q) return true;
     const nameMatch = (s.name || '').toLowerCase().includes(q);
     const triggerMatch = Array.isArray(s.triggers) && s.triggers.some((t) => t.toLowerCase().includes(q));
-    return nameMatch || triggerMatch;
+    const descMatch = (s.description || '').toLowerCase().includes(q);
+    return nameMatch || triggerMatch || descMatch;
   });
 
   if (filtered.length === 0) {
@@ -1903,14 +1915,16 @@ function renderSoundboard(sounds = allSoundboardSounds, cat = currentSoundCat, q
 async function refreshSoundboardTab() {
   try {
     const res = await fetch('/api/soundboard/sounds');
-    const data = await res.json();
-    if (Array.isArray(data)) {
-      allSoundboardSounds = data;
-      renderSoundboard();
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        allSoundboardSounds = data;
+      }
     }
   } catch (e) {
     console.warn('Soundboard load error:', e);
   }
+  renderSoundboard();
 }
 
 // --- BOT & COMMANDS CONTROLLER ---
@@ -3322,38 +3336,15 @@ function bindUIEvents() {
     showToast('Abgemeldet');
   });
 
-  // Mod Center Buttons
-  document.getElementById('modClearChatBtn').addEventListener('click', async () => {
-    const res = await fetch('/api/mod/clear', { method: 'POST' });
-    if (res.ok) showToast('🧹 Chat geleert!', '#10b981');
-    else showToast('Fehler: Bist du angemeldet und Mod?', '#ef4444');
-  });
-  document.getElementById('modSlowOnBtn').addEventListener('click', () => runModAction('slow', { seconds: 10 }));
-  document.getElementById('modSlowOffBtn').addEventListener('click', () => runModAction('slowoff'));
-  document.getElementById('modFollowersOnBtn').addEventListener('click', () => runModAction('followers', { duration: '10m' }));
-  document.getElementById('modFollowersOffBtn').addEventListener('click', () => runModAction('followersoff'));
-  document.getElementById('modSubsOnBtn').addEventListener('click', () => runModAction('subscribers'));
-  document.getElementById('modSubsOffBtn').addEventListener('click', () => runModAction('subscribersoff'));
-  document.getElementById('modEmoteOnBtn').addEventListener('click', () => runModAction('emoteonly'));
-  document.getElementById('modEmoteOffBtn').addEventListener('click', () => runModAction('emoteonlyoff'));
-
-  document.getElementById('sendAnnounceBtn').addEventListener('click', () => {
-    const msg = document.getElementById('announceTextInput').value.trim();
-    const color = document.getElementById('announceColorSelect').value;
-    if (!msg) return;
-    runModAction('announce', { message: msg, color });
-    document.getElementById('announceTextInput').value = '';
-  });
-
-  document.getElementById('sendShoutoutBtn').addEventListener('click', () => {
-    const u = document.getElementById('shoutoutUserInput').value.trim();
-    if (!u) return;
-    runModAction('shoutout', { username: u });
-    document.getElementById('shoutoutUserInput').value = '';
-  });
-
   // Filters & Translator
-  document.getElementById('ttsAllowedRolesSelect').addEventListener('change', (e) => saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true));
+  const rolesFilterSel = document.getElementById('ttsAllowedRolesSelect');
+  if (rolesFilterSel) {
+    rolesFilterSel.addEventListener('change', (e) => {
+      saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true);
+      const other = document.getElementById('botTtsAllowedRolesSelect');
+      if (other) other.value = e.target.value;
+    });
+  }
   document.getElementById('minLengthInput').addEventListener('change', (e) => saveSettingsPatch({ minLength: Number(e.target.value) }, true));
   document.getElementById('maxLengthInput').addEventListener('change', (e) => saveSettingsPatch({ maxLength: Number(e.target.value) }, true));
   document.getElementById('userCooldownInput').addEventListener('change', (e) => saveSettingsPatch({ userCooldownSeconds: Number(e.target.value) }, true));
@@ -4390,9 +4381,13 @@ function bindUIEvents() {
   }
 
   // Rollen & Anti-Spam
-  const allowedRolesSelect = document.getElementById('ttsAllowedRolesSelect');
+  const allowedRolesSelect = document.getElementById('botTtsAllowedRolesSelect');
   if (allowedRolesSelect) {
-    allowedRolesSelect.addEventListener('change', (e) => saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true));
+    allowedRolesSelect.addEventListener('change', (e) => {
+      saveSettingsPatch({ ttsAllowedRoles: e.target.value }, true);
+      const other = document.getElementById('ttsAllowedRolesSelect');
+      if (other) other.value = e.target.value;
+    });
   }
   const maxPerUserMin = document.getElementById('ttsMaxPerUserPerMinuteInput');
   if (maxPerUserMin) {
@@ -5177,5 +5172,6 @@ setInterval(async () => {
 
 loadVoices();
 loadFollowedChannels();
+refreshSoundboardTab();
 bindUIEvents();
 connectWebSocket();

@@ -124,7 +124,7 @@
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.1</span>
       </button>
 
       <div class="sidebar-footer">
@@ -1158,7 +1158,7 @@
             <div class="form-row-2">
               <div class="form-group">
                 <label>TTS-Berechtigung</label>
-                <select id="ttsAllowedRolesSelect">
+                <select id="botTtsAllowedRolesSelect">
                   <option value="all">Jeder Zuschauer im Chat</option>
                   <option value="followers_only">Nur Follower</option>
                   <option value="subs_vips_mods">Nur Abonnenten (Subs) &amp; VIPs</option>
@@ -2009,10 +2009,24 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.3.0 -->
+          <!-- RELEASE v3.3.1 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.3.0 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.3.1 (Aktuell)</div>
+              <span class="changelog-date">31. Oktober 2026</span>
+            </div>
+            <h3>⚡ Sofortige Soundboard-Anzeige (75+ Sounds), Auswahlschutz &amp; Event-Listener Hotfix</h3>
+            <ul class="changelog-list">
+              <li>🔊 <strong>Sofortige Soundboard-Anzeige:</strong> Alle 75+ Sounds sind nun fest im Client gebündelt und erscheinen sofort beim Öffnen der App – ohne Wartezeit oder leere Zustände.</li>
+              <li>🎯 <strong>Vollständige Auswahl aller Dropdowns &amp; Optionen:</strong> Ein veralteter Mod-Listener hat zuvor die Initialisierung von Menüs blockiert. Alle Dropdowns (Stimmen, Themes, Schriftarten, Filter, Rollen) lassen sich nun wieder reibungslos auswählen und speichern.</li>
+              <li>🎮 <strong>Optimierte Sound-Kategorien:</strong> Gaming &amp; Retro sowie Twitch &amp; Alerts werden nun perfekt gefiltert und abgedeckt.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.3.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.3.0</div>
               <span class="changelog-date">31. Oktober 2026</span>
             </div>
             <h3>🛡️ Eigenständiges Mod-Center, OBS Master-Regie &amp; Telemetrie, Twitch Aktivitäts-Feed &amp; 75+ Sounds</h3>
@@ -2488,6 +2502,7 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="default-sounds.js"></script>
   <script src="sound-engine.js"></script>
   <script src="app.js"></script>
 </body>
