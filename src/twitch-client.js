@@ -1093,12 +1093,12 @@ class TwitchManager extends EventEmitter {
       }
     } catch (e) {}
 
-    // Fallback via Twitch GQL (prüft Live-Status für den aktuell verbundenen Kanal oder eigenen Kanal)
+    // Fallback via Twitch GQL (prüft Live-Status NUR für den eigenen Broadcaster-Kanal)
     const settings = settingsManager.get();
-    const targetLogin = extractChannelName(this.currentChannel || (this.authInfo && this.authInfo.login) || settings.channel || settings.authUsername || '');
-    if (!targetLogin) return null;
-    const gqlMap = await this.fetchGqlUsers([targetLogin]);
-    const u = gqlMap.get(targetLogin.toLowerCase());
+    const ownLogin = extractChannelName((this.authInfo && this.authInfo.login) || settings.authUsername || settings.broadcasterLogin || '');
+    if (!ownLogin) return null;
+    const gqlMap = await this.fetchGqlUsers([ownLogin]);
+    const u = gqlMap.get(ownLogin.toLowerCase());
     if (!u || !u.isLive) return null;
     return {
       is_live: true,

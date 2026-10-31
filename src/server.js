@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const net = require('net');
 const { WebSocketServer, WebSocket } = require('ws');
 const path = require('path');
 const pkg = require('../package.json');
@@ -474,11 +475,17 @@ app.get('/api/emotes', (req, res) => {
 });
 
 // Stream PiP Floating Window
+app.get('/api/stream/pip-status', (req, res) => {
+  const isOpen = windowControllers.isStreamPiPOpen ? windowControllers.isStreamPiPOpen() : false;
+  res.json({ ok: true, open: isOpen });
+});
+
 app.post('/api/stream/toggle-pip', (req, res) => {
   const channel = (req.body && req.body.channel) || twitchManager.currentChannel || 'crew_sun79';
   if (windowControllers.toggleStreamPiP) {
     const isOpen = windowControllers.toggleStreamPiP(channel);
-    return res.json({ ok: true, open: isOpen });
+    broadcast('streamPipStatus', { isOpen, channel });
+    return res.json({ ok: true, open: isOpen, channel });
   }
   res.json({ ok: false });
 });
@@ -1068,39 +1075,43 @@ if (initialSettings.autoCheckUpdates !== false) {
   }, 3500);
 }
 
-function startServer(preferredPort = DEFAULT_PORT) {
-  return new Promise((resolve, reject) => {
-    let port = preferredPort;
-
-    const tryListen = (p) => {
-      const onError = (err) => {
-        server.removeListener('error', onError);
-        if (err.code === 'EADDRINUSE') {
-          console.warn(`[Twitch TTS] Port ${p} ist belegt. Weiche automatisch auf nächsten freien Port aus...`);
-          try {
-            server.close();
-          } catch (e) {}
-          if (p > 0 && p < preferredPort + 20) {
-            setTimeout(() => tryListen(p + 1), 60);
-          } else {
-            setTimeout(() => tryListen(0), 60);
-          }
-        } else {
-          reject(err);
-        }
-      };
-
-      server.once('error', onError);
-      server.listen(p, '127.0.0.1', () => {
-        server.removeListener('error', onError);
-        const actualPort = server.address().port;
-        console.log(`[Twitch TTS] Server läuft erfolgreich auf http://127.0.0.1:${actualPort}`);
-        resolve(actualPort);
+function findFreePort(startPort) {
+  return new Promise((resolve) => {
+    const tester = net.createServer();
+    tester.once('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.warn(`[Twitch TTS] Port ${startPort} ist belegt. Prüfe Port ${startPort + 1}...`);
+        resolve(findFreePort(startPort + 1));
+      } else {
+        resolve(startPort);
+      }
+    });
+    tester.once('listening', () => {
+      tester.close(() => {
+        resolve(startPort);
       });
-    };
-
-    tryListen(port);
+    });
+    tester.listen(startPort, '127.0.0.1');
   });
+}
+
+async function startServer(preferredPort = DEFAULT_PORT) {
+  const freePort = await findFreePort(preferredPort);
+  return new Promise((resolve, reject) => {
+    server.once('error', (err) => {
+      console.error('[Twitch TTS] Server Listen Fehler:', err);
+      reject(err);
+    });
+    server.listen(freePort, '127.0.0.1', () => {
+      const actualPort = server.address().port;
+      console.log(`[Twitch TTS] Server läuft erfolgreich auf http://127.0.0.1:${actualPort}`);
+      resolve(actualPort);
+    });
+  });
+}
+
+function notifyStreamPipStatus(isOpen, channel = '') {
+  broadcast('streamPipStatus', { isOpen, channel });
 }
 
 module.exports = {
@@ -1109,7 +1120,8 @@ module.exports = {
   startServer,
   registerWindowControllers,
   triggerEmergencyStop,
-  notifyOverlayStatus
+  notifyOverlayStatus,
+  notifyStreamPipStatus
 };
 
 if (require.main === module) {

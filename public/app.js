@@ -572,6 +572,17 @@ function populateSettingsUI(s) {
     window.soundEngine.setVolume((s.soundboardVolume ?? 80) / 100);
   }
 
+  // Discord & Virtual Audio Routing
+  setCheck('discordAudioRoutingToggle', !!s.discordAudioRouting);
+  const discordGroup = document.getElementById('discordRoutingSettingsGroup');
+  if (discordGroup) discordGroup.style.display = s.discordAudioRouting ? 'block' : 'none';
+  setVal('discordVolumeSlider', s.discordVolume ?? 80);
+  setText('discordVolumeVal', `${s.discordVolume ?? 80}%`);
+  if (window.soundEngine) {
+    window.soundEngine.setDiscordRouting(!!s.discordAudioRouting, s.discordAudioDeviceId || '', (s.discordVolume ?? 80) / 100);
+  }
+  loadAudioDevices();
+
   // Rollen & Berechtigungen & Anti-Spam
   setVal('botTtsAllowedRolesSelect', s.ttsAllowedRoles || 'all');
   setVal('ttsMaxPerUserPerMinuteInput', s.ttsMaxPerUserPerMinute || 0);
@@ -658,68 +669,119 @@ function applySidebarWidth(w, save = false) {
 // MULTI-CHANNEL TABS & STREAM HELPER
 function renderChatTabs(channels, activeTab = 'all') {
   const bar = document.getElementById('chatTabsBar');
-  if (!bar) return;
+  const topbar = document.getElementById('topbarChatTabs');
 
-  bar.innerHTML = '';
+  if (bar) {
+    bar.innerHTML = '';
 
-  // All Channels Tab
-  const allBtn = document.createElement('button');
-  allBtn.type = 'button';
-  allBtn.className = `channel-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
-  allBtn.dataset.tabChannel = 'all';
-  allBtn.textContent = '🌟 Alle';
-  allBtn.addEventListener('click', () => switchChatTab('all'));
-  bar.appendChild(allBtn);
+    // All Channels Tab
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = `channel-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
+    allBtn.dataset.tabChannel = 'all';
+    allBtn.textContent = '🌟 Alle';
+    allBtn.addEventListener('click', () => switchChatTab('all'));
+    bar.appendChild(allBtn);
 
-  // Individual Channel Tabs
-  channels.forEach((ch) => {
-    const clean = cleanChannelInput(ch);
-    if (!clean) return;
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
-    tab.dataset.tabChannel = clean;
+    // Individual Channel Tabs
+    channels.forEach((ch) => {
+      const clean = cleanChannelInput(ch);
+      if (!clean) return;
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
+      tab.dataset.tabChannel = clean;
 
-    const span = document.createElement('span');
-    span.textContent = `#${clean}`;
-    tab.appendChild(span);
+      const span = document.createElement('span');
+      span.textContent = `#${clean}`;
+      tab.appendChild(span);
 
-    // If more than 1 channel, allow removing tab
-    if (channels.length > 1) {
-      const closeSpan = document.createElement('span');
-      closeSpan.className = 'close-tab-x';
-      closeSpan.textContent = '✕';
-      closeSpan.title = `Kanal #${clean} verlassen`;
-      closeSpan.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await partChannelTab(clean);
-      });
-      tab.appendChild(closeSpan);
-    }
-
-    tab.addEventListener('click', () => switchChatTab(clean));
-    bar.appendChild(tab);
-  });
-
-  // Re-append add button
-  const addBtn = document.createElement('button');
-  addBtn.type = 'button';
-  addBtn.id = 'addChatTabBtn';
-  addBtn.className = 'add-tab-btn';
-  addBtn.title = 'Weiteren Kanal als Tab hinzufügen';
-  addBtn.textContent = '➕ Tab';
-  addBtn.addEventListener('click', () => {
-    const modal = document.getElementById('addTabModal');
-    if (modal) {
-      modal.style.display = 'flex';
-      const input = document.getElementById('newTabChannelInput');
-      if (input) {
-        input.value = '';
-        input.focus();
+      // If more than 1 channel, allow removing tab
+      if (channels.length > 1) {
+        const closeSpan = document.createElement('span');
+        closeSpan.className = 'close-tab-x';
+        closeSpan.textContent = '✕';
+        closeSpan.title = `Kanal #${clean} verlassen`;
+        closeSpan.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await partChannelTab(clean);
+        });
+        tab.appendChild(closeSpan);
       }
-    }
-  });
-  bar.appendChild(addBtn);
+
+      tab.addEventListener('click', () => switchChatTab(clean));
+      bar.appendChild(tab);
+    });
+
+    // Re-append add button
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.id = 'addChatTabBtn';
+    addBtn.className = 'add-tab-btn';
+    addBtn.title = 'Weiteren Kanal als Tab hinzufügen';
+    addBtn.textContent = '➕ Tab';
+    addBtn.addEventListener('click', () => {
+      const modal = document.getElementById('addTabModal');
+      if (modal) {
+        modal.style.display = 'flex';
+        const input = document.getElementById('newTabChannelInput');
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+      }
+    });
+    bar.appendChild(addBtn);
+  }
+
+  // Also render topbar tabs (Hier oben links für schnelle Kanal-Auswahl)
+  if (topbar) {
+    topbar.innerHTML = '';
+
+    // Topbar: All Channels
+    const topAll = document.createElement('button');
+    topAll.type = 'button';
+    topAll.className = `topbar-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
+    topAll.dataset.tabChannel = 'all';
+    topAll.innerHTML = '🌟 Alle';
+    topAll.title = 'Alle offenen Kanäle anzeigen';
+    topAll.addEventListener('click', () => switchChatTab('all'));
+    topbar.appendChild(topAll);
+
+    // Topbar: Channel Pills
+    channels.forEach((ch) => {
+      const clean = cleanChannelInput(ch);
+      if (!clean) return;
+      const topTab = document.createElement('button');
+      topTab.type = 'button';
+      topTab.className = `topbar-tab-pill ${activeTab === clean ? 'active' : ''}`;
+      topTab.dataset.tabChannel = clean;
+
+      // Check if channel is currently live
+      const isLive = Array.isArray(followedChannelsCache) && followedChannelsCache.some(f => f.user_login?.toLowerCase() === clean.toLowerCase() && f.is_live);
+      
+      let inner = '';
+      if (isLive) {
+        inner += `<span class="topbar-tab-live-dot" title="🔴 LIVE"></span> `;
+      }
+      inner += `<span>#${clean}</span>`;
+      if (channels.length > 1) {
+        inner += `<span class="topbar-tab-close-x" title="Kanal verlassen">✕</span>`;
+      }
+      topTab.innerHTML = inner;
+
+      const closeX = topTab.querySelector('.topbar-tab-close-x');
+      if (closeX) {
+        closeX.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await partChannelTab(clean);
+        });
+      }
+
+      topTab.addEventListener('click', () => switchChatTab(clean));
+      topbar.appendChild(topTab);
+    });
+  }
 }
 
 function switchChatTab(targetChannel) {
@@ -727,6 +789,9 @@ function switchChatTab(targetChannel) {
   saveSettingsPatch({ activeChatTab: targetChannel }, true);
 
   document.querySelectorAll('#chatTabsBar .channel-tab-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tabChannel === targetChannel);
+  });
+  document.querySelectorAll('#topbarChatTabs .topbar-tab-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tabChannel === targetChannel);
   });
 
@@ -1884,14 +1949,18 @@ function renderSoundboard(sounds = allSoundboardSounds, cat = currentSoundCat, q
     card.dataset.soundId = snd.id;
 
     const mainTrigger = Array.isArray(snd.triggers) && snd.triggers.length > 0 ? snd.triggers[0] : '!sound';
+    const catBadge = (snd.category || 'meme').toUpperCase();
 
     card.innerHTML = `
-      <div class="sound-card-header">
+      <div class="sound-card-top">
         <span class="sound-card-icon">${snd.icon || '🔊'}</span>
+        <span class="sound-card-cat-badge">${escapeHtml(catBadge)}</span>
+      </div>
+      <div class="sound-card-name" title="${escapeHtml(snd.name)}">${escapeHtml(snd.name)}</div>
+      <div class="sound-card-bottom">
+        <span class="sound-card-trigger" title="Chat-Befehl">${escapeHtml(mainTrigger)}</span>
         <span class="sound-play-badge">▶️ Play</span>
       </div>
-      <div class="sound-card-name" title="${snd.name}">${snd.name}</div>
-      <span class="sound-card-trigger" title="Chat-Befehl">${mainTrigger}</span>
     `;
 
     card.addEventListener('click', () => {
@@ -1925,6 +1994,104 @@ async function refreshSoundboardTab() {
     console.warn('Soundboard load error:', e);
   }
   renderSoundboard();
+}
+
+// --- DISCORD AUDIO ROUTING HELPER ---
+async function loadAudioDevices() {
+  const select = document.getElementById('discordAudioDeviceSelect');
+  if (!select) return;
+
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      select.innerHTML = '<option value="">Audio-Routing nicht verfügbar</option>';
+      return;
+    }
+
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
+
+    if (audioOutputs.length === 0) {
+      select.innerHTML = '<option value="">Keine Audio-Ausgänge gefunden</option>';
+      return;
+    }
+
+    select.innerHTML = '';
+    const defOpt = document.createElement('option');
+    defOpt.value = 'default';
+    defOpt.textContent = '🔊 Standard-Audiogerät (System)';
+    select.appendChild(defOpt);
+
+    let foundSaved = false;
+    let recommendedId = '';
+
+    audioOutputs.forEach((dev, idx) => {
+      if (dev.deviceId === 'default') return;
+      const opt = document.createElement('option');
+      opt.value = dev.deviceId;
+      const label = dev.label || `Ausgabegerät ${idx + 1}`;
+      opt.textContent = `🎧 ${label}`;
+
+      // Highlight Virtual Cable / Voicemeeter
+      const lower = label.toLowerCase();
+      if (lower.includes('cable') || lower.includes('voicemeeter') || lower.includes('virtual')) {
+        opt.textContent = `⭐ ${label} (Empfohlen für Discord)`;
+        if (!recommendedId) recommendedId = dev.deviceId;
+      }
+
+      if (settings.discordAudioDeviceId && settings.discordAudioDeviceId === dev.deviceId) {
+        opt.selected = true;
+        foundSaved = true;
+      }
+      select.appendChild(opt);
+    });
+
+    if (!foundSaved && settings.discordAudioDeviceId) {
+      const customOpt = document.createElement('option');
+      customOpt.value = settings.discordAudioDeviceId;
+      customOpt.textContent = `🎧 Gespeichertes Gerät (${settings.discordAudioDeviceId.slice(0, 14)}...)`;
+      customOpt.selected = true;
+      select.appendChild(customOpt);
+    } else if (!foundSaved && recommendedId && !settings.discordAudioDeviceId) {
+      select.value = recommendedId;
+      saveSettingsPatch({ discordAudioDeviceId: recommendedId }, true);
+      if (window.soundEngine) window.soundEngine.setDiscordSinkId(recommendedId);
+    }
+  } catch (err) {
+    console.warn('Fehler beim Laden der Audiogeräte:', err);
+    select.innerHTML = '<option value="">Geräte-Zugriff nicht gestattet</option>';
+  }
+}
+
+// --- STREAM POPUP (PIP) CONTROLLER ---
+async function toggleStreamPopup(channel) {
+  const ch = channel || settings.activeChatTab || settings.channel || 'crew_sun79';
+  const clean = cleanChannelInput(ch === 'all' ? (settings.channel || 'crew_sun79') : ch);
+  try {
+    const res = await fetch('/api/stream/toggle-pip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: clean })
+    });
+    const data = await res.json().catch(() => ({}));
+    const isOpen = Boolean(data && data.open);
+    updateStreamPipButtonState(isOpen, clean);
+    showToast(isOpen ? `📺 Stream-Popup für #${clean} geöffnet` : '📺 Stream-Popup geschlossen', '#9146ff');
+  } catch (e) {
+    showToast('Fehler beim Öffnen des Stream-Popups', '#ef4444');
+  }
+}
+
+function updateStreamPipButtonState(isOpen, channel = '') {
+  const btn = document.getElementById('topbarStreamPopupBtn');
+  if (!btn) return;
+  btn.classList.toggle('is-open', Boolean(isOpen));
+  if (isOpen) {
+    btn.innerHTML = `📺 Stream-Popup <span class="topbar-tab-live-dot" style="margin-left:4px;"></span>`;
+    btn.title = `Stream-Popup aktiv (#${channel || settings.channel || 'crew_sun79'}) - Klicken zum Schließen`;
+  } else {
+    btn.innerHTML = `📺 Stream-Popup`;
+    btn.title = `Stream-Popup (Mini PiP-Player) öffnen / schließen`;
+  }
 }
 
 // --- BOT & COMMANDS CONTROLLER ---
@@ -3071,6 +3238,30 @@ function bindUIEvents() {
   const toggleOverlay = () => toggleOverlayWindow();
   document.getElementById('toggleOverlayBtn').addEventListener('click', toggleOverlay);
   document.getElementById('openOverlayBtn2').addEventListener('click', toggleOverlay);
+
+  // Stream PiP Popup Button (Topbar)
+  const topbarStreamPopupBtn = document.getElementById('topbarStreamPopupBtn');
+  if (topbarStreamPopupBtn) {
+    topbarStreamPopupBtn.addEventListener('click', () => {
+      toggleStreamPopup(settings.activeChatTab || settings.channel);
+    });
+  }
+
+  // Topbar Add Chat Tab Button
+  const topbarAddTabBtn = document.getElementById('topbarAddChatTabBtn');
+  if (topbarAddTabBtn) {
+    topbarAddTabBtn.addEventListener('click', () => {
+      const modal = document.getElementById('addTabModal');
+      if (modal) {
+        modal.style.display = 'flex';
+        const input = document.getElementById('newTabChannelInput');
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+      }
+    });
+  }
 
   // Voice & Audio
   document.getElementById('ttsEnabledToggle').addEventListener('change', (e) => saveSettingsPatch({ ttsEnabled: e.target.checked }, true));
@@ -4267,6 +4458,74 @@ function bindUIEvents() {
     soundTriggersToggle.addEventListener('change', (e) => saveSettingsPatch({ soundboardChatTriggersEnabled: e.target.checked }, true));
   }
 
+  // Discord & Virtual Cable Audio Routing Events
+  const discordToggle = document.getElementById('discordAudioRoutingToggle');
+  const discordGroup = document.getElementById('discordRoutingSettingsGroup');
+  if (discordToggle) {
+    discordToggle.addEventListener('change', (e) => {
+      const isEnabled = e.target.checked;
+      if (discordGroup) discordGroup.style.display = isEnabled ? 'block' : 'none';
+      saveSettingsPatch({ discordAudioRouting: isEnabled }, true);
+      if (window.soundEngine) {
+        window.soundEngine.setDiscordRouting(isEnabled, settings.discordAudioDeviceId, (settings.discordVolume ?? 80) / 100);
+      }
+      if (isEnabled) {
+        loadAudioDevices();
+        showToast('🎙️ Discord-Routing aktiviert! Wähle dein Virtual Cable.', '#10b981');
+      } else {
+        showToast('Discord-Audio-Routing deaktiviert', '#f59e0b');
+      }
+    });
+  }
+
+  const discordDeviceSel = document.getElementById('discordAudioDeviceSelect');
+  if (discordDeviceSel) {
+    discordDeviceSel.addEventListener('change', (e) => {
+      const devId = e.target.value;
+      saveSettingsPatch({ discordAudioDeviceId: devId }, true);
+      if (window.soundEngine) {
+        window.soundEngine.setDiscordSinkId(devId);
+      }
+      showToast('Discord-Ausgabegerät gespeichert', '#10b981');
+    });
+  }
+
+  const discordVol = document.getElementById('discordVolumeSlider');
+  const discordVolVal = document.getElementById('discordVolumeVal');
+  if (discordVol) {
+    discordVol.addEventListener('input', (e) => {
+      const val = Number(e.target.value) || 80;
+      if (discordVolVal) discordVolVal.textContent = `${val}%`;
+      if (window.soundEngine) {
+        window.soundEngine.setDiscordVolume(val / 100);
+      }
+    });
+    discordVol.addEventListener('change', (e) => {
+      const val = Number(e.target.value) || 80;
+      saveSettingsPatch({ discordVolume: val }, true);
+    });
+  }
+
+  const btnTestDiscord = document.getElementById('btnTestDiscordAudio');
+  if (btnTestDiscord) {
+    btnTestDiscord.addEventListener('click', () => {
+      if (window.soundEngine) {
+        window.soundEngine.initContext();
+        window.soundEngine.setDiscordRouting(true, settings.discordAudioDeviceId || 'default', (settings.discordVolume ?? 80) / 100);
+        window.soundEngine.playSound({ id: 'airhorn', audioSrc: '/sounds/airhorn.mp3' });
+      }
+      showToast('🎵 Test-Sound an Discord gesendet!', '#9146ff');
+    });
+  }
+
+  const btnRefreshAudio = document.getElementById('btnRefreshAudioDevices');
+  if (btnRefreshAudio) {
+    btnRefreshAudio.addEventListener('click', async () => {
+      await loadAudioDevices();
+      showToast('Audiogeräte aktualisiert!', '#10b981');
+    });
+  }
+
   const btnStopSounds = document.getElementById('btnStopAllSounds');
   if (btnStopSounds) {
     btnStopSounds.addEventListener('click', () => {
@@ -4998,6 +5257,8 @@ function connectWebSocket() {
       } else if (payload.type === 'soundboardUpdated') {
         allSoundboardSounds = payload.data;
         renderSoundboard();
+      } else if (payload.type === 'streamPipStatus') {
+        updateStreamPipButtonState(payload.data && payload.data.isOpen, payload.data && payload.data.channel);
       } else if (payload.type === 'botReply') {
         appendLiveChatMessage({
           username: 'StreamPulseBot',
@@ -5172,6 +5433,10 @@ setInterval(async () => {
 
 loadVoices();
 loadFollowedChannels();
+loadAudioDevices();
 refreshSoundboardTab();
 bindUIEvents();
 connectWebSocket();
+fetch('/api/stream/pip-status').then(r => r.json()).then(d => {
+  if (d && d.open) updateStreamPipButtonState(true);
+}).catch(() => {});

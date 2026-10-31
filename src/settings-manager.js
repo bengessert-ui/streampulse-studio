@@ -122,6 +122,11 @@ const DEFAULT_SETTINGS = {
   soundboardChatTriggersEnabled: true,
   customSounds: [],
 
+  // Soundboard Discord & Virtual Cable Routing
+  discordAudioRouting: false,
+  discordAudioDeviceId: '',
+  discordVolume: 80,
+
   // Chat-Bot & Eigene Befehle & Timer
   botEnabled: true,
   botCommands: [],

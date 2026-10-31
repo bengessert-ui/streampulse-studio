@@ -3,7 +3,7 @@ const path = require('path');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus } = require('./server');
+const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus } = require('./server');
 const settingsManager = require('./settings-manager');
 const twitchManager = require('./twitch-client');
 
@@ -326,19 +326,23 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
       if (streamPiPWindow.isMinimized()) streamPiPWindow.restore();
       streamPiPWindow.show();
       streamPiPWindow.focus();
+      if (typeof notifyStreamPipStatus === 'function') notifyStreamPipStatus(true, ch);
       return true;
     } else if (explicitOpen === false) {
       streamPiPWindow.close();
       streamPiPWindow = null;
+      if (typeof notifyStreamPipStatus === 'function') notifyStreamPipStatus(false);
       return false;
     } else {
       if (streamPiPWindow.isVisible()) {
         streamPiPWindow.close();
         streamPiPWindow = null;
+        if (typeof notifyStreamPipStatus === 'function') notifyStreamPipStatus(false);
         return false;
       } else {
         streamPiPWindow.show();
         streamPiPWindow.focus();
+        if (typeof notifyStreamPipStatus === 'function') notifyStreamPipStatus(true, ch);
         return true;
       }
     }
@@ -380,6 +384,10 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
 
   streamPiPWindow.loadURL(`http://127.0.0.1:${activePort}/stream-pip.html?channel=${encodeURIComponent(ch)}`);
 
+  if (typeof notifyStreamPipStatus === 'function') {
+    notifyStreamPipStatus(true, ch);
+  }
+
   // Remember size when user resizes the PiP window
   streamPiPWindow.on('resize', () => {
     if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
@@ -389,6 +397,9 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
 
   streamPiPWindow.on('closed', () => {
     streamPiPWindow = null;
+    if (typeof notifyStreamPipStatus === 'function') {
+      notifyStreamPipStatus(false);
+    }
   });
 
   return true;
@@ -723,6 +734,7 @@ registerWindowControllers({
   closeOverlay: closeOverlayWindow,
   toggleOverlay: toggleOverlayWindow,
   isOverlayOpen: isOverlayWindowOpen,
+  isStreamPiPOpen: () => Boolean(streamPiPWindow && !streamPiPWindow.isDestroyed() && streamPiPWindow.isVisible()),
   toggleStreamPiP: toggleStreamPiPWindow,
   updateStreamPiP: updateStreamPiPWindow,
   updateOverlayWindow: updateOverlayWindowSettings,

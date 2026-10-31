@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.2.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.3.2 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,9 +20,19 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge">v3.2.0</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge">v3.3.2</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
+    </div>
+
+    <!-- TOPBAR LINKS: OFFENE STREAM- & CHAT-TABS -->
+    <div class="topbar-stream-tabs-bar" id="topbarChatTabsContainer" title="Offene Stream- &amp; Chat-Tabs">
+      <div class="topbar-stream-tabs-scroll" id="topbarChatTabs">
+        <!-- Dynamisch befüllt mit allen offenen Kanälen: 🌟 Alle, #crew_sun79, etc. -->
+      </div>
+      <button type="button" class="topbar-tab-add-btn" id="topbarAddChatTabBtn" title="Weiteren Kanal / Chat als Tab hinzufügen">
+        ➕ Tab
+      </button>
     </div>
 
     <div class="topbar-QuickActions">
@@ -34,6 +44,9 @@
         🛑 Notfall-Stop (F8)
       </button>
       <button id="quickPopupToggleBtn" class="top-btn active" title="Bildschirm-Popups aktivieren / deaktivieren">🔔 Popups: AN</button>
+      <button type="button" id="topbarStreamPopupBtn" class="top-btn stream-pip-btn" title="Stream-Popup (Mini PiP-Player) öffnen / schließen">
+        📺 Stream-Popup
+      </button>
       <button id="toggleOverlayBtn" class="top-btn primary" title="Chat-Overlay öffnen / schließen">💬 Overlay öffnen</button>
     </div>
   </header>
@@ -42,12 +55,25 @@
   <div class="workspace" id="appWorkspace">
     <!-- LEFT SIDEBAR NAVIGATION -->
     <aside class="sidebar" id="appSidebar">
-      <!-- GRUPPE 1: AUDIO & SPRACHE -->
-      <div class="sidebar-section-divider">AUDIO &amp; SPRACHE</div>
+      <!-- GRUPPE 1: STREAM & CHAT -->
+      <div class="sidebar-section-divider">STREAM &amp; CHAT</div>
       <button class="nav-btn active" data-tab="tab-voice">
         <span class="nav-icon">🗣️</span>
         <span>Kanal &amp; TTS-Stimme</span>
       </button>
+      <button class="nav-btn" data-tab="tab-activity">
+        <span class="nav-icon">⚡</span>
+        <span>Aktivitäts-Feed</span>
+        <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-followed">
+        <span class="nav-icon">📺</span>
+        <span>Gefolgte Kanäle</span>
+        <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
+      </button>
+
+      <!-- GRUPPE 2: AUDIO & SOUNDS -->
+      <div class="sidebar-section-divider">AUDIO &amp; SOUNDS</div>
       <button class="nav-btn" data-tab="tab-soundboard">
         <span class="nav-icon">🔊</span>
         <span>Soundboard</span>
@@ -58,32 +84,22 @@
         <span>Filter &amp; Sprachen</span>
       </button>
 
-      <!-- GRUPPE 2: STREAM & OVERLAYS -->
-      <div class="sidebar-section-divider">STREAM &amp; OVERLAYS</div>
-      <button class="nav-btn" data-tab="tab-followed">
-        <span class="nav-icon">📺</span>
-        <span>Gefolgte Kanäle</span>
-        <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
-      </button>
-      <button class="nav-btn" data-tab="tab-activity">
-        <span class="nav-icon">⚡</span>
-        <span>Aktivitäts-Feed</span>
-        <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
+      <!-- GRUPPE 3: OVERLAYS & OBS -->
+      <div class="sidebar-section-divider">OVERLAYS &amp; OBS</div>
+      <button class="nav-btn" data-tab="tab-overlay">
+        <span class="nav-icon">💬</span>
+        <span>Chat-Overlay</span>
       </button>
       <button class="nav-btn" data-tab="tab-popups">
         <span class="nav-icon">🔔</span>
         <span>Bildschirm-Popups</span>
-      </button>
-      <button class="nav-btn" data-tab="tab-overlay">
-        <span class="nav-icon">💬</span>
-        <span>Chat-Overlay</span>
       </button>
       <button class="nav-btn" data-tab="tab-obs">
         <span class="nav-icon">🎬</span>
         <span>OBS Studio</span>
       </button>
 
-      <!-- GRUPPE 3: BOT & REGIE -->
+      <!-- GRUPPE 4: BOT & REGIE -->
       <div class="sidebar-section-divider">BOT &amp; REGIE</div>
       <button class="nav-btn" data-tab="tab-moderation">
         <span class="nav-icon">🛡️</span>
@@ -106,7 +122,7 @@
         <span>In-Game Hotkeys</span>
       </button>
 
-      <!-- GRUPPE 4: EINSTELLUNGEN -->
+      <!-- GRUPPE 5: EINSTELLUNGEN -->
       <div class="sidebar-section-divider">EINSTELLUNGEN</div>
       <button class="nav-btn" data-tab="tab-appearance">
         <span class="nav-icon">🎨</span>
@@ -116,15 +132,10 @@
         <span class="nav-icon">🔑</span>
         <span>Twitch-Profil</span>
       </button>
-      <button class="nav-btn" data-tab="tab-changelog">
-        <span class="nav-icon">📜</span>
-        <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#10b981;">v3.3</span>
-      </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.1</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.2</span>
       </button>
 
       <div class="sidebar-footer">
@@ -430,6 +441,57 @@
               <input type="checkbox" id="soundboardChatTriggersToggle" checked>
               Chat-Wörter lösen automatisch Sounds aus (z.B. !airhorn, !gg, !bruh, !fail, !coin)
             </label>
+          </div>
+        </div>
+
+        <!-- DISCORD & SPRACHCHAT AUDIO-ROUTING -->
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <div>
+              <h3>🎙️ Discord &amp; Sprachchat Audio-Routing</h3>
+              <p class="hint">Spiele Sounds gleichzeitig für dich und deine Freunde in Discord, Teamspeak oder OBS ab.</p>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="discordAudioRoutingToggle">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          
+          <div id="discordRoutingSettingsGroup" style="display: none; margin-top: 14px;">
+            <div class="form-row">
+              <div class="form-group" style="flex: 2;">
+                <label>Discord-Ausgabegerät (Virtuelles Audiokabel)</label>
+                <select id="discordAudioDeviceSelect">
+                  <option value="">Lade Audiogeräte...</option>
+                </select>
+                <small class="hint">Wähle z.B. <b>CABLE Input (VB-Audio Virtual Cable)</b> oder <b>Voicemeeter VAIO</b>.</small>
+              </div>
+              <div class="form-group" style="flex: 1;">
+                <label>Discord-Lautstärke: <span id="discordVolumeVal" class="val-badge">80%</span></label>
+                <input type="range" id="discordVolumeSlider" min="0" max="150" value="80" class="styled-range">
+              </div>
+            </div>
+            
+            <div style="display: flex; gap: 10px; align-items: center; margin-top: 8px;">
+              <button type="button" id="btnTestDiscordAudio" class="btn secondary">
+                🎵 Test-Sound an Discord senden
+              </button>
+              <button type="button" id="btnRefreshAudioDevices" class="btn ghost" title="Geräteliste neu laden">
+                🔄 Geräte aktualisieren
+              </button>
+            </div>
+
+            <!-- STEP BY STEP DISCORD GUIDE -->
+            <div class="discord-guide-box" style="margin-top: 14px; background: rgba(88, 101, 242, 0.1); border: 1px solid rgba(88, 101, 242, 0.25); border-radius: 8px; padding: 12px 14px;">
+              <div style="font-weight: 700; color: #5865F2; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                <span>💬 3-Schritte Anleitung für Discord</span>
+              </div>
+              <ol style="padding-left: 20px; font-size: 12.5px; color: #cbd5e1; line-height: 1.6;">
+                <li>Wähle oben als Discord-Ausgabegerät <b>CABLE Input (VB-Audio Virtual Cable)</b>.</li>
+                <li>Öffne <b>Discord</b> &rarr; <b>Benutzereinstellungen</b> &rarr; <b>Sprach- &amp; Videochat</b>.</li>
+                <li>Stelle dein Eingabegerät in Discord auf <b>CABLE Output</b> (oder route dein Mikrofon + Virtual Cable in Voicemeeter). Deine Freunde im Call hören nun jeden Soundboard-Sound!</li>
+              </ol>
+            </div>
           </div>
         </div>
 

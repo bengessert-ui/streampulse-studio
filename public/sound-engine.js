@@ -10,6 +10,33 @@ class SoundEngine {
     this.audioCache = new Map();
     this.volume = 0.8;
     this.activeAudios = new Set();
+
+    // Discord & Virtual Audio Routing
+    this.discordRoutingEnabled = false;
+    this.discordSinkId = '';
+    this.discordVolume = 0.8;
+    this.discordGain = null;
+    this.discordStreamDest = null;
+    this.discordAudioEl = null;
+  }
+
+  setDiscordRouting(enabled, sinkId = null, volume = null) {
+    this.discordRoutingEnabled = Boolean(enabled);
+    if (sinkId !== null && sinkId !== undefined) {
+      this.discordSinkId = String(sinkId);
+    }
+    if (volume !== null && volume !== undefined) {
+      this.discordVolume = Math.max(0, Math.min(1.5, Number(volume) || 0.8));
+    }
+
+    if (this.discordGain && this.ctx) {
+      const g = this.discordRoutingEnabled ? Math.min(1.0, this.discordVolume) : 0;
+      this.discordGain.gain.setValueAtTime(g, this.ctx.currentTime);
+    }
+
+    if (this.discordAudioEl && this.discordSinkId && typeof this.discordAudioEl.setSinkId === 'function') {
+      this.discordAudioEl.setSinkId(this.discordSinkId).catch(() => {});
+    }
   }
 
   stopAll() {
@@ -40,6 +67,26 @@ class SoundEngine {
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
         this.masterGain.connect(this.ctx.destination);
+
+        try {
+          if (typeof this.ctx.createMediaStreamDestination === 'function') {
+            this.discordStreamDest = this.ctx.createMediaStreamDestination();
+            this.discordGain = this.ctx.createGain();
+            const g = this.discordRoutingEnabled ? Math.min(1.0, this.discordVolume) : 0;
+            this.discordGain.gain.setValueAtTime(g, this.ctx.currentTime);
+            this.masterGain.connect(this.discordGain);
+            this.discordGain.connect(this.discordStreamDest);
+
+            this.discordAudioEl = new Audio();
+            this.discordAudioEl.srcObject = this.discordStreamDest.stream;
+            if (this.discordSinkId && typeof this.discordAudioEl.setSinkId === 'function') {
+              this.discordAudioEl.setSinkId(this.discordSinkId).catch(() => {});
+            }
+            this.discordAudioEl.play().catch(() => {});
+          }
+        } catch (bridgeErr) {
+          console.warn('[SoundEngine] Discord Bridge Warning:', bridgeErr);
+        }
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -593,6 +640,7 @@ class SoundEngine {
       return;
     }
     try {
+      // Primary headphone playback
       const audio = new Audio(src);
       audio.volume = this.volume;
       this.activeAudios.add(audio);
@@ -605,6 +653,26 @@ class SoundEngine {
         this.activeAudios.delete(audio);
         if (fallbackId) this.playSynth(fallbackId);
       });
+
+      // Secondary Discord Virtual Cable playback
+      if (this.discordRoutingEnabled && this.discordSinkId) {
+        try {
+          const discordAudio = new Audio(src);
+          discordAudio.volume = Math.max(0, Math.min(1.0, this.discordVolume));
+          this.activeAudios.add(discordAudio);
+          discordAudio.onended = () => this.activeAudios.delete(discordAudio);
+          discordAudio.onerror = () => this.activeAudios.delete(discordAudio);
+          if (typeof discordAudio.setSinkId === 'function') {
+            discordAudio.setSinkId(this.discordSinkId).then(() => {
+              discordAudio.play().catch(() => this.activeAudios.delete(discordAudio));
+            }).catch(() => {
+              discordAudio.play().catch(() => this.activeAudios.delete(discordAudio));
+            });
+          } else {
+            discordAudio.play().catch(() => this.activeAudios.delete(discordAudio));
+          }
+        } catch (e) {}
+      }
     } catch (e) {
       if (fallbackId) this.playSynth(fallbackId);
     }
