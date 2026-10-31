@@ -25,13 +25,13 @@
       </div>
     </div>
 
-    <!-- TOPBAR LINKS: OFFENE STREAM- & CHAT-TABS -->
+    <!-- TOPBAR LINKS: OFFENE STREAM- & CHAT-TABS (CHROME / OPERA STYLE) -->
     <div class="topbar-stream-tabs-bar" id="topbarChatTabsContainer" title="Offene Stream- &amp; Chat-Tabs">
       <div class="topbar-stream-tabs-scroll" id="topbarChatTabs">
         <!-- Dynamisch befüllt mit allen offenen Kanälen: 🌟 Alle, #crew_sun79, etc. -->
       </div>
-      <button type="button" class="topbar-tab-add-btn" id="topbarAddChatTabBtn" title="Weiteren Kanal / Chat als Tab hinzufügen">
-        ➕ Tab
+      <button type="button" class="topbar-tab-add-btn" id="topbarAddChatTabBtn" title="Neuen Kanal / Chat als Tab hinzufügen (+)">
+        +
       </button>
     </div>
 
@@ -2407,22 +2407,24 @@
       <div class="chat-box">
         <div class="chat-header">
           <div class="chat-title-row">
-            <div>
-              <strong>💬 Live-Chat &amp; Moderation</strong>
-              <span id="chatChannelBadge" class="channel-tag">#crew_sun79</span>
+            <div class="chat-title-left">
+              <strong>💬 Live-Chat</strong>
+              <span id="chatChannelBadge" class="channel-tag" style="display:none;">#crew_sun79</span>
             </div>
             <div class="chat-size-quick-btns">
-              <button type="button" class="mini-tag-btn" id="btnAiSummarizeChat" title="Fasst die letzten 15 Minuten Chat zusammen">🧠 Was verpasst?</button>
+              <button type="button" class="mini-tag-btn" id="btnAiSummarizeChat" title="Fasst die letzten 15 Minuten Chat zusammen">🧠 Zusammenfassung</button>
               <button type="button" class="mini-tag-btn" id="quickChatNormalBtn" title="Chat-Breite auf Standard (380px) setzen">Normal</button>
               <button type="button" class="mini-tag-btn" id="quickChatWideBtn" title="Chat-Breite auf Breit (540px) vergrößern">Breit</button>
             </div>
           </div>
 
-          <!-- MULTI-CHANNEL TABS BAR -->
-          <div class="channel-tabs-bar" id="chatTabsBar">
-            <button type="button" class="channel-tab-pill active" data-tab-channel="all">🌟 Alle</button>
-            <!-- Injected dynamically: e.g. [ #crew_sun79 ✕ ] [ #montanablack ✕ ] -->
-            <button type="button" class="add-tab-btn" id="addChatTabBtn" title="Weiteren Kanal als Tab hinzufügen">➕ Tab</button>
+          <!-- MULTI-CHANNEL TABS BAR (BROWSER TAB STYLE) -->
+          <div class="channel-tabs-bar" id="chatTabsBar" title="Offene Kanäle">
+            <button type="button" class="channel-tab-pill active" data-tab-channel="all">
+              <span class="tab-favicon">🌟</span>
+              <span class="tab-text">Alle</span>
+            </button>
+            <button type="button" class="add-tab-btn" id="addChatTabBtn" title="Weiteren Kanal als Tab hinzufügen (+)">+</button>
           </div>
 
           <input type="text" id="chatSearchInput" class="chat-filter-input" placeholder="🔍 Nach User oder Text filtern...">

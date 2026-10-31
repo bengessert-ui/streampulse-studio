@@ -171,24 +171,31 @@ body.density-relaxed .card {
   gap: 10px;
 }
 
-/* TOPBAR STREAM & CHAT TABS BAR (HIER OBEN LINKS) */
+/* TOPBAR STREAM & CHAT TABS BAR (CHROME / OPERA / EXPLORER STYLE) */
 .topbar-stream-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: 1;
-  max-width: 520px;
+  max-width: 600px;
+  height: 38px;
   margin: 0 16px;
+  padding: 3px 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
   overflow: hidden;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4);
 }
 
 .topbar-stream-tabs-scroll {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0;
+  flex: 1;
+  height: 100%;
 }
 
 .topbar-stream-tabs-scroll::-webkit-scrollbar {
@@ -198,77 +205,116 @@ body.density-relaxed .card {
 .topbar-tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 13px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  color: var(--text-muted);
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #94a3b8;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
   white-space: nowrap;
   user-select: none;
+  position: relative;
 }
 
-.topbar-tab-pill:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
+.topbar-tab-pill:not(.active):hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .topbar-tab-pill.active {
-  background: rgba(145, 70, 255, 0.28);
-  border-color: #9146ff;
-  color: #fff;
-  box-shadow: 0 0 14px rgba(145, 70, 255, 0.45);
+  background: #171c2b;
+  color: #ffffff;
+  font-weight: 700;
+  border-color: rgba(145, 70, 255, 0.5);
+  border-bottom: 2px solid var(--accent, #00f5d4);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
-.topbar-tab-live-dot {
+.topbar-tab-pill .tab-favicon {
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.topbar-tab-pill .tab-text {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-tab-live-dot,
+.tab-live-pulse {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 8px #ef4444;
   display: inline-block;
+  flex-shrink: 0;
+  animation: tabLiveGlow 1.4s infinite ease-in-out;
+}
+
+@keyframes tabLiveGlow {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 6px #ef4444; }
+  50% { opacity: 0.6; transform: scale(1.15); box-shadow: 0 0 12px #ef4444; }
 }
 
 .topbar-tab-close-x {
-  opacity: 0.5;
-  font-size: 11px;
+  opacity: 0.4;
+  font-size: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin-left: 3px;
   cursor: pointer;
-  transition: opacity 0.15s, color 0.15s;
+  transition: all 0.15s ease;
+}
+
+.topbar-tab-pill:hover .topbar-tab-close-x {
+  opacity: 0.75;
 }
 
 .topbar-tab-close-x:hover {
-  opacity: 1;
+  opacity: 1 !important;
+  background: rgba(239, 68, 68, 0.25);
   color: #ef4444;
 }
 
 .topbar-tab-add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 11px;
-  background: rgba(0, 245, 212, 0.08);
-  border: 1px dashed rgba(0, 245, 212, 0.35);
-  border-radius: 20px;
-  color: var(--accent);
-  font-size: 11.5px;
-  font-weight: 700;
+  justify-content: center;
   cursor: pointer;
   transition: all 0.16s ease;
-  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .topbar-tab-add-btn:hover {
-  background: rgba(0, 245, 212, 0.18);
-  border-color: var(--accent);
+  background: rgba(145, 70, 255, 0.25);
+  border-color: #9146ff;
   color: #fff;
-  box-shadow: 0 0 10px rgba(0, 245, 212, 0.3);
+  transform: scale(1.06);
 }
 
 /* TOPBAR STREAM POPUP BUTTON */
@@ -1665,14 +1711,18 @@ input:checked + .slider:before {
   border: none;
 }
 
-/* CHANNEL MULTI-TABS BAR */
+/* CHANNEL MULTI-TABS BAR (CHROME / OPERA STYLE) */
 .channel-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   overflow-x: auto;
-  padding: 4px 0 2px 0;
+  padding: 3px 5px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
   scrollbar-width: none;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .channel-tabs-bar::-webkit-scrollbar {
@@ -1682,62 +1732,98 @@ input:checked + .slider:before {
 .channel-tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-color);
-  color: var(--text-muted);
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid transparent;
+  color: #94a3b8;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s ease;
   font-family: inherit;
+  user-select: none;
 }
 
-.channel-tab-pill:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-main);
+.channel-tab-pill:not(.active):hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
 }
 
 .channel-tab-pill.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-  box-shadow: 0 0 10px var(--app-glow-color, rgba(145, 70, 255, 0.4));
+  background: rgba(145, 70, 255, 0.28);
+  border-color: rgba(145, 70, 255, 0.6);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
-.tab-close {
-  opacity: 0.6;
+.channel-tab-pill .tab-favicon {
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.channel-tab-pill .tab-text {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close-tab-x {
+  opacity: 0.4;
   font-size: 10px;
-  padding: 1px 3px;
-  border-radius: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
 }
 
-.tab-close:hover {
-  opacity: 1;
-  background: rgba(0, 0, 0, 0.35);
+.channel-tab-pill:hover .close-tab-x {
+  opacity: 0.75;
+}
+
+.close-tab-x:hover {
+  opacity: 1 !important;
+  background: rgba(239, 68, 68, 0.25);
   color: #ef4444;
 }
 
 .add-tab-btn {
-  background: rgba(0, 245, 212, 0.12);
-  border: 1px dashed rgba(0, 245, 212, 0.45);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  white-space: nowrap;
+  padding: 0;
   transition: all 0.15s ease;
   font-family: inherit;
+  flex-shrink: 0;
 }
 
 .add-tab-btn:hover {
   background: rgba(0, 245, 212, 0.25);
+  border-color: var(--accent);
   color: #fff;
+  transform: scale(1.08);
 }
 
 /* CHAT EMOTES */

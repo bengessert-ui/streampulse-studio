@@ -679,7 +679,11 @@ function renderChatTabs(channels, activeTab = 'all') {
     allBtn.type = 'button';
     allBtn.className = `channel-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
     allBtn.dataset.tabChannel = 'all';
-    allBtn.textContent = '🌟 Alle';
+    allBtn.title = 'Alle Kanäle anzeigen';
+    allBtn.innerHTML = `
+      <span class="tab-favicon">🌟</span>
+      <span class="tab-text">Alle</span>
+    `;
     allBtn.addEventListener('click', () => switchChatTab('all'));
     bar.appendChild(allBtn);
 
@@ -691,35 +695,44 @@ function renderChatTabs(channels, activeTab = 'all') {
       tab.type = 'button';
       tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
       tab.dataset.tabChannel = clean;
+      tab.title = `Kanal #${clean}`;
 
-      const span = document.createElement('span');
-      span.textContent = `#${clean}`;
-      tab.appendChild(span);
+      // Check if channel is currently live
+      const isLive = Array.isArray(followedChannelsCache) && followedChannelsCache.some(f => f.user_login?.toLowerCase() === clean.toLowerCase() && f.is_live);
 
-      // If more than 1 channel, allow removing tab
-      if (channels.length > 1) {
-        const closeSpan = document.createElement('span');
-        closeSpan.className = 'close-tab-x';
-        closeSpan.textContent = '✕';
-        closeSpan.title = `Kanal #${clean} verlassen`;
+      const iconHtml = isLive
+        ? '<span class="tab-live-pulse" title="🔴 LIVE"></span>'
+        : '<span class="tab-favicon">💬</span>';
+
+      const closeHtml = channels.length > 1
+        ? '<span class="close-tab-x" title="Kanal verlassen">✕</span>'
+        : '';
+
+      tab.innerHTML = `
+        ${iconHtml}
+        <span class="tab-text">#${clean}</span>
+        ${closeHtml}
+      `;
+
+      const closeSpan = tab.querySelector('.close-tab-x');
+      if (closeSpan) {
         closeSpan.addEventListener('click', async (e) => {
           e.stopPropagation();
           await partChannelTab(clean);
         });
-        tab.appendChild(closeSpan);
       }
 
       tab.addEventListener('click', () => switchChatTab(clean));
       bar.appendChild(tab);
     });
 
-    // Re-append add button
+    // Re-append add button (+)
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.id = 'addChatTabBtn';
     addBtn.className = 'add-tab-btn';
-    addBtn.title = 'Weiteren Kanal als Tab hinzufügen';
-    addBtn.textContent = '➕ Tab';
+    addBtn.title = 'Weiteren Kanal als Tab hinzufügen (+)';
+    addBtn.textContent = '+';
     addBtn.addEventListener('click', () => {
       const modal = document.getElementById('addTabModal');
       if (modal) {
@@ -734,7 +747,7 @@ function renderChatTabs(channels, activeTab = 'all') {
     bar.appendChild(addBtn);
   }
 
-  // Also render topbar tabs (Hier oben links für schnelle Kanal-Auswahl)
+  // Also render topbar tabs (Browser Style: Opera / Chrome / Explorer)
   if (topbar) {
     topbar.innerHTML = '';
 
@@ -743,8 +756,11 @@ function renderChatTabs(channels, activeTab = 'all') {
     topAll.type = 'button';
     topAll.className = `topbar-tab-pill ${activeTab === 'all' ? 'active' : ''}`;
     topAll.dataset.tabChannel = 'all';
-    topAll.innerHTML = '🌟 Alle';
-    topAll.title = 'Alle offenen Kanäle anzeigen';
+    topAll.title = 'Alle offenen Chat-Kanäle anzeigen';
+    topAll.innerHTML = `
+      <span class="tab-favicon">🌟</span>
+      <span class="tab-text">Alle Chats</span>
+    `;
     topAll.addEventListener('click', () => switchChatTab('all'));
     topbar.appendChild(topAll);
 
@@ -756,19 +772,24 @@ function renderChatTabs(channels, activeTab = 'all') {
       topTab.type = 'button';
       topTab.className = `topbar-tab-pill ${activeTab === clean ? 'active' : ''}`;
       topTab.dataset.tabChannel = clean;
+      topTab.title = `Kanal #${clean}`;
 
       // Check if channel is currently live
       const isLive = Array.isArray(followedChannelsCache) && followedChannelsCache.some(f => f.user_login?.toLowerCase() === clean.toLowerCase() && f.is_live);
       
-      let inner = '';
-      if (isLive) {
-        inner += `<span class="topbar-tab-live-dot" title="🔴 LIVE"></span> `;
-      }
-      inner += `<span>#${clean}</span>`;
-      if (channels.length > 1) {
-        inner += `<span class="topbar-tab-close-x" title="Kanal verlassen">✕</span>`;
-      }
-      topTab.innerHTML = inner;
+      const iconHtml = isLive
+        ? '<span class="tab-live-pulse" title="🔴 LIVE"></span>'
+        : '<span class="tab-favicon">📺</span>';
+
+      const closeHtml = channels.length > 1
+        ? '<span class="topbar-tab-close-x" title="Kanal schließen">✕</span>'
+        : '';
+
+      topTab.innerHTML = `
+        ${iconHtml}
+        <span class="tab-text">#${clean}</span>
+        ${closeHtml}
+      `;
 
       const closeX = topTab.querySelector('.topbar-tab-close-x');
       if (closeX) {
