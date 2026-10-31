@@ -51,7 +51,7 @@
       <button class="nav-btn" data-tab="tab-soundboard">
         <span class="nav-icon">🔊</span>
         <span>Soundboard</span>
-        <span class="nav-badge-pill">35+</span>
+        <span class="nav-badge-pill" style="background:var(--accent);color:#042f2e;">75+</span>
       </button>
       <button class="nav-btn" data-tab="tab-filters">
         <span class="nav-icon">🛡️</span>
@@ -64,6 +64,11 @@
         <span class="nav-icon">📺</span>
         <span>Gefolgte Kanäle</span>
         <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-activity">
+        <span class="nav-icon">⚡</span>
+        <span>Aktivitäts-Feed</span>
+        <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
       </button>
       <button class="nav-btn" data-tab="tab-popups">
         <span class="nav-icon">🔔</span>
@@ -80,6 +85,10 @@
 
       <!-- GRUPPE 3: BOT & REGIE -->
       <div class="sidebar-section-divider">BOT &amp; REGIE</div>
+      <button class="nav-btn" data-tab="tab-moderation">
+        <span class="nav-icon">🛡️</span>
+        <span>Chat-Moderation</span>
+      </button>
       <button class="nav-btn" data-tab="tab-bot">
         <span class="nav-icon">🤖</span>
         <span>Befehle &amp; Timer</span>
@@ -110,12 +119,12 @@
       <button class="nav-btn" data-tab="tab-changelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#10b981;">v3.2</span>
+        <span class="nav-badge-pill" style="background:#10b981;">v3.3</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.2.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.3.0</span>
       </button>
 
       <div class="sidebar-footer">
@@ -428,11 +437,12 @@
         <div class="card">
           <div class="soundboard-toolbar">
             <div class="subtab-bar" id="soundboardCategoryBar" style="margin-bottom:0;">
-              <button type="button" class="subtab-btn active" data-sound-cat="all">🌟 Alle (35+)</button>
+              <button type="button" class="subtab-btn active" data-sound-cat="all">🌟 Alle (75+)</button>
               <button type="button" class="subtab-btn" data-sound-cat="meme">🎭 Meme &amp; Viral</button>
-              <button type="button" class="subtab-btn" data-sound-cat="gaming">🎮 Retro Gaming</button>
-              <button type="button" class="subtab-btn" data-sound-cat="alerts">🔔 Alerts &amp; Chimes</button>
-              <button type="button" class="subtab-btn" data-sound-cat="fun">📢 Fun &amp; FX</button>
+              <button type="button" class="subtab-btn" data-sound-cat="gaming">🎮 Gaming &amp; Retro</button>
+              <button type="button" class="subtab-btn" data-sound-cat="twitch">📺 Twitch Stream</button>
+              <button type="button" class="subtab-btn" data-sound-cat="anime">🌸 Anime &amp; Kawaii</button>
+              <button type="button" class="subtab-btn" data-sound-cat="sfx">✨ Sound-FX</button>
               <button type="button" class="subtab-btn" data-sound-cat="custom">⭐ Eigene Sounds</button>
             </div>
             <input type="text" id="soundboardSearchInput" class="soundboard-search-input" placeholder="🔍 Sound oder Befehl suchen (z.B. !gg, airhorn, coin)...">
@@ -441,6 +451,57 @@
           <!-- DYNAMIC SOUNDBOARD GRID -->
           <div id="soundboardGrid" class="soundboard-grid">
             <!-- Dynamically populated via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: TWITCH AKTIVITÄTS-FEED -->
+      <section id="tab-activity" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>⚡ Twitch Live-Aktivitäts-Feed</h2>
+            <p>Echtzeit-Ereignisfeed für Follows, Subs, Resubs, Gift-Subs, Raids, Bits &amp; Kanalpunkte mit Sound-Alarmen.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="btnToggleActivitySound" class="btn secondary" title="Sound-Alarme für neue Events ein- oder ausschalten">🔔 Event-Sounds: AN</button>
+            <button type="button" id="btnClearActivityFeed" class="btn danger" title="Leert die aktuelle Ereignisliste">🗑️ Feed leeren</button>
+          </div>
+        </div>
+
+        <!-- SIMULATOR TOOLBAR -->
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>🧪 Test-Events simulieren (Simulator)</h3>
+            <span class="hint">Teste deine Event-Alarme &amp; Overlays sofort</span>
+          </div>
+          <div class="activity-test-bar">
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="follow">💜 Test-Follow</button>
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="sub">⭐ Test-Sub (Tier 1)</button>
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="resub">🌟 Test-Resub (6 Monate)</button>
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="raid">🚀 Test-Raid (42 Zuschauer)</button>
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="bits">💎 Test-Bits (500 Bits)</button>
+            <button type="button" class="btn secondary activity-test-btn" data-test-type="reward">🪙 Test-Kanalpunkte</button>
+          </div>
+        </div>
+
+        <!-- FEED FILTER BAR & LIST -->
+        <div class="card">
+          <div class="card-title-row" style="margin-bottom: 14px;">
+            <div class="subtabs-bar" id="activityFilterBar" style="margin-bottom: 0;">
+              <button type="button" class="subtab-btn active" data-activity-filter="all">🌟 Alle Events</button>
+              <button type="button" class="subtab-btn" data-activity-filter="follow">💜 Follows</button>
+              <button type="button" class="subtab-btn" data-activity-filter="sub">⭐ Subs &amp; Geschenke</button>
+              <button type="button" class="subtab-btn" data-activity-filter="raid">🚀 Raids</button>
+              <button type="button" class="subtab-btn" data-activity-filter="bits">💎 Bits &amp; Cheers</button>
+              <button type="button" class="subtab-btn" data-activity-filter="redemption">🪙 Kanalpunkte</button>
+            </div>
+            <span id="activityEventCountLabel" class="hint">0 Ereignisse</span>
+          </div>
+
+          <div id="activityFeedList" class="activity-feed-list">
+            <div class="hint" style="padding: 30px; text-align: center;">
+              Noch keine Live-Aktivitäten aufgezeichnet.<br>Nutze die Test-Buttons oben oder gehe auf Twitch live!
+            </div>
           </div>
         </div>
       </section>
@@ -858,6 +919,192 @@
         </div>
       </section>
 
+      <!-- TAB: STREAM- & CHAT-MODERATION (EIGENSTÄNDIGER TAB) -->
+      <section id="tab-moderation" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🛡️ Stream- &amp; Chat-Moderation Center</h2>
+            <p>Vollständiges Regie- &amp; Mod-Center: Raum-Modi umschalten, Nutzer sanktionieren, farbige Ankündigungen &amp; Shoutouts.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="btnModEmergencyShield" class="btn danger" title="Aktiviert sofort Sub-Only, 30s Slow-Mode und Emote-Only zum Schutz vor Raid-Spam">🛡️ NOTFALL-SCHUTZ AN</button>
+            <button type="button" id="btnModClearChat" class="btn secondary">🧹 Chat leeren (/clear)</button>
+          </div>
+        </div>
+
+        <!-- CARD 1: RAUM-MODI -->
+        <div class="card highlight-card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>⚡ Twitch Chat-Raum Modi</h3>
+            <span class="hint">Schalte Raum-Filter direkt per Klick aktiv</span>
+          </div>
+          <div class="mod-modes-grid">
+            <!-- SLOW MODE -->
+            <div class="mod-mode-card">
+              <div class="mod-mode-header">
+                <span class="mod-mode-icon">🐌</span>
+                <div>
+                  <div class="mod-mode-title">Slow-Mode (Verzögerung)</div>
+                  <div class="mod-mode-sub">Chatter müssen Wartezeit einhalten</div>
+                </div>
+              </div>
+              <div class="mod-mode-actions">
+                <select id="modSlowSecondsSelect" class="mod-select">
+                  <option value="3">3 Sekunden</option>
+                  <option value="5">5 Sekunden</option>
+                  <option value="10" selected>10 Sekunden</option>
+                  <option value="30">30 Sekunden</option>
+                  <option value="60">60 Sekunden</option>
+                  <option value="120">120 Sekunden</option>
+                </select>
+                <button type="button" id="modSlowOnBtn" class="btn primary btn-sm">AN</button>
+                <button type="button" id="modSlowOffBtn" class="btn secondary btn-sm">AUS</button>
+              </div>
+            </div>
+
+            <!-- FOLLOWER ONLY -->
+            <div class="mod-mode-card">
+              <div class="mod-mode-header">
+                <span class="mod-mode-icon">👥</span>
+                <div>
+                  <div class="mod-mode-title">Follower-Only Mode</div>
+                  <div class="mod-mode-sub">Nur Follower können chatten</div>
+                </div>
+              </div>
+              <div class="mod-mode-actions">
+                <select id="modFollowersDurationSelect" class="mod-select">
+                  <option value="0" selected>0 Min (alle Follower)</option>
+                  <option value="10">10 Minuten Follow</option>
+                  <option value="30">30 Minuten Follow</option>
+                  <option value="60">1 Stunde Follow</option>
+                  <option value="1440">1 Tag Follow</option>
+                </select>
+                <button type="button" id="modFollowersOnBtn" class="btn primary btn-sm">AN</button>
+                <button type="button" id="modFollowersOffBtn" class="btn secondary btn-sm">AUS</button>
+              </div>
+            </div>
+
+            <!-- SUB ONLY -->
+            <div class="mod-mode-card">
+              <div class="mod-mode-header">
+                <span class="mod-mode-icon">⭐</span>
+                <div>
+                  <div class="mod-mode-title">Abonnenten-Only Mode</div>
+                  <div class="mod-mode-sub">Nur Abonnenten &amp; VIPs können chatten</div>
+                </div>
+              </div>
+              <div class="mod-mode-actions">
+                <button type="button" id="modSubsOnBtn" class="btn primary btn-sm">⭐ Sub-Only AN</button>
+                <button type="button" id="modSubsOffBtn" class="btn secondary btn-sm">⚡ AUS</button>
+              </div>
+            </div>
+
+            <!-- EMOTE ONLY -->
+            <div class="mod-mode-card">
+              <div class="mod-mode-header">
+                <span class="mod-mode-icon">😄</span>
+                <div>
+                  <div class="mod-mode-title">Emote-Only Mode</div>
+                  <div class="mod-mode-sub">Nur Emotes im Chat erlaubt</div>
+                </div>
+              </div>
+              <div class="mod-mode-actions">
+                <button type="button" id="modEmoteOnBtn" class="btn primary btn-sm">😄 Emote-Only AN</button>
+                <button type="button" id="modEmoteOffBtn" class="btn secondary btn-sm">⚡ AUS</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 2: NUTZER SANKTIONEN -->
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>🔨 Nutzer-Sanktionen (Timeout, Bann &amp; Purge)</h3>
+            <span class="hint">Wende Moderations-Aktionen direkt auf einen Chatter an</span>
+          </div>
+          <div class="form-row" style="margin-bottom: 12px;">
+            <div class="form-group" style="flex: 1;">
+              <label>Twitch-Benutzername (ohne @)</label>
+              <input type="text" id="modTargetUser" placeholder="z.B. Spammer123">
+            </div>
+            <div class="form-group" style="flex: 2;">
+              <label>Grund (optional für Twitch Mod-Log)</label>
+              <input type="text" id="modReasonInput" placeholder="z.B. Beleidigung, Spoiler, Werbe-Spam">
+            </div>
+          </div>
+
+          <div style="margin-bottom: 10px;">
+            <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">⏱️ Schneller Timeout (Wartezeit):</label>
+            <div class="mod-timeout-grid">
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="60">1 Minute</button>
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="300">5 Minuten</button>
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="600">10 Minuten</button>
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="1800">30 Minuten</button>
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="3600">1 Stunde</button>
+              <button type="button" class="btn secondary btn-mod-timeout" data-seconds="86400">24 Stunden</button>
+            </div>
+          </div>
+
+          <div class="row-gap" style="margin-top: 14px; border-top: 1px solid var(--border-color); padding-top: 14px;">
+            <button type="button" id="btnModBanUser" class="btn danger">🔨 Dauerhaft bannen (/ban)</button>
+            <button type="button" id="btnModUnbanUser" class="btn secondary">🕊️ Entbannen (/unban)</button>
+            <button type="button" id="btnModPurgeUser" class="btn secondary">🧼 Nachrichten löschen (1s Purge)</button>
+          </div>
+        </div>
+
+        <!-- CARD 3: ANKÜNDIGUNGEN & SHOUTOUTS -->
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>📢 Farbige Ankündigungen (/announce) &amp; Streamer-Shoutouts (/shoutout)</h3>
+            <span class="hint">Highlighte Nachrichten im Chat oder empfehle andere Streamer</span>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label>Farbige Ankündigung im Chat senden</label>
+            <div class="row-gap">
+              <select id="modAnnounceColor" style="width: 130px; flex-shrink: 0;">
+                <option value="PRIMARY" selected>🟣 Lila</option>
+                <option value="BLUE">🔵 Blau</option>
+                <option value="GREEN">🟢 Grün</option>
+                <option value="ORANGE">🟠 Orange</option>
+              </select>
+              <input type="text" id="modAnnounceText" placeholder="Wichtige Nachricht für den gesamten Chat...">
+              <button type="button" id="sendAnnounceBtn" class="btn primary" style="flex-shrink: 0;">Senden</button>
+            </div>
+          </div>
+
+          <div class="mod-preset-chips" style="margin-bottom: 16px;">
+            <span class="hint" style="font-size:11.5px; margin-right:6px;">Vorlagen:</span>
+            <button type="button" class="btn-chip btn-announce-preset" data-text="🔥 Willkommen im Stream! Lasst gerne ein Follow da und viel Spaß!">👋 Willkommen</button>
+            <button type="button" class="btn-chip btn-announce-preset" data-text="🚨 Kurze Pause – ich bin gleich wieder für euch da! ☕">☕ Kurze Pause</button>
+            <button type="button" class="btn-chip btn-announce-preset" data-text="🎁 Giveaway startet gleich! Macht euch bereit!">🎁 Giveaway</button>
+            <button type="button" class="btn-chip btn-announce-preset" data-text="🎮 Neues Game startet jetzt! Schnallt euch an!">🎮 Neues Game</button>
+          </div>
+
+          <div class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
+            <label>Shoutout an befreundeten Streamer senden (/shoutout)</label>
+            <div class="row-gap">
+              <input type="text" id="modShoutoutUser" placeholder="Twitch-Username für Shoutout...">
+              <button type="button" id="sendShoutoutBtn" class="btn accent" style="flex-shrink: 0;">📣 Shoutout senden</button>
+            </div>
+            <div id="modShoutoutHistoryChips" class="mod-preset-chips" style="margin-top: 8px;">
+              <!-- History chips injected dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 4: MODERATIONS-PROTOKOLL -->
+        <div class="card">
+          <div class="card-title-row">
+            <h3>📜 Moderations-Protokoll dieser Sitzung</h3>
+            <button type="button" id="btnClearModLogBtn" class="btn secondary btn-sm">Log leeren</button>
+          </div>
+          <div id="modActionLogList" class="mod-log-list">
+            <div class="hint" style="padding: 16px; text-align: center;">Noch keine Moderations-Aktionen in dieser Sitzung durchgeführt.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB: BOT & CHAT-BEFEHLE -->
       <section id="tab-bot" class="tab-pane">
         <div class="pane-header">
@@ -1140,27 +1387,124 @@
         </div>
       </section>
 
-      <!-- TAB: OBS STUDIO WEBSOCKET INTEGRATION -->
+      <!-- TAB: OBS STUDIO LIVE-REGIE & MASTER-TELEMETRIE -->
       <section id="tab-obs" class="tab-pane">
         <div class="pane-header">
           <div>
-            <h2>🎬 OBS Studio Live-Regie (WebSocket v5)</h2>
-            <p>Steuere OBS Studio direkt aus StreamPulse: Automatische Verbindung, 1-Klick Szenenwechsel &amp; Stream-Status.</p>
+            <h2>🎬 OBS Studio Live-Regie &amp; Master-Telemetrie</h2>
+            <p>Vollständige Studio-Fernsteuerung: Live-Telemetrie (Bitrate, FPS, Drops, CPU), 1-Klick Szenenwahl, Regie-Deck &amp; Audio-Mixer.</p>
           </div>
           <div class="header-actions">
-            <button type="button" id="btnObsAutoSetup" class="btn accent" title="Aktiviert den WebSocket-Server in deiner lokalen OBS-Konfiguration automatisch und verbindet">⚡ Auto-Konfiguration &amp; Verbinden</button>
-            <button type="button" id="btnConnectObs" class="btn primary">🔌 Mit OBS verbinden</button>
+            <button type="button" id="btnObsAddBrowserSource" class="btn accent" title="Fügt das transparente Chat-Overlay mit 1-Klick als Browser-Quelle in deine aktuelle OBS-Szene ein">➕ Overlay in OBS einfügen</button>
+            <button type="button" id="btnObsAutoSetup" class="btn secondary" title="Aktiviert den WebSocket-Server in deiner lokalen OBS-Konfiguration automatisch und verbindet">⚡ Auto-Sync</button>
+            <button type="button" id="btnConnectObs" class="btn primary">🔌 Verbinden</button>
             <button type="button" id="btnDisconnectObs" class="btn secondary" style="display:none;">Trennen</button>
           </div>
         </div>
 
-        <!-- OBS CONNECTION SETTINGS -->
-        <div class="card highlight-card">
+        <!-- OBS LIVE TELEMETRY CARDS -->
+        <div class="card highlight-card" style="margin-bottom: 16px;">
           <div class="card-title-row">
-            <h3>Verbindung zu OBS Studio</h3>
+            <h3>📊 OBS Live-Telemetrie &amp; Performance</h3>
             <span id="obsConnectionBadge" class="conn-pill disconnected"><span class="dot"></span> Nicht verbunden</span>
           </div>
           <div id="obsErrorBanner" style="display:none; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; font-size: 12.5px;"></div>
+
+          <div class="obs-telemetry-grid">
+            <div class="obs-kpi-card" id="obsKpiStreamCard">
+              <span class="obs-kpi-label">Stream-Status</span>
+              <span class="obs-kpi-val" id="obsKpiStreamVal">OFFLINE</span>
+              <span class="obs-kpi-sub" id="obsKpiStreamTime">00:00:00</span>
+            </div>
+            <div class="obs-kpi-card" id="obsKpiRecordCard">
+              <span class="obs-kpi-label">Aufnahme-Status</span>
+              <span class="obs-kpi-val" id="obsKpiRecordVal">GESTOPPT</span>
+              <span class="obs-kpi-sub" id="obsKpiRecordTime">00:00:00</span>
+            </div>
+            <div class="obs-kpi-card">
+              <span class="obs-kpi-label">Framerate</span>
+              <span class="obs-kpi-val" id="obsKpiFpsVal">-- FPS</span>
+              <span class="obs-kpi-sub">Ziel: 60.0 FPS</span>
+            </div>
+            <div class="obs-kpi-card">
+              <span class="obs-kpi-label">OBS CPU-Auslastung</span>
+              <span class="obs-kpi-val" id="obsKpiCpuVal">-- %</span>
+              <span class="obs-kpi-sub">Encoder-Last</span>
+            </div>
+            <div class="obs-kpi-card">
+              <span class="obs-kpi-label">Ausgabe-Bitrate</span>
+              <span class="obs-kpi-val" id="obsKpiBitrateVal">-- kbps</span>
+              <span class="obs-kpi-sub">Live-Upload</span>
+            </div>
+            <div class="obs-kpi-card">
+              <span class="obs-kpi-label">Verworfene Frames</span>
+              <span class="obs-kpi-val" id="obsKpiDropsVal">0 (0.0%)</span>
+              <span class="obs-kpi-sub">Netzwerk-Drops</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- OBS MASTER REGIE DECK -->
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>🎛️ Master-Regie Deck</h3>
+            <span class="hint">1-Klick Studio-Steuerung</span>
+          </div>
+          <div class="obs-regie-grid">
+            <button type="button" id="btnObsToggleStream" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">📡</span>
+              <span class="regie-btn-text">Stream starten</span>
+            </button>
+            <button type="button" id="btnObsToggleRecord" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">⏺️</span>
+              <span class="regie-btn-text">Aufnahme starten</span>
+            </button>
+            <button type="button" id="btnObsToggleRecordPause" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">⏸️</span>
+              <span class="regie-btn-text">Aufnahme Pause</span>
+            </button>
+            <button type="button" id="btnObsSaveReplay" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">💾</span>
+              <span class="regie-btn-text">Replay Buffer speichern</span>
+            </button>
+            <button type="button" id="btnObsToggleVirtualCam" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">📹</span>
+              <span class="regie-btn-text">Virtuelle Kamera</span>
+            </button>
+            <button type="button" id="btnObsToggleStudioMode" class="btn secondary btn-regie-action">
+              <span class="regie-btn-icon">🎛️</span>
+              <span class="regie-btn-text">Studio-Modus</span>
+            </button>
+          </div>
+
+          <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 14px;">
+            <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:8px;">🔊 Audio-Schnellmischer (Stummschaltung):</label>
+            <div class="row-gap">
+              <button type="button" id="btnObsToggleMicMute" class="btn secondary">🎙️ Mikrofon stummschalten</button>
+              <button type="button" id="btnObsToggleDesktopMute" class="btn secondary">🔊 Desktop-Audio stummschalten</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OBS SCENES GRID -->
+        <div class="card" id="obsControlDeckCard" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <h3>🎬 Szenenauswahl (1-Klick Live-Wechsel)</h3>
+            <span id="obsActiveSceneText" class="hint">Aktive Szene: Keine</span>
+          </div>
+          <div id="obsScenesGrid" class="obs-deck-grid" style="margin-top: 10px;">
+            <div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">
+              Verbinde dich oben mit OBS Studio, um deine Szenen hier interaktiv anzuzeigen.
+            </div>
+          </div>
+        </div>
+
+        <!-- OBS CONNECTION SETTINGS -->
+        <div class="card">
+          <div class="card-title-row">
+            <h3>⚙️ Verbindungseinstellungen</h3>
+            <span class="hint">Host, Port &amp; Kennwort</span>
+          </div>
           <div class="form-row-3">
             <div class="form-group">
               <label>OBS WebSocket Server (Host)</label>
@@ -1171,7 +1515,7 @@
               <input type="number" id="obsPortInput" value="4455">
             </div>
             <div class="form-group">
-              <label>Passwort (wird automatisch aus OBS erkannt)</label>
+              <label>Passwort (wird automatisch aus OBS synchronisiert)</label>
               <input type="password" id="obsPasswordInput" placeholder="Automatisch aus OBS synchronisiert">
             </div>
           </div>
@@ -1180,24 +1524,6 @@
               <input type="checkbox" id="obsAutoConnectToggle" checked>
               Automatisch im Hintergrund mit OBS Studio verbinden (Auto-Sync aktiv)
             </label>
-          </div>
-        </div>
-
-        <!-- OBS CONTROL DECK -->
-        <div class="card" id="obsControlDeckCard">
-          <div class="card-title-row">
-            <h3>Szenenauswahl &amp; Schnellregie</h3>
-            <span id="obsActiveSceneText" class="hint">Aktive Szene: Keine</span>
-          </div>
-          <div id="obsScenesGrid" class="obs-deck-grid" style="margin-top: 10px;">
-            <div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">
-              Verbinde dich oben mit OBS Studio, um deine Szenen hier interaktiv anzuzeigen.
-            </div>
-          </div>
-
-          <div class="row-gap" style="margin-top: 16px;">
-            <button type="button" id="btnObsToggleStream" class="btn secondary">📡 Stream umschalten</button>
-            <button type="button" id="btnObsToggleRecord" class="btn secondary">⏺️ Aufnahme umschalten</button>
           </div>
         </div>
       </section>
@@ -1286,48 +1612,6 @@
                 <button type="button" id="saveManualAuthBtn" class="btn secondary">Manuelles Token speichern</button>
               </div>
             </details>
-          </div>
-
-          <!-- STREAM MODERATION CENTER -->
-          <div class="card">
-            <h3>🛡️ Schnell-Moderation &amp; Raum-Modi</h3>
-            <p class="hint">Wenn du im verbundenen Kanal Streamer oder Moderator bist, kannst du hier den Chat steuern:</p>
-
-            <div class="mod-grid-buttons">
-              <button type="button" class="btn mod-action-btn" id="modClearChatBtn">🧹 Chat komplett leeren (/clear)</button>
-              <button type="button" class="btn mod-action-btn" id="modSlowOnBtn">🐢 Slow-Mode AN (10s)</button>
-              <button type="button" class="btn mod-action-btn" id="modSlowOffBtn">⚡ Slow-Mode AUS</button>
-              <button type="button" class="btn mod-action-btn" id="modFollowersOnBtn">👥 Follower-Only AN (10m)</button>
-              <button type="button" class="btn mod-action-btn" id="modFollowersOffBtn">🔓 Follower-Only AUS</button>
-              <button type="button" class="btn mod-action-btn" id="modSubsOnBtn">⭐ Sub-Only AN</button>
-              <button type="button" class="btn mod-action-btn" id="modSubsOffBtn">🔓 Sub-Only AUS</button>
-              <button type="button" class="btn mod-action-btn" id="modEmoteOnBtn">😀 Emote-Only AN</button>
-              <button type="button" class="btn mod-action-btn" id="modEmoteOffBtn">🔓 Emote-Only AUS</button>
-            </div>
-
-            <hr class="sep">
-
-            <div class="form-group">
-              <label>📢 Farbige Stream-Ankündigung senden (/announce)</label>
-              <div class="row-gap">
-                <select id="announceColorSelect" style="width:120px;">
-                  <option value="purple">🟣 Lila</option>
-                  <option value="blue">🔵 Blau</option>
-                  <option value="green">🟢 Grün</option>
-                  <option value="orange">🟠 Orange</option>
-                </select>
-                <input type="text" id="announceTextInput" placeholder="Wichtige Ankündigung für den Chat...">
-                <button type="button" id="sendAnnounceBtn" class="btn primary">Senden</button>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label>📣 Shoutout an anderen Streamer (/shoutout)</label>
-              <div class="row-gap">
-                <input type="text" id="shoutoutUserInput" placeholder="Username für Shoutout">
-                <button type="button" id="sendShoutoutBtn" class="btn secondary">📣 Shoutout</button>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -1725,10 +2009,26 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.2.0 -->
+          <!-- RELEASE v3.3.0 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.2.0 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.3.0 (Aktuell)</div>
+              <span class="changelog-date">31. Oktober 2026</span>
+            </div>
+            <h3>🛡️ Eigenständiges Mod-Center, OBS Master-Regie &amp; Telemetrie, Twitch Aktivitäts-Feed &amp; 75+ Sounds</h3>
+            <ul class="changelog-list">
+              <li>🛡️ <strong>Eigenständiger Chat-Moderation Tab:</strong> Vollständiges Moderations-Center mit Twitch Raum-Modi (Slow, Follower, Sub, Emote), schnellen Nutzer-Sanktionen (Timeout 1m–24h, Ban, Purge), farbigen Ankündigungen (/announce), Shoutouts (/shoutout) und Live-Aktionsprotokoll.</li>
+              <li>⚡ <strong>Twitch Live-Aktivitäts-Feed:</strong> Echtzeit-Feed für Follows, Subs, Resubs, Gift-Subs, Raids, Bits &amp; Kanalpunkte mit Filter-Pills, Simulator für Test-Events und Sound-Alarmen.</li>
+              <li>🎬 <strong>OBS Studio Master-Regie &amp; Live-Telemetrie:</strong> Detaillierte Performance-Karten (Bitrate, FPS, Drops, CPU %, Stream &amp; Aufnahme Zeitcodes), erweitertes Regie-Deck (Aufnahme-Pause, Replay-Buffer speichern, Virtuelle Cam, Studio-Modus), Audio-Schnellmischer (Mikrofon/Desktop Mute) und 1-Klick Browser-Source Injection.</li>
+              <li>🔊 <strong>Massiv erweitertes Soundboard (75+ Sounds):</strong> Neuer Soundkatalog mit 75+ Sounds in 6 Kategorien (Meme, Gaming, Retro, Twitch, Anime &amp; SFX) inkl. Vineboom, Bonk, Hitmarker, Roblox Oof, Metal Gear, Skyrim, Zelda, Ara Ara, Tuturu, Subhorn und Hypetrain.</li>
+              <li>🛠️ <strong>Crash- &amp; Portkollisionsschutz (EADDRINUSE Fix):</strong> Robuster Single-Instance-Guard mit sauberem Prozess-Exit, dynamischer Port-Fallback (3334/3335) und automatischer Task-Kill bei Installer-Updates verhindern Port-Konflikte vollständig.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.2.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.2.0</div>
               <span class="changelog-date">31. Oktober 2026</span>
             </div>
             <h3>✨ Großes Design-Overhaul, Live-Chat Sync, Smart-Uptime &amp; OBS Auto-Sync</h3>

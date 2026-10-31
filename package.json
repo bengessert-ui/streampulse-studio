@@ -1,8 +1,8 @@
 {
   "name": "streampulse-studio",
   "productName": "StreamPulse Studio",
-  "version": "3.2.0",
-  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 35+ Real Soundboard, Chat-Bot, Popups, Overlay & OBS Studio Regie",
+  "version": "3.3.0",
+  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 70+ Soundboard, Chat-Bot, Activity-Feed, Popups, Overlay & OBS Studio Regie",
   "author": "StreamPulse",
   "repository": {
     "type": "git",
@@ -49,6 +49,7 @@
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
@@ -60,7 +61,9 @@
       "installerHeaderIcon": "build/icon.ico",
       "installerSidebar": "build/installerSidebar.bmp",
       "installerHeader": "build/installerHeader.bmp",
-      "language": "1031"
+      "installerLanguages": ["de_DE", "en_US"],
+      "include": "build/installer.nsh",
+      "differentialPackage": false
     },
     "portable": {
       "artifactName": "StreamPulse-Studio-Portable.exe"

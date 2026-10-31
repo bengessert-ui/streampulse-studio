@@ -440,6 +440,83 @@ class TwitchManager extends EventEmitter {
         this.emit('chatCleared', { channel: cleanChannel });
       });
 
+      this.client.on('subscription', (channel, username, method, message, userstate) => {
+        const u = username || (userstate && userstate.username) || 'Zuschauer';
+        const dName = (userstate && userstate['display-name']) || u;
+        const tier = (method && method.plan === 'Prime') ? 'Prime' : (method && method.plan === '2000' ? 'Tier 2' : (method && method.plan === '3000' ? 'Tier 3' : 'Tier 1'));
+        this.emit('activity', {
+          type: 'sub',
+          username: u,
+          displayName: dName,
+          tier,
+          message: message || '',
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
+      this.client.on('resub', (channel, username, months, message, userstate, methods) => {
+        const u = username || (userstate && userstate.username) || 'Zuschauer';
+        const dName = (userstate && userstate['display-name']) || u;
+        const tier = (methods && methods.plan === 'Prime') ? 'Prime' : (methods && methods.plan === '2000' ? 'Tier 2' : (methods && methods.plan === '3000' ? 'Tier 3' : 'Tier 1'));
+        this.emit('activity', {
+          type: 'resub',
+          username: u,
+          displayName: dName,
+          months: months || 1,
+          tier,
+          message: message || '',
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
+      this.client.on('subgift', (channel, username, streakMonths, recipient, methods, userstate) => {
+        const u = username || (userstate && userstate.username) || 'Zuschauer';
+        const dName = (userstate && userstate['display-name']) || u;
+        this.emit('activity', {
+          type: 'gift',
+          username: u,
+          displayName: dName,
+          recipient: recipient || 'Zuschauer',
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
+      this.client.on('submysterygift', (channel, username, numbOfSubs, methods, userstate) => {
+        const u = username || (userstate && userstate.username) || 'Zuschauer';
+        const dName = (userstate && userstate['display-name']) || u;
+        this.emit('activity', {
+          type: 'massgift',
+          username: u,
+          displayName: dName,
+          count: numbOfSubs || 5,
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
+      this.client.on('raided', (channel, username, viewers) => {
+        this.emit('activity', {
+          type: 'raid',
+          username: username || 'Streamer',
+          displayName: username || 'Streamer',
+          viewers: viewers || 0,
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
+      this.client.on('cheer', (channel, userstate, message) => {
+        const u = (userstate && userstate.username) || 'Zuschauer';
+        const dName = (userstate && userstate['display-name']) || u;
+        const bits = (userstate && Number(userstate.bits)) || 100;
+        this.emit('activity', {
+          type: 'cheer',
+          username: u,
+          displayName: dName,
+          bits,
+          message: message || '',
+          channel: (channel || '').replace(/^#/, '').toLowerCase()
+        });
+      });
+
       this.client.on('message', async (channel, tags, message, self) => {
         if (self) return;
         const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
@@ -476,6 +553,15 @@ class TwitchManager extends EventEmitter {
             if (self) return;
             const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
             await this.handleIncomingMessage(msgChan, tags, message);
+          });
+          this.client.on('subscription', (channel, username, method, message, userstate) => {
+            this.emit('activity', { type: 'sub', username: username || 'Zuschauer', displayName: (userstate && userstate['display-name']) || username || 'Zuschauer', tier: 'Tier 1', message: message || '', channel });
+          });
+          this.client.on('raided', (channel, username, viewers) => {
+            this.emit('activity', { type: 'raid', username, displayName: username, viewers, channel });
+          });
+          this.client.on('cheer', (channel, userstate, message) => {
+            this.emit('activity', { type: 'cheer', username: userstate && userstate.username, displayName: (userstate && userstate['display-name']) || (userstate && userstate.username), bits: Number((userstate && userstate.bits) || 100), message, channel });
           });
           await this.client.connect();
           this.status = 'connected';

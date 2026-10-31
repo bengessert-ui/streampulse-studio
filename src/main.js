@@ -17,13 +17,19 @@ let isQuitting = false;
 let popupDragModeActive = false;
 let activePort = 3333;
 
+process.on('uncaughtException', (err) => {
+  console.error('[Main] Abgefangener Fehler:', err);
+});
+
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
+  process.exit(0);
 } else {
   app.on('second-instance', () => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
   });

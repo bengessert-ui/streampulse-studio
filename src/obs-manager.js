@@ -15,12 +15,24 @@ class ObsManager extends EventEmitter {
     this.scenes = [];
     this.isStreaming = false;
     this.isRecording = false;
+    this.isRecordPaused = false;
+    this.isVirtualCam = false;
+    this.isStudioMode = false;
     this.micMuted = false;
+    this.desktopMuted = false;
+    this.streamTimecode = '00:00:00';
+    this.recordTimecode = '00:00:00';
+    this.fps = 60;
+    this.cpuUsage = 0;
+    this.droppedFrames = 0;
+    this.totalFrames = 0;
+    this.kbitsPerSec = 0;
     this.lastError = null;
     this.obsConfigDetected = false;
     this.obsNeedsRestart = false;
     this.manualDisconnect = false;
     this.autoConnectTimer = null;
+    this.statsPollTimer = null;
     this.requestCallbacks = new Map();
   }
 
@@ -164,6 +176,7 @@ class ObsManager extends EventEmitter {
       if (wasConnected || !silent) {
         this.emit('status', this.getStatus());
       }
+      this.stopStatsPolling();
     });
 
     socket.on('error', (err) => {
@@ -189,6 +202,7 @@ class ObsManager extends EventEmitter {
     }
     this.connected = false;
     this.lastError = null;
+    this.stopStatsPolling();
     this.emit('status', this.getStatus());
   }
 
@@ -205,6 +219,7 @@ class ObsManager extends EventEmitter {
       this.emit('status', this.getStatus());
       this.refreshSceneList();
       this.refreshStatus();
+      this.startStatsPolling();
     }
     // op 7: RequestResponse
     else if (msg.op === 7) {
@@ -257,8 +272,71 @@ class ObsManager extends EventEmitter {
       this.emit('status', this.getStatus());
     } else if (eventType === 'RecordStateChanged') {
       this.isRecording = !!d.outputActive;
+      this.isRecordPaused = !!d.outputPaused;
+      this.emit('status', this.getStatus());
+    } else if (eventType === 'VirtualcamStateChanged') {
+      this.isVirtualCam = !!d.outputActive;
+      this.emit('status', this.getStatus());
+    } else if (eventType === 'StudioModeStateChanged') {
+      this.isStudioMode = !!d.studioModeEnabled;
+      this.emit('status', this.getStatus());
+    } else if (eventType === 'InputMuteStateChanged') {
+      const input = (d.inputName || '').toLowerCase();
+      if (input.includes('mic') || input.includes('aux')) {
+        this.micMuted = !!d.inputMuted;
+      } else if (input.includes('desktop') || input.includes('audio')) {
+        this.desktopMuted = !!d.inputMuted;
+      }
       this.emit('status', this.getStatus());
     }
+  }
+
+  startStatsPolling() {
+    this.stopStatsPolling();
+    this.pollStats();
+    this.statsPollTimer = setInterval(() => this.pollStats(), 2000);
+  }
+
+  stopStatsPolling() {
+    if (this.statsPollTimer) {
+      clearInterval(this.statsPollTimer);
+      this.statsPollTimer = null;
+    }
+  }
+
+  async pollStats() {
+    if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      const [statsRes, streamRes, recordRes] = await Promise.allSettled([
+        this.sendRequest('GetStats'),
+        this.sendRequest('GetStreamStatus'),
+        this.sendRequest('GetRecordStatus')
+      ]);
+
+      if (statsRes.status === 'fulfilled' && statsRes.value) {
+        const s = statsRes.value;
+        this.fps = Math.round(Number(s.activeFps || 60));
+        this.cpuUsage = Number(s.cpuUsage || 0).toFixed(1);
+      }
+
+      if (streamRes.status === 'fulfilled' && streamRes.value) {
+        const str = streamRes.value;
+        this.isStreaming = !!str.outputActive;
+        this.streamTimecode = str.outputTimecode ? str.outputTimecode.split('.')[0] : '00:00:00';
+        this.droppedFrames = Number(str.outputSkippedFrames || 0);
+        this.totalFrames = Number(str.outputTotalFrames || 0);
+        this.kbitsPerSec = Math.round((Number(str.outputBytes || 0) * 8) / 1024 / Math.max(1, (Number(str.outputDuration || 1000) / 1000)));
+      }
+
+      if (recordRes.status === 'fulfilled' && recordRes.value) {
+        const rec = recordRes.value;
+        this.isRecording = !!rec.outputActive;
+        this.isRecordPaused = !!rec.outputPaused;
+        this.recordTimecode = rec.outputTimecode ? rec.outputTimecode.split('.')[0] : '00:00:00';
+      }
+
+      this.emit('status', this.getStatus());
+    } catch (e) {}
   }
 
   sendRequest(requestType, requestData = {}) {
@@ -333,6 +411,80 @@ class ObsManager extends EventEmitter {
     return this.isRecording;
   }
 
+  async toggleRecordPause() {
+    const res = await this.sendRequest('ToggleRecordPause');
+    this.isRecordPaused = !!res.outputPaused;
+    this.emit('status', this.getStatus());
+    return this.isRecordPaused;
+  }
+
+  async saveReplayBuffer() {
+    await this.sendRequest('SaveReplayBuffer');
+    return { ok: true };
+  }
+
+  async toggleVirtualCam() {
+    const res = await this.sendRequest('ToggleVirtualCam');
+    this.isVirtualCam = !!res.outputActive;
+    this.emit('status', this.getStatus());
+    return this.isVirtualCam;
+  }
+
+  async toggleStudioMode() {
+    const next = !this.isStudioMode;
+    await this.sendRequest('SetStudioModeEnabled', { studioModeEnabled: next });
+    this.isStudioMode = next;
+    this.emit('status', this.getStatus());
+    return this.isStudioMode;
+  }
+
+  async toggleInputMute(inputName = 'Mikrofon') {
+    const res = await this.sendRequest('ToggleInputMute', { inputName });
+    const isMuted = !!res.inputMuted;
+    const lower = inputName.toLowerCase();
+    if (lower.includes('mic') || lower.includes('aux') || lower.includes('mikrofon')) {
+      this.micMuted = isMuted;
+    } else {
+      this.desktopMuted = isMuted;
+    }
+    this.emit('status', this.getStatus());
+    return isMuted;
+  }
+
+  async createOverlayBrowserSource(overlayUrl) {
+    if (!this.currentScene) throw new Error('Keine aktive OBS-Szene gefunden');
+    const inputName = 'StreamPulse Chat-Overlay';
+    const inputSettings = {
+      url: overlayUrl,
+      width: 420,
+      height: 600,
+      fps: 60,
+      shutdown: false,
+      restart_when_active: false
+    };
+
+    try {
+      await this.sendRequest('CreateInput', {
+        sceneName: this.currentScene,
+        inputName,
+        inputKind: 'browser_source',
+        inputSettings
+      });
+      return { ok: true, created: true, name: inputName };
+    } catch (e) {
+      // If already exists, update settings
+      try {
+        await this.sendRequest('SetInputSettings', {
+          inputName,
+          inputSettings
+        });
+        return { ok: true, updated: true, name: inputName };
+      } catch (err2) {
+        throw new Error(e.message || err2.message);
+      }
+    }
+  }
+
   /**
    * Aktiviert den OBS WebSocket-Server in %APPDATA%\obs-studio\plugin_config\obs-websocket\config.json,
    * übernimmt Passwort & Port, und startet OBS Studio bei Bedarf automatisch neu, damit Port 4455 sofort aktiv ist.
@@ -395,7 +547,18 @@ class ObsManager extends EventEmitter {
       scenes: this.scenes,
       isStreaming: this.isStreaming,
       isRecording: this.isRecording,
+      isRecordPaused: this.isRecordPaused,
+      isVirtualCam: this.isVirtualCam,
+      isStudioMode: this.isStudioMode,
       micMuted: this.micMuted,
+      desktopMuted: this.desktopMuted,
+      streamTimecode: this.streamTimecode,
+      recordTimecode: this.recordTimecode,
+      fps: this.fps,
+      cpuUsage: this.cpuUsage,
+      droppedFrames: this.droppedFrames,
+      totalFrames: this.totalFrames,
+      kbitsPerSec: this.kbitsPerSec,
       lastError: this.lastError,
       autoConnect: s.obsAutoConnect !== false,
       obsConfigDetected: this.obsConfigDetected,

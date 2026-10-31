@@ -349,6 +349,226 @@ class SoundEngine {
         break;
       }
 
+      case 'vineboom': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(95, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.65);
+        gain.gain.setValueAtTime(0.8, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.9);
+        break;
+      }
+
+      case 'hitmarker': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1800, now);
+        osc.frequency.setValueAtTime(900, now + 0.04);
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.09);
+        break;
+      }
+
+      case 'bonk': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(130, now + 0.18);
+        gain.gain.setValueAtTime(0.65, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.28);
+        break;
+      }
+
+      case 'roblox': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.linearRampToValueAtTime(140, now + 0.16);
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.18);
+        break;
+      }
+
+      case 'metalgear': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(900, now);
+        osc.frequency.setValueAtTime(1600, now + 0.05);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.35);
+        break;
+      }
+
+      case 'dingdong': {
+        [659.25, 523.25].forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.35);
+          gain.gain.setValueAtTime(0.5, now + i * 0.35);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.35 + 0.8);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.35);
+          osc.stop(now + i * 0.35 + 0.8);
+        });
+        break;
+      }
+
+      case 'victory': {
+        const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 1046.5];
+        const times = [0, 0.12, 0.24, 0.38, 0.52, 0.72];
+        notes.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + times[i]);
+          gain.gain.setValueAtTime(0.4, now + times[i]);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + (i === 5 ? 0.6 : 0.18));
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + times[i]);
+          osc.stop(now + times[i] + (i === 5 ? 0.6 : 0.18));
+        });
+        break;
+      }
+
+      case 'zelda': {
+        const notes = [440, 466.16, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99];
+        notes.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.08);
+          gain.gain.setValueAtTime(0.35, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.25);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.25);
+        });
+        break;
+      }
+
+      case 'nani': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(800, now);
+        osc.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.4);
+        break;
+      }
+
+      case 'uwu': {
+        const freqs = [587.33, 880, 1174.66];
+        freqs.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.1);
+          gain.gain.setValueAtTime(0.35, now + i * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.1);
+          osc.stop(now + i * 0.1 + 0.3);
+        });
+        break;
+      }
+
+      case 'hypetrain': {
+        // Steam train whistle
+        [523.25, 659.25].forEach((f) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.65);
+        });
+        break;
+      }
+
+      case 'subhorn': {
+        [440, 554.37, 659.25].forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(f, now + i * 0.08);
+          gain.gain.setValueAtTime(0.3, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.45);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.45);
+        });
+        break;
+      }
+
+      case 'bell': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1480, now);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 1.2);
+        break;
+      }
+
+      case 'modhammer': {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.exponentialRampToValueAtTime(45, now + 0.22);
+        gain.gain.setValueAtTime(0.7, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.35);
+        break;
+      }
+
       default: {
         // Generic crisp notification chime
         const osc = ctx.createOscillator();
@@ -367,19 +587,26 @@ class SoundEngine {
     }
   }
 
-  playAudioSrc(src) {
-    if (!src) return;
+  playAudioSrc(src, fallbackId) {
+    if (!src) {
+      if (fallbackId) this.playSynth(fallbackId);
+      return;
+    }
     try {
       const audio = new Audio(src);
       audio.volume = this.volume;
       this.activeAudios.add(audio);
       audio.onended = () => this.activeAudios.delete(audio);
-      audio.play().catch((err) => {
+      audio.onerror = () => {
         this.activeAudios.delete(audio);
-        console.warn('Audio play failed:', err);
+        if (fallbackId) this.playSynth(fallbackId);
+      };
+      audio.play().catch(() => {
+        this.activeAudios.delete(audio);
+        if (fallbackId) this.playSynth(fallbackId);
       });
     } catch (e) {
-      console.warn('Audio error:', e);
+      if (fallbackId) this.playSynth(fallbackId);
     }
   }
 
@@ -388,12 +615,13 @@ class SoundEngine {
     if (soundPayload.volume !== undefined) {
       this.setVolume(soundPayload.volume);
     }
+    const id = soundPayload.soundId || soundPayload.id;
     if (soundPayload.audioSrc) {
-      this.playAudioSrc(soundPayload.audioSrc);
+      this.playAudioSrc(soundPayload.audioSrc, id);
     } else if (soundPayload.synthType) {
       this.playSynth(soundPayload.synthType);
     } else {
-      this.playSynth(soundPayload.soundId);
+      this.playSynth(id);
     }
   }
 }

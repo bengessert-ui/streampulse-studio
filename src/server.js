@@ -115,6 +115,24 @@ twitchManager.on('chatMessage', (msg) => {
   broadcast('chatMessage', msg);
 });
 
+const activityFeed = [];
+
+function addActivityEvent(event) {
+  const item = {
+    id: 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+    timestamp: Date.now(),
+    ...event
+  };
+  activityFeed.unshift(item);
+  if (activityFeed.length > 80) activityFeed.pop();
+  broadcast('activityEvent', item);
+  return item;
+}
+
+twitchManager.on('activity', (data) => {
+  addActivityEvent(data);
+});
+
 twitchManager.on('messageDeleted', (info) => {
   broadcast('messageDeleted', { id: info.id, messageId: info.messageId || info.id });
 });
@@ -122,6 +140,43 @@ twitchManager.on('messageDeleted', (info) => {
 twitchManager.on('chatCleared', (info) => {
   recentMessages.length = 0;
   broadcast('chatCleared', info);
+});
+
+// Twitch Activity Feed API
+app.get('/api/activity/feed', (req, res) => {
+  res.json({ ok: true, feed: activityFeed });
+});
+
+app.post('/api/activity/clear', (req, res) => {
+  activityFeed.length = 0;
+  broadcast('activityCleared', {});
+  res.json({ ok: true });
+});
+
+app.post('/api/activity/test', (req, res) => {
+  const type = (req.body && req.body.type) || 'follow';
+  const username = (req.body && req.body.username) || 'TwitchFan42';
+  const displayName = (req.body && req.body.displayName) || username;
+  const count = (req.body && req.body.count) || 1;
+  const message = (req.body && req.body.message) || '';
+  const tier = (req.body && req.body.tier) || 'Tier 1';
+  const bits = (req.body && req.body.bits) || 100;
+  const viewers = (req.body && req.body.viewers) || 35;
+  const reward = (req.body && req.body.reward) || 'TTS Vorlesen';
+
+  const evt = addActivityEvent({
+    type,
+    username,
+    displayName,
+    count,
+    message,
+    tier,
+    bits,
+    viewers,
+    reward,
+    isTest: true
+  });
+  res.json({ ok: true, event: evt });
 });
 
 app.get('/api/status', (req, res) => {
@@ -280,6 +335,63 @@ app.post('/api/obs/record', async (req, res) => {
   try {
     const active = await obsManager.toggleRecord();
     res.json({ ok: true, active });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/record-pause', async (req, res) => {
+  try {
+    const paused = await obsManager.toggleRecordPause();
+    res.json({ ok: true, paused });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/replay-buffer', async (req, res) => {
+  try {
+    await obsManager.saveReplayBuffer();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/virtual-cam', async (req, res) => {
+  try {
+    const active = await obsManager.toggleVirtualCam();
+    res.json({ ok: true, active });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/studio-mode', async (req, res) => {
+  try {
+    const active = await obsManager.toggleStudioMode();
+    res.json({ ok: true, active });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/input-mute', async (req, res) => {
+  try {
+    const inputName = (req.body && req.body.inputName) || 'Mikrofon';
+    const muted = await obsManager.toggleInputMute(inputName);
+    res.json({ ok: true, muted });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/obs/create-overlay-source', async (req, res) => {
+  try {
+    const port = server.address() ? server.address().port : 3333;
+    const url = `http://127.0.0.1:${port}/overlay.html`;
+    const result = await obsManager.createOverlayBrowserSource(url);
+    res.json({ ok: true, result });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -917,6 +1029,7 @@ wss.on('connection', (ws) => {
       botTimers: botManager.getTimers(),
       stats: statsManager.getStats(),
       obsStatus: obsManager.getStatus(),
+      activityFeed: activityFeed,
       history: recentMessages,
       voices: GERMAN_VOICES
     }
@@ -955,26 +1068,38 @@ if (initialSettings.autoCheckUpdates !== false) {
   }, 3500);
 }
 
-function startServer(port = DEFAULT_PORT) {
+function startServer(preferredPort = DEFAULT_PORT) {
   return new Promise((resolve, reject) => {
-    const onError = (err) => {
-      if (err.code === 'EADDRINUSE') {
-        server.listen(0, '127.0.0.1', () => {
-          const actualPort = server.address().port;
-          resolve(actualPort);
-        });
-      } else {
-        reject(err);
-      }
+    let port = preferredPort;
+
+    const tryListen = (p) => {
+      const onError = (err) => {
+        server.removeListener('error', onError);
+        if (err.code === 'EADDRINUSE') {
+          console.warn(`[Twitch TTS] Port ${p} ist belegt. Weiche automatisch auf nächsten freien Port aus...`);
+          try {
+            server.close();
+          } catch (e) {}
+          if (p > 0 && p < preferredPort + 20) {
+            setTimeout(() => tryListen(p + 1), 60);
+          } else {
+            setTimeout(() => tryListen(0), 60);
+          }
+        } else {
+          reject(err);
+        }
+      };
+
+      server.once('error', onError);
+      server.listen(p, '127.0.0.1', () => {
+        server.removeListener('error', onError);
+        const actualPort = server.address().port;
+        console.log(`[Twitch TTS] Server läuft erfolgreich auf http://127.0.0.1:${actualPort}`);
+        resolve(actualPort);
+      });
     };
 
-    server.once('error', onError);
-    server.listen(port, '127.0.0.1', () => {
-      server.removeListener('error', onError);
-      const actualPort = server.address().port;
-      console.log(`[Twitch TTS] Server läuft auf http://127.0.0.1:${actualPort}`);
-      resolve(actualPort);
-    });
+    tryListen(port);
   });
 }
 

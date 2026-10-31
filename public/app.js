@@ -70,6 +70,10 @@ function switchToTab(tabId) {
     refreshStatsTab();
   } else if (tabId === 'tab-obs') {
     refreshObsTab();
+  } else if (tabId === 'tab-activity') {
+    refreshActivityTab();
+  } else if (tabId === 'tab-moderation') {
+    refreshModerationTab();
   }
 }
 
@@ -2136,7 +2140,24 @@ function updateObsUI(obs) {
   const scenesGrid = document.getElementById('obsScenesGrid');
   const streamBtn = document.getElementById('btnObsToggleStream');
   const recBtn = document.getElementById('btnObsToggleRecord');
+  const pauseBtn = document.getElementById('btnObsToggleRecordPause');
+  const camBtn = document.getElementById('btnObsToggleVirtualCam');
+  const studioBtn = document.getElementById('btnObsToggleStudioMode');
+  const micBtn = document.getElementById('btnObsToggleMicMute');
+  const desktopBtn = document.getElementById('btnObsToggleDesktopMute');
   const errBanner = document.getElementById('obsErrorBanner');
+
+  // Telemetry Elements
+  const kpiStreamVal = document.getElementById('obsKpiStreamVal');
+  const kpiStreamTime = document.getElementById('obsKpiStreamTime');
+  const kpiStreamCard = document.getElementById('obsKpiStreamCard');
+  const kpiRecordVal = document.getElementById('obsKpiRecordVal');
+  const kpiRecordTime = document.getElementById('obsKpiRecordTime');
+  const kpiRecordCard = document.getElementById('obsKpiRecordCard');
+  const kpiFpsVal = document.getElementById('obsKpiFpsVal');
+  const kpiCpuVal = document.getElementById('obsKpiCpuVal');
+  const kpiBitrateVal = document.getElementById('obsKpiBitrateVal');
+  const kpiDropsVal = document.getElementById('obsKpiDropsVal');
 
   if (errBanner) {
     if (!obs.connected && obs.lastError) {
@@ -2145,6 +2166,70 @@ function updateObsUI(obs) {
     } else {
       errBanner.style.display = 'none';
     }
+  }
+
+  // Update telemetry cards
+  if (kpiStreamVal) {
+    kpiStreamVal.textContent = obs.connected ? (obs.isStreaming ? 'LIVE' : 'OFFLINE') : 'OFFLINE';
+    if (kpiStreamTime) kpiStreamTime.textContent = obs.streamTimecode || '00:00:00';
+    if (kpiStreamCard) kpiStreamCard.classList.toggle('is-live', !!obs.isStreaming);
+  }
+  if (kpiRecordVal) {
+    kpiRecordVal.textContent = obs.connected ? (obs.isRecording ? (obs.isRecordPaused ? 'PAUSIERT' : 'AUFNAHME') : 'GESTOPPT') : 'GESTOPPT';
+    if (kpiRecordTime) kpiRecordTime.textContent = obs.recordTimecode || '00:00:00';
+    if (kpiRecordCard) kpiRecordCard.classList.toggle('is-recording', !!obs.isRecording);
+  }
+  if (kpiFpsVal) {
+    kpiFpsVal.textContent = obs.connected && typeof obs.fps === 'number' ? `${obs.fps.toFixed(1)} FPS` : '-- FPS';
+  }
+  if (kpiCpuVal) {
+    kpiCpuVal.textContent = obs.connected && typeof obs.cpuUsage === 'number' ? `${obs.cpuUsage.toFixed(1)}%` : '-- %';
+  }
+  if (kpiBitrateVal) {
+    kpiBitrateVal.textContent = obs.connected && typeof obs.kbitsPerSec === 'number' ? `${obs.kbitsPerSec} kbps` : '-- kbps';
+  }
+  if (kpiDropsVal) {
+    if (obs.connected && obs.droppedFrames !== undefined) {
+      const pct = obs.totalFrames > 0 ? ((obs.droppedFrames / obs.totalFrames) * 100).toFixed(1) : '0.0';
+      kpiDropsVal.textContent = `${obs.droppedFrames} (${pct}%)`;
+    } else {
+      kpiDropsVal.textContent = '0 (0.0%)';
+    }
+  }
+
+  // Regie buttons
+  if (streamBtn) {
+    streamBtn.classList.toggle('active', !!obs.isStreaming);
+    const txt = streamBtn.querySelector('.regie-btn-text');
+    if (txt) txt.textContent = obs.isStreaming ? 'Stream beenden' : 'Stream starten';
+  }
+  if (recBtn) {
+    recBtn.classList.toggle('active', !!obs.isRecording);
+    const txt = recBtn.querySelector('.regie-btn-text');
+    if (txt) txt.textContent = obs.isRecording ? 'Aufnahme beenden' : 'Aufnahme starten';
+  }
+  if (pauseBtn) {
+    pauseBtn.classList.toggle('active', !!obs.isRecordPaused);
+    const txt = pauseBtn.querySelector('.regie-btn-text');
+    if (txt) txt.textContent = obs.isRecordPaused ? 'Aufnahme fortsetzen' : 'Aufnahme Pause';
+  }
+  if (camBtn) {
+    camBtn.classList.toggle('active', !!obs.isVirtualCam);
+    const txt = camBtn.querySelector('.regie-btn-text');
+    if (txt) txt.textContent = obs.isVirtualCam ? 'Virtuelle Cam AUS' : 'Virtuelle Kamera';
+  }
+  if (studioBtn) {
+    studioBtn.classList.toggle('active', !!obs.isStudioMode);
+    const txt = studioBtn.querySelector('.regie-btn-text');
+    if (txt) txt.textContent = obs.isStudioMode ? 'Studio-Modus AUS' : 'Studio-Modus';
+  }
+  if (micBtn) {
+    micBtn.classList.toggle('active', !!obs.micMuted);
+    micBtn.textContent = obs.micMuted ? '🎙️ Mikrofon ENTMUTEN' : '🎙️ Mikrofon stummschalten';
+  }
+  if (desktopBtn) {
+    desktopBtn.classList.toggle('active', !!obs.desktopMuted);
+    desktopBtn.textContent = obs.desktopMuted ? '🔊 Desktop ENTMUTEN' : '🔊 Desktop-Audio stummschalten';
   }
 
   if (obs.connected) {
@@ -2156,15 +2241,6 @@ function updateObsUI(obs) {
     if (autoSetupBtn) autoSetupBtn.style.display = 'none';
     if (disconnBtn) disconnBtn.style.display = 'inline-block';
     if (sceneText) sceneText.textContent = `Aktive Szene: ${obs.currentScene || 'Keine'}`;
-
-    if (streamBtn) {
-      streamBtn.classList.toggle('active', !!obs.isStreaming);
-      streamBtn.textContent = obs.isStreaming ? '🛑 Stream beenden' : '📡 Stream starten';
-    }
-    if (recBtn) {
-      recBtn.classList.toggle('active', !!obs.isRecording);
-      recBtn.textContent = obs.isRecording ? '🛑 Aufnahme beenden' : '⏺️ Aufnahme starten';
-    }
 
     if (scenesGrid && Array.isArray(obs.scenes)) {
       scenesGrid.innerHTML = '';
@@ -2195,7 +2271,7 @@ function updateObsUI(obs) {
     if (disconnBtn) disconnBtn.style.display = 'none';
     if (sceneText) sceneText.textContent = 'Aktive Szene: Nicht verbunden';
     if (scenesGrid) {
-      scenesGrid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">Sobald OBS Studio geöffnet ist, verbindet sich StreamPulse automatisch im Hintergrund. Alternativ kannst du oben auf „⚡ Auto-Konfiguration & Verbinden“ klicken.</div>';
+      scenesGrid.innerHTML = '<div class="hint" style="grid-column: 1 / -1; padding: 20px; text-align: center;">Sobald OBS Studio geöffnet ist, verbindet sich StreamPulse automatisch im Hintergrund. Alternativ kannst du oben auf „⚡ Auto-Sync“ klicken.</div>';
     }
   }
 }
@@ -2206,6 +2282,241 @@ async function refreshObsTab() {
     const json = await res.json();
     updateObsUI(json);
   } catch (e) {}
+}
+
+// --- TWITCH LIVE-AKTIVITÄTS-FEED CONTROLLER ---
+let allActivityEvents = [];
+let currentActivityFilter = 'all';
+let activitySoundsEnabled = true;
+
+function updateActivityBadge() {
+  const badge = document.getElementById('activityFeedCountBadge');
+  if (badge) {
+    badge.textContent = allActivityEvents.length;
+    badge.style.display = allActivityEvents.length > 0 ? 'inline-block' : 'none';
+  }
+  const countLabel = document.getElementById('activityEventCountLabel');
+  if (countLabel) {
+    countLabel.textContent = `${allActivityEvents.length} Ereignis${allActivityEvents.length === 1 ? '' : 'se'}`;
+  }
+}
+
+function getActivityTypeBadgeHtml(type) {
+  switch (type) {
+    case 'follow':
+      return '<span class="act-badge badge-follow">💜 Follow</span>';
+    case 'sub':
+      return '<span class="act-badge badge-sub">⭐ Abonnement</span>';
+    case 'resub':
+      return '<span class="act-badge badge-resub">🌟 Resub</span>';
+    case 'subgift':
+    case 'submysterygift':
+      return '<span class="act-badge badge-gift">🎁 Sub-Geschenk</span>';
+    case 'raid':
+      return '<span class="act-badge badge-raid">🚀 Raid</span>';
+    case 'cheer':
+    case 'bits':
+      return '<span class="act-badge badge-bits">💎 Bits & Cheers</span>';
+    case 'channel_points':
+    case 'reward':
+      return '<span class="act-badge badge-points">🪙 Kanalpunkte</span>';
+    default:
+      return '<span class="act-badge badge-default">⚡ Event</span>';
+  }
+}
+
+function getActivityEmoji(type) {
+  switch (type) {
+    case 'follow': return '💜';
+    case 'sub': return '⭐';
+    case 'resub': return '🌟';
+    case 'subgift':
+    case 'submysterygift': return '🎁';
+    case 'raid': return '🚀';
+    case 'cheer':
+    case 'bits': return '💎';
+    case 'channel_points':
+    case 'reward': return '🪙';
+    default: return '⚡';
+  }
+}
+
+function renderActivityFeed() {
+  const list = document.getElementById('activityFeedList');
+  if (!list) return;
+
+  const filtered = allActivityEvents.filter((item) => {
+    if (currentActivityFilter === 'all') return true;
+    if (currentActivityFilter === 'follow') return item.type === 'follow';
+    if (currentActivityFilter === 'sub') return ['sub', 'resub', 'subgift', 'submysterygift'].includes(item.type);
+    if (currentActivityFilter === 'raid') return item.type === 'raid';
+    if (currentActivityFilter === 'bits') return item.type === 'cheer' || item.type === 'bits';
+    if (currentActivityFilter === 'redemption') return item.type === 'channel_points' || item.type === 'reward';
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    list.innerHTML = `
+      <div class="hint" style="padding: 30px; text-align: center;">
+        Noch keine Aktivitäten in diesem Filter vorhanden.<br>Verwende die Test-Buttons oben oder gehe auf Twitch live!
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = '';
+  filtered.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = `activity-card act-type-${item.type}`;
+    const timeStr = new Date(item.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    card.innerHTML = `
+      <div class="act-left">
+        <div class="act-avatar-box">
+          <span class="act-icon">${getActivityEmoji(item.type)}</span>
+        </div>
+        <div class="act-body">
+          <div class="act-title-row">
+            <span class="act-username">${escapeHtml(item.displayName || item.username || 'Anonym')}</span>
+            ${getActivityTypeBadgeHtml(item.type)}
+            <span class="act-time">${timeStr}</span>
+          </div>
+          <div class="act-description">${escapeHtml(item.text || item.description || '')}</div>
+          ${item.message ? `<div class="act-user-msg">„${escapeHtml(item.message)}“</div>` : ''}
+        </div>
+      </div>
+      <div class="act-actions">
+        <button type="button" class="btn-chip btn-act-shoutout" data-user="${escapeHtml(item.username || '')}" title="Shoutout senden">📣 Shoutout</button>
+      </div>
+    `;
+
+    const soBtn = card.querySelector('.btn-act-shoutout');
+    if (soBtn) {
+      soBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const u = soBtn.dataset.user;
+        if (!u) return;
+        await sendModShoutout(u);
+      });
+    }
+
+    list.appendChild(card);
+  });
+}
+
+function appendActivityItem(evt, isNew = false) {
+  if (!evt) return;
+  allActivityEvents.unshift(evt);
+  if (allActivityEvents.length > 100) allActivityEvents.pop();
+  updateActivityBadge();
+  renderActivityFeed();
+
+  if (isNew && activitySoundsEnabled && window.soundEngine) {
+    try {
+      if (evt.type === 'follow') {
+        window.soundEngine.playSound({ soundId: 'levelup' });
+      } else if (evt.type === 'sub' || evt.type === 'resub' || evt.type === 'subgift') {
+        window.soundEngine.playSound({ soundId: 'subhorn' });
+      } else if (evt.type === 'raid') {
+        window.soundEngine.playSound({ soundId: 'hypetrain' });
+      } else if (evt.type === 'cheer' || evt.type === 'bits') {
+        window.soundEngine.playSound({ soundId: 'cheerbits' });
+      } else {
+        window.soundEngine.playSound({ soundId: 'coin' });
+      }
+    } catch (e) {}
+  }
+}
+
+async function refreshActivityTab() {
+  try {
+    const res = await fetch('/api/activity/feed');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.events)) {
+        allActivityEvents = data.events;
+        updateActivityBadge();
+        renderActivityFeed();
+      }
+    }
+  } catch (e) {}
+}
+
+// --- TWITCH CHAT- & STREAM-MODERATION CONTROLLER ---
+const recentShoutouts = new Set();
+
+function logModAction(text) {
+  const list = document.getElementById('modActionLogList');
+  if (!list) return;
+  const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const row = document.createElement('div');
+  row.className = 'mod-log-item';
+  row.innerHTML = `<span class="mod-log-time">[${timeStr}]</span> <span class="mod-log-text">${escapeHtml(text)}</span>`;
+
+  const hint = list.querySelector('.hint');
+  if (hint) hint.remove();
+
+  list.insertBefore(row, list.firstChild);
+}
+
+async function sendModAction(action, payload = {}) {
+  try {
+    const res = await fetch('/api/mod/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, payload })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.ok || data.success) {
+      return true;
+    } else {
+      showToast(`Mod-Fehler: ${data.error || 'Aktion fehlgeschlagen'}`, '#ef4444');
+      return false;
+    }
+  } catch (e) {
+    showToast(`Netzwerkfehler: ${e.message}`, '#ef4444');
+    return false;
+  }
+}
+
+async function sendModShoutout(username) {
+  const clean = String(username || '').replace(/^@/, '').trim();
+  if (!clean) {
+    showToast('Bitte einen Twitch-Nutzernamen angeben', '#f59e0b');
+    return;
+  }
+  const ok = await sendModAction('shoutout', { username: clean });
+  if (ok) {
+    recentShoutouts.add(clean.toLowerCase());
+    renderShoutoutHistory();
+    logModAction(`📣 Shoutout an @${clean} gesendet.`);
+    showToast(`📣 Shoutout an @${clean} gesendet!`, '#00f5d4');
+  }
+}
+
+function renderShoutoutHistory() {
+  const container = document.getElementById('modShoutoutHistoryChips');
+  if (!container) return;
+  if (recentShoutouts.size === 0) {
+    container.innerHTML = '';
+    return;
+  }
+  container.innerHTML = '<span class="hint" style="font-size:11px; margin-right:4px;">Zuletzt empfohlen:</span>';
+  recentShoutouts.forEach((u) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'btn-chip';
+    chip.textContent = `@${u}`;
+    chip.addEventListener('click', () => {
+      const inp = document.getElementById('modShoutoutUser');
+      if (inp) inp.value = u;
+    });
+    container.appendChild(chip);
+  });
+}
+
+function refreshModerationTab() {
+  renderShoutoutHistory();
 }
 
 // --- EMERGENCY STOP CONTROLLER ---
@@ -4177,6 +4488,321 @@ function bindUIEvents() {
       await fetch('/api/obs/record', { method: 'POST' });
     });
   }
+  const btnObsToggleRecordPause = document.getElementById('btnObsToggleRecordPause');
+  if (btnObsToggleRecordPause) {
+    btnObsToggleRecordPause.addEventListener('click', async () => {
+      await fetch('/api/obs/record-pause', { method: 'POST' });
+    });
+  }
+  const btnObsSaveReplay = document.getElementById('btnObsSaveReplay');
+  if (btnObsSaveReplay) {
+    btnObsSaveReplay.addEventListener('click', async () => {
+      await fetch('/api/obs/replay-buffer', { method: 'POST' });
+      showToast('💾 Replay Buffer gespeichert!', '#10b981');
+    });
+  }
+  const btnObsToggleVirtualCam = document.getElementById('btnObsToggleVirtualCam');
+  if (btnObsToggleVirtualCam) {
+    btnObsToggleVirtualCam.addEventListener('click', async () => {
+      await fetch('/api/obs/virtual-cam', { method: 'POST' });
+    });
+  }
+  const btnObsToggleStudioMode = document.getElementById('btnObsToggleStudioMode');
+  if (btnObsToggleStudioMode) {
+    btnObsToggleStudioMode.addEventListener('click', async () => {
+      await fetch('/api/obs/studio-mode', { method: 'POST' });
+    });
+  }
+  const btnObsToggleMicMute = document.getElementById('btnObsToggleMicMute');
+  if (btnObsToggleMicMute) {
+    btnObsToggleMicMute.addEventListener('click', async () => {
+      await fetch('/api/obs/input-mute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputName: 'mic' })
+      });
+    });
+  }
+  const btnObsToggleDesktopMute = document.getElementById('btnObsToggleDesktopMute');
+  if (btnObsToggleDesktopMute) {
+    btnObsToggleDesktopMute.addEventListener('click', async () => {
+      await fetch('/api/obs/input-mute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputName: 'desktop' })
+      });
+    });
+  }
+  const btnObsAddBrowserSource = document.getElementById('btnObsAddBrowserSource');
+  if (btnObsAddBrowserSource) {
+    btnObsAddBrowserSource.addEventListener('click', async () => {
+      const overlayUrl = location.origin + '/overlay.html?obs=1';
+      showToast('➕ Füge Chat-Overlay in OBS ein...', '#9146ff');
+      try {
+        const res = await fetch('/api/obs/create-overlay-source', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ overlayUrl })
+        });
+        const data = await res.json();
+        if (data.ok || data.success) {
+          showToast('✅ Transparentes Chat-Overlay erfolgreich als Browser-Quelle in OBS eingefügt!', '#10b981');
+        } else {
+          showToast('OBS Fehler: ' + (data.error || 'Konnte Quelle nicht anlegen'), '#ef4444');
+        }
+      } catch (e) {
+        showToast('Fehler: ' + e.message, '#ef4444');
+      }
+    });
+  }
+
+  // ACTIVITY FEED EVENT LISTENERS
+  const btnToggleActSound = document.getElementById('btnToggleActivitySound');
+  if (btnToggleActSound) {
+    btnToggleActSound.addEventListener('click', () => {
+      activitySoundsEnabled = !activitySoundsEnabled;
+      btnToggleActSound.textContent = activitySoundsEnabled ? '🔔 Event-Sounds: AN' : '🔕 Event-Sounds: AUS';
+      btnToggleActSound.classList.toggle('active', activitySoundsEnabled);
+      showToast(activitySoundsEnabled ? '🔔 Event-Sounds aktiviert' : '🔕 Event-Sounds stummgeschaltet');
+    });
+  }
+  const btnClearAct = document.getElementById('btnClearActivityFeed');
+  if (btnClearAct) {
+    btnClearAct.addEventListener('click', async () => {
+      await fetch('/api/activity/clear', { method: 'POST' });
+      allActivityEvents = [];
+      updateActivityBadge();
+      renderActivityFeed();
+      showToast('🗑️ Aktivitäts-Feed geleert');
+    });
+  }
+  document.querySelectorAll('.activity-test-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const type = btn.dataset.testType;
+      await fetch('/api/activity/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type })
+      });
+    });
+  });
+  const actFilterBar = document.getElementById('activityFilterBar');
+  if (actFilterBar) {
+    actFilterBar.querySelectorAll('.subtab-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        actFilterBar.querySelectorAll('.subtab-btn').forEach((btn) => btn.classList.remove('active'));
+        b.classList.add('active');
+        currentActivityFilter = b.dataset.activityFilter || 'all';
+        renderActivityFeed();
+      });
+    });
+  }
+
+  // MODERATION TAB EVENT LISTENERS
+  const btnEmergency = document.getElementById('btnModEmergencyShield');
+  if (btnEmergency) {
+    btnEmergency.addEventListener('click', async () => {
+      if (confirm('🚨 NOTFALL-SCHUTZ aktivieren?\n\nSchaltet sofort Abonnenten-Only, 30 Sekunden Slow-Mode und Emote-Only ein, um den Stream vor Spam und Raid-Angriffen zu schützen.')) {
+        await sendModAction('subscribers');
+        await sendModAction('slow', { seconds: 30 });
+        await sendModAction('emoteonly');
+        logModAction('🛡️ NOTFALL-SCHUTZ AKTIVIERT: Sub-Only + 30s Slow-Mode + Emote-Only!');
+        showToast('🛡️ Notfall-Schutz aktiv!', '#ef4444');
+      }
+    });
+  }
+  const btnModClear = document.getElementById('btnModClearChat');
+  if (btnModClear) {
+    btnModClear.addEventListener('click', async () => {
+      await fetch('/api/mod/clear', { method: 'POST' });
+      logModAction('🧹 Chat komplett geleert (/clear).');
+      showToast('🧹 Chat geleert (/clear)', '#00f5d4');
+    });
+  }
+  const modSlowOn = document.getElementById('modSlowOnBtn');
+  if (modSlowOn) {
+    modSlowOn.addEventListener('click', async () => {
+      const sec = Number(document.getElementById('modSlowSecondsSelect')?.value) || 10;
+      await sendModAction('slow', { seconds: sec });
+      logModAction(`🐌 Slow-Mode aktiviert (${sec}s).`);
+      showToast(`🐌 Slow-Mode auf ${sec}s gesetzt!`, '#00f5d4');
+    });
+  }
+  const modSlowOff = document.getElementById('modSlowOffBtn');
+  if (modSlowOff) {
+    modSlowOff.addEventListener('click', async () => {
+      await sendModAction('slowoff');
+      logModAction('⚡ Slow-Mode deaktiviert.');
+      showToast('⚡ Slow-Mode ausgeschaltet', '#10b981');
+    });
+  }
+  const modFollowersOn = document.getElementById('modFollowersOnBtn');
+  if (modFollowersOn) {
+    modFollowersOn.addEventListener('click', async () => {
+      const dur = Number(document.getElementById('modFollowersDurationSelect')?.value) || 0;
+      await sendModAction('followers', { duration: dur });
+      logModAction(`👥 Follower-Only aktiviert (${dur}m).`);
+      showToast(`👥 Follower-Only Modus aktiviert!`, '#00f5d4');
+    });
+  }
+  const modFollowersOff = document.getElementById('modFollowersOffBtn');
+  if (modFollowersOff) {
+    modFollowersOff.addEventListener('click', async () => {
+      await sendModAction('followersoff');
+      logModAction('⚡ Follower-Only deaktiviert.');
+      showToast('⚡ Follower-Only ausgeschaltet', '#10b981');
+    });
+  }
+  const modSubsOn = document.getElementById('modSubsOnBtn');
+  if (modSubsOn) {
+    modSubsOn.addEventListener('click', async () => {
+      await sendModAction('subscribers');
+      logModAction('⭐ Abonnenten-Only Modus aktiviert.');
+      showToast('⭐ Sub-Only aktiviert!', '#f59e0b');
+    });
+  }
+  const modSubsOff = document.getElementById('modSubsOffBtn');
+  if (modSubsOff) {
+    modSubsOff.addEventListener('click', async () => {
+      await sendModAction('subscribersoff');
+      logModAction('⚡ Abonnenten-Only Modus deaktiviert.');
+      showToast('⚡ Sub-Only ausgeschaltet', '#10b981');
+    });
+  }
+  const modEmoteOn = document.getElementById('modEmoteOnBtn');
+  if (modEmoteOn) {
+    modEmoteOn.addEventListener('click', async () => {
+      await sendModAction('emoteonly');
+      logModAction('😄 Emote-Only Modus aktiviert.');
+      showToast('😄 Emote-Only aktiviert!', '#ec4899');
+    });
+  }
+  const modEmoteOff = document.getElementById('modEmoteOffBtn');
+  if (modEmoteOff) {
+    modEmoteOff.addEventListener('click', async () => {
+      await sendModAction('emoteonlyoff');
+      logModAction('⚡ Emote-Only Modus deaktiviert.');
+      showToast('⚡ Emote-Only ausgeschaltet', '#10b981');
+    });
+  }
+  document.querySelectorAll('.btn-mod-timeout').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const u = document.getElementById('modTargetUser')?.value?.replace(/^@/, '').trim();
+      if (!u) return showToast('Bitte Twitch-Benutzernamen eingeben', '#f59e0b');
+      const sec = Number(b.dataset.seconds) || 600;
+      const reason = document.getElementById('modReasonInput')?.value?.trim() || 'Moderation';
+      const res = await fetch('/api/mod/timeout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, duration: sec, reason })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok || data.success) {
+        logModAction(`⏱️ Timeout an @${u} für ${sec}s (${reason}).`);
+        showToast(`⏱️ @${u} für ${sec}s gestummt!`, '#f59e0b');
+      } else {
+        showToast(`Fehler: ${data.error || 'Timeout fehlgeschlagen'}`, '#ef4444');
+      }
+    });
+  });
+  const btnBan = document.getElementById('btnModBanUser');
+  if (btnBan) {
+    btnBan.addEventListener('click', async () => {
+      const u = document.getElementById('modTargetUser')?.value?.replace(/^@/, '').trim();
+      if (!u) return showToast('Bitte Twitch-Benutzernamen eingeben', '#f59e0b');
+      const reason = document.getElementById('modReasonInput')?.value?.trim() || 'Bann durch StreamPulse';
+      if (confirm(`⚠️ Möchtest du Nutzer @${u} wirklich DAUERHAFT aus dem Chat bannen?`)) {
+        const res = await fetch('/api/mod/ban', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, reason })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.ok || data.success) {
+          logModAction(`🔨 Nutzer @${u} dauerhaft gebannt (${reason}).`);
+          showToast(`🔨 @${u} dauerhaft gebannt!`, '#ef4444');
+        } else {
+          showToast(`Fehler: ${data.error || 'Bann fehlgeschlagen'}`, '#ef4444');
+        }
+      }
+    });
+  }
+  const btnUnban = document.getElementById('btnModUnbanUser');
+  if (btnUnban) {
+    btnUnban.addEventListener('click', async () => {
+      const u = document.getElementById('modTargetUser')?.value?.replace(/^@/, '').trim();
+      if (!u) return showToast('Bitte Twitch-Benutzernamen eingeben', '#f59e0b');
+      const res = await fetch('/api/mod/unban', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok || data.success) {
+        logModAction(`🕊️ Nutzer @${u} entbannt.`);
+        showToast(`🕊️ @${u} erfolgreich entbannt!`, '#10b981');
+      } else {
+        showToast(`Fehler: ${data.error || 'Entbannen fehlgeschlagen'}`, '#ef4444');
+      }
+    });
+  }
+  const btnPurge = document.getElementById('btnModPurgeUser');
+  if (btnPurge) {
+    btnPurge.addEventListener('click', async () => {
+      const u = document.getElementById('modTargetUser')?.value?.replace(/^@/, '').trim();
+      if (!u) return showToast('Bitte Twitch-Benutzernamen eingeben', '#f59e0b');
+      const res = await fetch('/api/mod/timeout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, duration: 1, reason: 'Purge' })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok || data.success) {
+        logModAction(`🧼 Nachrichten von @${u} gelöscht (Purge).`);
+        showToast(`🧼 Nachrichten von @${u} gelöscht!`, '#10b981');
+      } else {
+        showToast(`Fehler: ${data.error || 'Purge fehlgeschlagen'}`, '#ef4444');
+      }
+    });
+  }
+  const sendAnnounceBtn = document.getElementById('sendAnnounceBtn');
+  if (sendAnnounceBtn) {
+    sendAnnounceBtn.addEventListener('click', async () => {
+      const text = document.getElementById('modAnnounceText')?.value?.trim();
+      if (!text) return showToast('Bitte Ankündigungstext eingeben', '#f59e0b');
+      const color = document.getElementById('modAnnounceColor')?.value || 'PRIMARY';
+      const ok = await sendModAction('announce', { message: text, color });
+      if (ok) {
+        logModAction(`📢 Ankündigung gesendet: „${text}“`);
+        showToast('📢 Farbige Ankündigung gesendet!', '#9146ff');
+        const inp = document.getElementById('modAnnounceText');
+        if (inp) inp.value = '';
+      }
+    });
+  }
+  document.querySelectorAll('.btn-announce-preset').forEach((b) => {
+    b.addEventListener('click', () => {
+      const inp = document.getElementById('modAnnounceText');
+      if (inp) {
+        inp.value = b.dataset.text || '';
+        inp.focus();
+      }
+    });
+  });
+  const sendShoutoutBtn = document.getElementById('sendShoutoutBtn');
+  if (sendShoutoutBtn) {
+    sendShoutoutBtn.addEventListener('click', async () => {
+      const u = document.getElementById('modShoutoutUser')?.value;
+      await sendModShoutout(u);
+    });
+  }
+  const btnClearModLog = document.getElementById('btnClearModLogBtn');
+  if (btnClearModLog) {
+    btnClearModLog.addEventListener('click', () => {
+      const list = document.getElementById('modActionLogList');
+      if (list) list.innerHTML = '<div class="hint" style="padding: 16px; text-align: center;">Noch keine Moderations-Aktionen in dieser Sitzung durchgeführt.</div>';
+    });
+  }
 
   // STREAMPULSE - AI CHAT RECAP MODAL
   const btnAiSummarize = document.getElementById('btnAiSummarizeChat');
@@ -4332,6 +4958,11 @@ function connectWebSocket() {
         if (payload.data.botTimers) renderBotTimers(payload.data.botTimers);
         if (payload.data.stats) updateStatsUI(payload.data.stats);
         if (payload.data.obsStatus) updateObsUI(payload.data.obsStatus);
+        if (Array.isArray(payload.data.activityFeed)) {
+          allActivityEvents = payload.data.activityFeed;
+          updateActivityBadge();
+          renderActivityFeed();
+        }
         if (Array.isArray(payload.data.history)) {
           const list = document.getElementById('liveChatList');
           if (list) list.innerHTML = '';
@@ -4363,6 +4994,12 @@ function connectWebSocket() {
         updateStatsUI(payload.data);
       } else if (payload.type === 'obsStatus') {
         updateObsUI(payload.data);
+      } else if (payload.type === 'activityEvent') {
+        appendActivityItem(payload.data, true);
+      } else if (payload.type === 'activityCleared') {
+        allActivityEvents = [];
+        updateActivityBadge();
+        renderActivityFeed();
       } else if (payload.type === 'soundboardUpdated') {
         allSoundboardSounds = payload.data;
         renderSoundboard();
