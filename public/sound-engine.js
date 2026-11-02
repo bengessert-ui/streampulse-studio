@@ -114,7 +114,9 @@ class SoundEngine {
     this.mainSinkId = String(sinkId || 'default');
     if (this.ctx && typeof this.ctx.setSinkId === 'function') {
       const target = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
-      this.ctx.setSinkId(target).catch(() => {});
+      if (target) {
+        this.ctx.setSinkId(target).catch(() => {});
+      }
     }
     this.updateDiscordBridge();
   }
@@ -182,7 +184,9 @@ class SoundEngine {
         this.ctx = new AudioCtx();
         if (this.mainSinkId && typeof this.ctx.setSinkId === 'function') {
           const target = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
-          this.ctx.setSinkId(target).catch(() => {});
+          if (target) {
+            this.ctx.setSinkId(target).catch(() => {});
+          }
         }
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);

@@ -39,20 +39,10 @@ class GranularPitchShifter {
     // Continuous Doppler phase [0.0, 1.0)
     this.phase = 0.0;
 
-    // Studio-Grade Noise Gate with Fast Attack & Smooth Release
-    this.gateEnabled = true;
-    this.gateThreshold = 0.0025; // ~ -52 dB default (sensitive, never cuts natural speech)
-    this.closeThreshold = 0.0014; // ~ -57 dB (hysteresis prevents fluttering)
-    this.gateGain = 1.0; // Start OPEN so first words are instantly audible
-    this.envelope = 0.0;
-    this.holdSamples = Math.floor(sampleRate * 0.200); // 200ms hold time
-    this.holdCounter = this.holdSamples;
-
-    // Filter coefficients:
-    // Fast attack (1.5ms), smooth release (160ms), fast envelope follower (3ms)
-    this.attackAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.0015));
-    this.releaseAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.160));
-    this.envAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.003));
+    // Gentle Expander / Noise Gate (Default bypassed so speech is ALWAYS 100% audible!)
+    this.gateEnabled = false;
+    this.gateThreshold = 0.001;
+    this.gateGain = 1.0;
 
     this.node.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
@@ -70,63 +60,14 @@ class GranularPitchShifter {
 
       let wIdx = this.writeIndex;
       let ph = this.phase;
-      let gate = this.gateGain;
-      let env = this.envelope;
-      let hold = this.holdCounter;
-      const openThresh = this.gateThreshold;
-      const closeThresh = this.closeThreshold;
-      const isGateActive = this.gateEnabled;
-      const att = this.attackAlpha;
-      const rel = this.releaseAlpha;
-      const envCoeff = this.envAlpha;
 
       for (let i = 0; i < len; i++) {
         const inSample = input[i];
         buf[wIdx] = inSample;
 
-        // Envelope follower (RMS/peak tracking)
-        const absSample = Math.abs(inSample);
-        env += (absSample - env) * envCoeff;
-
-        // Studio Gate with Hysteresis & Hold:
-        if (isGateActive) {
-          if (env > openThresh) {
-            hold = this.holdSamples;
-          }
-
-          let targetGate = 0.0;
-          if (hold > 0) {
-            hold--;
-            targetGate = 1.0;
-          } else if (env < closeThresh) {
-            targetGate = 0.0;
-          } else {
-            targetGate = gate; // Stay in current state within hysteresis band
-          }
-
-          // Smooth gate gain transition (Zero pops, zero clicks, zero chatter!)
-          if (targetGate > gate) {
-            gate += (targetGate - gate) * att;
-          } else {
-            gate += (targetGate - gate) * rel;
-          }
-        } else {
-          gate = 1.0;
-        }
-
-        // True zero output during long pauses completely eliminates microphone line hiss!
-        if (gate < 0.0005) {
-          output[i] = 0.0;
-          wIdx = (wIdx + 1) & mask;
-          ph += phaseDelta;
-          if (ph >= 1.0) ph -= 1.0;
-          else if (ph < 0.0) ph += 1.0;
-          continue;
-        }
-
         if (isPitchBypassed) {
-          // Bit-perfect passthrough with noise gate
-          output[i] = inSample * gate;
+          // Bit-perfect passthrough
+          output[i] = inSample;
         } else {
           // --- HEAD A (Continuous Doppler Read with High-Fidelity Float Interpolation) ---
           const phA = ph;
@@ -140,7 +81,7 @@ class GranularPitchShifter {
           const idxA_1 = (idxA_0 + 1) & mask;
           const sampleA = buf[idxA_0] + fracA * (buf[idxA_1] - buf[idxA_0]);
 
-          // Hann Window for Head A via lookup table (Zero CPU Math.cos calls)
+          // Hann Window for Head A via lookup table
           const hIdxA = (Math.floor(phA * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
           const gainA = HANN_TABLE[hIdxA];
 
@@ -162,7 +103,7 @@ class GranularPitchShifter {
           const gainB = HANN_TABLE[hIdxB];
 
           // Combine: gainA + gainB == 1.0 identically everywhere -> ZERO distortion or flutter!
-          output[i] = (sampleA * gainA + sampleB * gainB) * gate;
+          output[i] = sampleA * gainA + sampleB * gainB;
         }
 
         wIdx = (wIdx + 1) & mask;
@@ -173,9 +114,6 @@ class GranularPitchShifter {
 
       this.writeIndex = wIdx;
       this.phase = ph;
-      this.gateGain = gate;
-      this.envelope = env;
-      this.holdCounter = hold;
     };
   }
 
@@ -310,8 +248,17 @@ class StreamPulseVoiceChanger {
     this.inputDeviceId = options.inputDeviceId || this.inputDeviceId || 'default';
     this.outputDeviceId = options.outputDeviceId !== undefined ? options.outputDeviceId : this.outputDeviceId;
     this.monitorDeviceId = options.monitorDeviceId || this.monitorDeviceId || 'default';
-    this.params.monitorEnabled = options.monitorEnabled !== undefined ? Boolean(options.monitorEnabled) : true;
-    this.params.monitorVolume = options.monitorVolume !== undefined ? Number(options.monitorVolume) : (this.params.monitorVolume || 80);
+
+    // Auto-enable monitor if no virtual VoIP output is selected, so user ALWAYS hears their voice!
+    const hasVoip = Boolean(this.outputDeviceId && this.outputDeviceId !== 'default');
+    if (!hasVoip) {
+      this.params.monitorEnabled = true;
+    } else if (options.monitorEnabled !== undefined) {
+      this.params.monitorEnabled = Boolean(options.monitorEnabled);
+    } else {
+      this.params.monitorEnabled = true;
+    }
+    this.params.monitorVolume = options.monitorVolume !== undefined ? Number(options.monitorVolume) : (this.params.monitorVolume || 75);
 
     try {
       if (this.stream) {
@@ -319,23 +266,18 @@ class StreamPulseVoiceChanger {
         this.stream = null;
       }
 
-      // Windows / Realtek safe microphone capture
-      // autoGainControl is DISABLED to stop Realtek drivers from boosting background line noise!
+      // Windows microphone capture: reliable, clear audio input
       let audioStream = null;
       try {
         const constraints = {
           audio: (this.inputDeviceId && this.inputDeviceId !== 'default')
             ? {
                 deviceId: { ideal: this.inputDeviceId },
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: false
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: true
               }
-            : {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: false
-              }
+            : true
         };
         audioStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (devErr) {
@@ -633,7 +575,8 @@ class StreamPulseVoiceChanger {
       console.warn('[VoiceChanger] Loop protection: Monitor device was virtual cable, routing to default headphones instead.');
       monSink = '';
     }
-    if (typeof this.ctx.setSinkId === 'function') {
+    // Only call setSinkId if it is a real non-empty device ID (never empty string!)
+    if (monSink && typeof this.ctx.setSinkId === 'function') {
       this.ctx.setSinkId(monSink).catch(() => {});
     }
   }

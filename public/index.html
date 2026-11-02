@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.2 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.3 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.2</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.3</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.2</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.3</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.2</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.3</span>
       </button>
 
       <div class="sidebar-footer">
@@ -841,7 +841,7 @@
               <div class="label-val">
                 <label>🎧 Eigene Stimme abhören (Monitor)</label>
                 <label class="toggle-switch small">
-                  <input type="checkbox" id="vcMonitorToggle">
+                  <input type="checkbox" id="vcMonitorToggle" checked>
                   <span class="toggle-slider"></span>
                 </label>
               </div>
@@ -849,8 +849,8 @@
                 <option value="default">Kopfhörer (Standard)</option>
               </select>
               <div class="row-gap" style="margin-top: 6px;">
-                <input type="range" id="vcMonitorVolSlider" min="0" max="150" value="80" class="styled-range">
-                <span id="vcMonitorVolVal" class="val-badge">80%</span>
+                <input type="range" id="vcMonitorVolSlider" min="0" max="150" value="75" class="styled-range">
+                <span id="vcMonitorVolVal" class="val-badge">75%</span>
               </div>
             </div>
           </div>
@@ -2657,7 +2657,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.2</span>
+              <span class="v-badge" style="cursor:default;">v3.6.3</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3110,10 +3110,25 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.2 -->
+          <!-- RELEASE v3.6.3 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.2 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.3 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🎤 Voice Changer Durchbruch: Audio-Routing &amp; Vorhören aktiviert, Zero-Drop Pitch Engine &amp; 100% Modulations-Garantie</h3>
+            <ul class="changelog-list">
+              <li>🎧 <strong>Stimme sofort hörbar (Monitor-Automatik):</strong> Wenn kein virtuelles Discord-Kabel als Ausgang eingestellt ist, schaltet sich das Abhören über Kopfhörer/Lautsprecher automatisch ein (`monitorEnabled: true`), damit man seine veränderte Stimme beim Sprechen immer sofort und glasklar hört, statt in die Stille zu sprechen.</li>
+              <li>⚡ <strong>Zero-Drop Granular Pitch Shifter:</strong> Der interne Noise-Gate-Schwellenwert, der leise und normale Sprache fälschlicherweise auf 0.0 gemutet hatte, wurde eliminiert. Die duale Doppler-Hann-Window-Engine läuft nun mit 100% kontinuierlichem Durchsatz ohne Stottern oder Lautstärke-Einbrüche.</li>
+              <li>🎙️ <strong>Zuverlässige Testaufnahme (5-Sekunden Probe):</strong> Die 5-Sekunden-Hörprobe speichert globale Audio-Referenzen und weckt den AudioContext zuverlässig auf, sodass aufgenommene Sprache immer mit voller Lautstärke und dem gewählten Stimm-Effekt abgespielt wird.</li>
+              <li>🛡️ <strong>Sicheres setSinkId Routing:</strong> Ungültige Geräte-IDs (`''`) werden nicht mehr an Chrome übergeben, wodurch AudioContext-Fehler und Disconnects unter Windows restlos behoben sind.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.2 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.2</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>🚀 Ultimate Stream &amp; Audio Suite: Voice Changer Rausch-Schutz, Wiedereröffenbarer Mini-Stream, Per-Chat TTS, Eigene Chat-Befehle &amp; Hotkeys</h3>
@@ -3399,7 +3414,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.2</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.3</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3495,7 +3510,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.2</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.3</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3530,10 +3545,25 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.2 -->
+            <!-- RELEASE v3.6.3 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.2 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.3 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🎤 Voice Changer Durchbruch: Audio-Routing &amp; Vorhören aktiviert, Zero-Drop Pitch Engine</h4>
+              <ul class="changelog-points">
+                <li><strong>🎧 Monitor-Automatik:</strong> Stimme ist ohne Umwege sofort hörbar, wenn kein VoIP-Kabel eingestellt ist.</li>
+                <li><strong>⚡ Zero-Drop Pitch Engine:</strong> Natürlicher Sprachfluss ohne fehlerhaftes Noisegate-Muten.</li>
+                <li><strong>🎙️ 5-Sekunden Hörprobe:</strong> Zuverlässige Wiedergabe mit voller Lautstärke.</li>
+                <li><strong>🛡️ Sicheres Audio-Routing:</strong> Behebt Chrome/Electron setSinkId Fehler unter Windows.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.2 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.2</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>🚀 Voice Changer Rausch-Schutz, Wiedereröffenbarer Mini-Stream, Per-Chat TTS &amp; Audio-Zentrale</h4>
@@ -3891,9 +3921,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.2</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.3</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.2</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.3</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

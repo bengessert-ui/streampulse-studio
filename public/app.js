@@ -872,6 +872,14 @@ function populateSettingsUI(s) {
     }
   }
 
+  // Voice Changer Settings Values
+  setCheck('vcMonitorToggle', s.voiceChangerMonitorEnabled !== false);
+  setVal('vcMonitorVolSlider', s.voiceChangerMonitorVolume ?? 75);
+  setText('vcMonitorVolVal', `${s.voiceChangerMonitorVolume ?? 75}%`);
+  setVal('vcInputDeviceSelect', s.voiceChangerInputDeviceId || 'default');
+  setVal('vcOutputDeviceSelect', s.voiceChangerOutputDeviceId || '');
+  setVal('vcMonitorDeviceSelect', s.voiceChangerMonitorDeviceId || 'default');
+
   // Central Sound & Audio Settings Values
   const actOn = s.activitySoundsEnabled !== false;
   setCheck('settingsActivitySoundsToggle', actOn);
@@ -2289,7 +2297,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.6.2';
+let currentAppVersion = '3.6.3';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -3607,8 +3615,13 @@ async function initVoiceChangerUI() {
           const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
           const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
           const monToggle = document.getElementById('vcMonitorToggle');
-          const monEnabled = monToggle ? monToggle.checked : Boolean(settings.voiceChangerMonitorEnabled);
-          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 50;
+          
+          // CRITICAL: If no Discord output is configured, always enable monitor so user immediately hears their voice!
+          const hasVoip = Boolean(outId && outId !== 'default');
+          const monEnabled = (!hasVoip) ? true : (monToggle ? monToggle.checked : (settings.voiceChangerMonitorEnabled !== false));
+          if (monToggle) monToggle.checked = monEnabled;
+
+          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 75;
 
           await window.voiceChanger.start({
             inputDeviceId: micId,
@@ -3684,6 +3697,9 @@ async function initVoiceChangerUI() {
 
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           const playCtx = new AudioCtx();
+          if (playCtx.state === 'suspended') {
+            await playCtx.resume();
+          }
           const decoded = await playCtx.decodeAudioData(arrayBuffer);
 
           const source = playCtx.createBufferSource();
@@ -3698,9 +3714,16 @@ async function initVoiceChangerUI() {
           eq.frequency.setValueAtTime(1500, playCtx.currentTime);
           eq.gain.setValueAtTime(activeP.eqTreble || 4, playCtx.currentTime);
 
+          const gainNode = playCtx.createGain();
+          gainNode.gain.setValueAtTime(1.25, playCtx.currentTime);
+
           source.connect(shifter.node);
           shifter.node.connect(eq);
-          eq.connect(playCtx.destination);
+          eq.connect(gainNode);
+          gainNode.connect(playCtx.destination);
+
+          // Retain references to prevent V8 garbage-collecting the audio nodes mid-playback
+          window._activeTestAudio = { playCtx, source, shifter, eq, gainNode };
 
           test5SecBtn.style.background = '#10b981';
           test5SecBtn.innerHTML = '🔊 Spiele deine Stimme mit Effekt ab...';
@@ -3710,6 +3733,7 @@ async function initVoiceChangerUI() {
             test5SecBtn.style.background = '#8b5cf6';
             test5SecBtn.innerHTML = originalText;
             vcTestRecording = false;
+            window._activeTestAudio = null;
             try { playCtx.close(); } catch (e) {}
             showToast('✅ Hörprobe abgeschlossen! Stimme klingt mit Effekt.', '#10b981');
           };
@@ -5187,7 +5211,7 @@ async function toggleChannelFavorite(channelLogin, currentlyFav) {
 }
 
 // ==========================================================================
-// IN-GAME HOTKEYS & RECORDER (V3.6.2 COMPREHENSIVE SUITE)
+// IN-GAME HOTKEYS & RECORDER (V3.6.3 COMPREHENSIVE SUITE)
 // ==========================================================================
 let activeHotkeyRecorder = null;
 

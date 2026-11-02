@@ -314,8 +314,8 @@ const DEFAULT_SETTINGS = {
   voiceChangerInputDeviceId: 'default', // Mikrofon
   voiceChangerOutputDeviceId: '', // Virtual Cable / Discord (z. B. CABLE Input)
   voiceChangerMonitorDeviceId: 'default', // Kopfhörer / Abhören
-  voiceChangerMonitorEnabled: false, // Standardmäßig AUS um Rückkopplungen/Rauschen ohne Kopfhörer zu verhindern!
-  voiceChangerMonitorVolume: 50,
+  voiceChangerMonitorEnabled: true, // Standardmäßig AN damit man seine Stimme sofort moduliert hört!
+  voiceChangerMonitorVolume: 75,
   voiceChangerMasterVolume: 100,
   voiceChangerPitch: 2.8, // Halbton-Schritte: -12 bis +12
   voiceChangerFormant: 22, // Formant / Resonanz: -100 bis +100
@@ -323,7 +323,7 @@ const DEFAULT_SETTINGS = {
   voiceChangerDistortion: 0, // Verzerrung / Overdrive: 0 - 100%
   voiceChangerReverb: 0, // Halleffekt: 0 - 100%
   voiceChangerEcho: 0, // Echo / Delay: 0 - 100%
-  voiceChangerNoiseGate: -42, // Rauschunterdrückung (dB)
+  voiceChangerNoiseGate: -55, // Sanft / Standardmäßig kein Muting
   voiceChangerEqBass: 2, // Bass-Boost: -12 bis +12 dB
   voiceChangerEqMid: 2,
   voiceChangerEqTreble: 4,
