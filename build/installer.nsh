@@ -16,3 +16,9 @@
   nsExec::Exec 'taskkill /F /IM "StreamPulse-Studio-Portable.exe"'
   Sleep 1000
 !macroend
+
+; Überspringe das standardmäßige "Installationsoption wählen (Für alle / Nur für mich)" Dialogfenster:
+; Installiert direkt nahtlos für den aktuellen Benutzer (per-user / AppData), ohne lästige Abfrage!
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend

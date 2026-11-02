@@ -109,6 +109,17 @@ function removePopupById(msgId) {
 function showPopup(msg, forceTest = false) {
   if (!settings.popupEnabled && !forceTest) return;
 
+  // Strikte Filterung: Popup NUR für den aktuell geöffneten Tab anzeigen!
+  if (!forceTest) {
+    const activeTab = (settings.activeChatTab || '').toLowerCase().replace(/^#/, '');
+    if (activeTab && activeTab !== 'all') {
+      const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+      if (msgChan && msgChan !== activeTab) {
+        return; // Nachricht stammt aus einem anderen Tab -> kein Popup anzeigen!
+      }
+    }
+  }
+
   playPopupSound();
 
   const maxCount = Math.max(1, Number(settings.popupMaxCount) || 4);
@@ -209,7 +220,8 @@ function showPopup(msg, forceTest = false) {
 
   const textEl = document.createElement('div');
   textEl.className = 'popup-message';
-  if (settings.popupShowTranslation && msg.translatedText && msg.translatedText !== msg.originalText) {
+  const showTrans = Boolean(settings.popupShowTranslation && msg.wasTranslated && msg.translatedText && msg.detectedLang !== 'de' && msg.sourceLang !== 'de');
+  if (showTrans) {
     textEl.textContent = msg.translatedText;
   } else if (msg.messageHtml) {
     textEl.innerHTML = msg.messageHtml;
@@ -218,7 +230,7 @@ function showPopup(msg, forceTest = false) {
   }
   body.appendChild(textEl);
 
-  if (settings.popupShowTranslation && msg.wasTranslated && msg.originalText !== msg.translatedText) {
+  if (showTrans && msg.originalText) {
     const origEl = document.createElement('div');
     origEl.className = 'popup-original';
     origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
@@ -298,7 +310,17 @@ function connectWS() {
         const s = payload.type === 'init' ? payload.data.settings : payload.data;
         if (s) applyPopupSettings(s);
       } else if (payload.type === 'chatMessage') {
-        showPopup(payload.data, false);
+        const msg = payload.data;
+        if (msg) {
+          const activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
+          if (activeTab && activeTab !== 'all') {
+            const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+            if (msgChan && msgChan !== activeTab) {
+              return; // Zeige Popup NUR für den aktuell geöffneten Tab
+            }
+          }
+        }
+        showPopup(msg, false);
       } else if (payload.type === 'popupTest') {
         showPopup(payload.data, true);
       } else if (payload.type === 'popupDragMode') {

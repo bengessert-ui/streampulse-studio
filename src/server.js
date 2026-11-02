@@ -13,6 +13,7 @@ const botManager = require('./bot-manager');
 const statsManager = require('./stats-manager');
 const obsManager = require('./obs-manager');
 const chatSummarizer = require('./chat-summarizer');
+const voiceChangerLibrary = require('./voice-changer-library');
 const { TtsEngine, GERMAN_VOICES } = require('./tts-engine');
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3333;
@@ -230,6 +231,39 @@ app.post('/api/settings', async (req, res) => {
   res.json({ ok: true, success: true, settings: updated });
 });
 
+app.get('/api/settings/info', (req, res) => {
+  res.json({
+    ok: true,
+    settingsFile: settingsManager.getSettingsFilePath(),
+    settingsDir: settingsManager.getSettingsDir(),
+    settings: settingsManager.get()
+  });
+});
+
+app.post('/api/settings/open-folder', (req, res) => {
+  try {
+    const electron = require('electron');
+    const shell = electron.shell;
+    if (shell && typeof shell.openPath === 'function') {
+      shell.openPath(settingsManager.getSettingsDir());
+      return res.json({ ok: true });
+    }
+  } catch (e) {}
+  try {
+    const { exec } = require('child_process');
+    exec(`explorer.exe "${settingsManager.getSettingsDir()}"`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/settings/reset', (req, res) => {
+  const resetSettings = settingsManager.reset();
+  broadcast('settingsUpdated', resetSettings);
+  res.json({ ok: true, settings: resetSettings });
+});
+
 // ==========================================================================
 // STREAMPULSE - NEW API ENDPOINTS: SOUNDBOARD, BOT, STATS, OBS, AI SUMMARY
 // ==========================================================================
@@ -245,6 +279,16 @@ app.post('/api/soundboard/play', (req, res) => {
   res.json(result);
 });
 
+app.post('/api/soundboard/stop', (req, res) => {
+  const { soundId } = req.body || {};
+  if (soundId) {
+    broadcast('stopSound', { soundId });
+  } else {
+    broadcast('stopAllSounds', {});
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/soundboard/custom', (req, res) => {
   const created = soundboardManager.addCustomSound(req.body || {});
   broadcast('soundboardUpdated', soundboardManager.getAllSounds());
@@ -254,6 +298,198 @@ app.post('/api/soundboard/custom', (req, res) => {
 app.delete('/api/soundboard/custom/:id', (req, res) => {
   soundboardManager.deleteCustomSound(req.params.id);
   broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+  res.json({ ok: true });
+});
+
+// --- ONLINE SOUNDBOARD API (100.000+ ECHTE SOUNDS AUS DEM INTERNET) ---
+app.get('/api/soundboard/online/trending', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const url = `https://www.myinstants.com/api/v1/instants/?format=json&page=${page}`;
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      }
+    });
+    if (!response.ok) throw new Error(`Myinstants API HTTP ${response.status}`);
+    const data = await response.json();
+    const sounds = (data.results || []).map((s) => ({
+      id: `online_${s.slug || Math.random().toString(36).slice(2, 8)}`,
+      name: s.name,
+      slug: s.slug,
+      audioSrc: s.sound,
+      color: s.color || '9146ff',
+      triggers: ['!' + (s.slug || s.name).replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase()]
+    }));
+    res.json({
+      ok: true,
+      count: data.count,
+      page,
+      hasNext: Boolean(data.next),
+      sounds
+    });
+  } catch (err) {
+    console.warn('[OnlineSoundboard] Trending Error:', err.message);
+    res.status(500).json({ ok: false, error: err.message, sounds: [] });
+  }
+});
+
+app.get('/api/soundboard/online/search', async (req, res) => {
+  try {
+    const q = (req.query.q || req.query.name || '').trim();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    if (!q) {
+      return res.redirect(`/api/soundboard/online/trending?page=${page}`);
+    }
+    const url = `https://www.myinstants.com/api/v1/instants/?format=json&name=${encodeURIComponent(q)}&page=${page}`;
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      }
+    });
+    if (!response.ok) throw new Error(`Myinstants API HTTP ${response.status}`);
+    const data = await response.json();
+    const sounds = (data.results || []).map((s) => ({
+      id: `online_${s.slug || Math.random().toString(36).slice(2, 8)}`,
+      name: s.name,
+      slug: s.slug,
+      audioSrc: s.sound,
+      color: s.color || '9146ff',
+      triggers: ['!' + (s.slug || s.name).replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase()]
+    }));
+    res.json({
+      ok: true,
+      count: data.count,
+      page,
+      hasNext: Boolean(data.next),
+      sounds
+    });
+  } catch (err) {
+    console.warn('[OnlineSoundboard] Search Error:', err.message);
+    res.status(500).json({ ok: false, error: err.message, sounds: [] });
+  }
+});
+
+app.post('/api/soundboard/online/play-live', (req, res) => {
+  const { soundId, name, audioSrc, isManual } = req.body || {};
+  if (!audioSrc) return res.status(400).json({ ok: false, error: 'audioSrc fehlt' });
+  const payload = {
+    soundId: soundId || ('online_' + Date.now()),
+    name: name || 'Online Sound',
+    audioSrc,
+    isManual: isManual !== false,
+    timestamp: Date.now()
+  };
+  broadcast('playSound', payload);
+  res.json({ ok: true, sound: payload });
+});
+
+app.post('/api/soundboard/online/add', async (req, res) => {
+  try {
+    const { name, audioSrc, trigger } = req.body || {};
+    if (!name || !audioSrc) {
+      return res.status(400).json({ ok: false, error: 'Name und Audio-URL erforderlich' });
+    }
+    const cleanTrigger = (trigger || ('!' + name.replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase()))
+      .replace(/^!+/, '')
+      .toLowerCase();
+
+    const newSound = soundboardManager.addCustomSound({
+      name: String(name).slice(0, 50),
+      icon: '🌐',
+      category: 'custom',
+      triggers: [`!${cleanTrigger}`, cleanTrigger],
+      audioSrc: audioSrc
+    });
+
+    broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+    res.json({ ok: true, sound: newSound });
+  } catch (err) {
+    console.error('[OnlineSoundboard Add Error]:', err);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// --- VOICE CHANGER API & ONLINE VOICES BIBLIOTHEK ---
+app.get('/api/voice-changer/presets', (req, res) => {
+  const builtin = voiceChangerLibrary.getAllPresets();
+  const s = settingsManager.get();
+  const custom = Array.isArray(s.voiceChangerCustomPresets) ? s.voiceChangerCustomPresets : [];
+  const all = [...custom, ...builtin];
+  res.json({
+    ok: true,
+    presets: all,
+    voices: all
+  });
+});
+
+app.get('/api/voice-changer/online', (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const category = String(req.query.category || 'all').trim().toLowerCase();
+  let list = voiceChangerLibrary.getAllPresets();
+
+  if (category && category !== 'all') {
+    list = list.filter((p) => (p.category || '').toLowerCase() === category);
+  }
+
+  if (q) {
+    list = list.filter((p) => {
+      const matchName = (p.name || '').toLowerCase().includes(q);
+      const matchDesc = (p.description || '').toLowerCase().includes(q);
+      const matchTags = Array.isArray(p.tags) && p.tags.some((t) => t.toLowerCase().includes(q));
+      return matchName || matchDesc || matchTags;
+    });
+  }
+
+  res.json({
+    ok: true,
+    count: list.length,
+    voices: list
+  });
+});
+
+app.post('/api/voice-changer/custom-preset', (req, res) => {
+  try {
+    const { name, icon, category, pitch, formant, robot, distortion, reverb, echo, noiseGate, eqBass, eqMid, eqTreble } = req.body || {};
+    if (!name) return res.status(400).json({ ok: false, error: 'Name ist erforderlich' });
+
+    const s = settingsManager.get();
+    const customList = Array.isArray(s.voiceChangerCustomPresets) ? [...s.voiceChangerCustomPresets] : [];
+    const newPreset = {
+      id: 'custom_voice_' + Date.now(),
+      name: String(name).slice(0, 40),
+      icon: icon || '✨',
+      category: category || 'custom',
+      description: 'Eigene erstellte Stimme',
+      isCustom: true,
+      pitch: Number(pitch) || 0,
+      formant: Number(formant) || 0,
+      robot: Math.max(0, Math.min(100, Number(robot) || 0)),
+      distortion: Math.max(0, Math.min(100, Number(distortion) || 0)),
+      reverb: Math.max(0, Math.min(100, Number(reverb) || 0)),
+      echo: Math.max(0, Math.min(100, Number(echo) || 0)),
+      noiseGate: Number(noiseGate) || -45,
+      eqBass: Number(eqBass) || 0,
+      eqMid: Number(eqMid) || 0,
+      eqTreble: Number(eqTreble) || 0,
+      createdAt: Date.now()
+    };
+
+    customList.unshift(newPreset);
+    settingsManager.save({ voiceChangerCustomPresets: customList });
+    res.json({ ok: true, preset: newPreset });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/voice-changer/custom-preset/:id', (req, res) => {
+  const { id } = req.params;
+  const s = settingsManager.get();
+  const customList = Array.isArray(s.voiceChangerCustomPresets)
+    ? s.voiceChangerCustomPresets.filter((p) => p.id !== id)
+    : [];
+  settingsManager.save({ voiceChangerCustomPresets: customList });
   res.json({ ok: true });
 });
 
@@ -267,6 +503,44 @@ app.post('/api/bot/commands', (req, res) => {
   res.json({ ok: true, commands: saved });
 });
 
+app.post('/api/bot/command/toggle', (req, res) => {
+  try {
+    const { id, enabled } = req.body || {};
+    const commands = botManager.toggleCommand(id, enabled);
+    res.json({ ok: true, commands });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/command/test', (req, res) => {
+  try {
+    const { id } = req.body || {};
+    const payload = botManager.testCommand(id);
+    res.json({ ok: true, payload });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/command/save', (req, res) => {
+  try {
+    const commands = botManager.saveCommand(req.body || {});
+    res.json({ ok: true, commands });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/command/delete', (req, res) => {
+  try {
+    const commands = botManager.deleteCommand(req.body.id);
+    res.json({ ok: true, commands });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/bot/timers', (req, res) => {
   res.json(botManager.getTimers());
 });
@@ -274,6 +548,80 @@ app.get('/api/bot/timers', (req, res) => {
 app.post('/api/bot/timers', (req, res) => {
   const saved = botManager.saveTimers(req.body.timers || []);
   res.json({ ok: true, timers: saved });
+});
+
+app.post('/api/bot/timer/toggle', (req, res) => {
+  try {
+    const { id, enabled } = req.body || {};
+    const timers = botManager.toggleTimer(id, enabled);
+    res.json({ ok: true, timers });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/timer/test', (req, res) => {
+  try {
+    const { id } = req.body || {};
+    const payload = botManager.testTimer(id);
+    res.json({ ok: true, payload });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/timer/save', (req, res) => {
+  try {
+    const timers = botManager.saveTimer(req.body || {});
+    res.json({ ok: true, timers });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/bot/timer/delete', (req, res) => {
+  try {
+    const timers = botManager.deleteTimer(req.body.id);
+    res.json({ ok: true, timers });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// Twitch Kategorien & Browse API
+app.get('/api/twitch/categories', async (req, res) => {
+  try {
+    const query = req.query.q || '';
+    const genre = req.query.genre || '';
+    let list = [];
+    if (query) {
+      list = await twitchManager.searchCategories(query);
+    } else {
+      list = await twitchManager.getTopCategories(100);
+    }
+    if (genre && genre !== 'all') {
+      const gLow = String(genre).toLowerCase();
+      list = list.filter((c) => {
+        const cGenre = String(c.genre || '').toLowerCase();
+        if (cGenre === gLow) return true;
+        if (Array.isArray(c.tags) && c.tags.some((t) => String(t).toLowerCase() === gLow)) return true;
+        return false;
+      });
+    }
+    res.json({ ok: true, categories: list });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message, categories: [] });
+  }
+});
+
+app.get('/api/twitch/category-streams/:gameId', async (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit, 10) || 100;
+    const streams = await twitchManager.getCategoryStreams(req.params.gameId, limit);
+    res.json({ ok: true, streams });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message, streams: [] });
+  }
 });
 
 // Live-Stream Statistiken API
@@ -431,7 +779,7 @@ app.post('/api/channels/join', async (req, res) => {
     await twitchManager.joinChannel(clean);
     broadcast('settingsUpdated', updated);
     broadcast('status', twitchManager.getStatus());
-    res.json({ ok: true, joinedChannels: updatedChannels, activeChatTab: clean });
+    res.json({ ok: true, channels: updatedChannels, joinedChannels: updatedChannels, activeChatTab: clean });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -445,15 +793,25 @@ app.post('/api/channels/part', async (req, res) => {
 
     const current = settingsManager.get().joinedChannels || [];
     const next = current.filter((c) => c !== clean);
-    const finalChannels = next.length > 0 ? next : [settingsManager.get().channel || 'crew_sun79'];
+    const finalChannels = next.length > 0 ? next : ['crew_sun79'];
     let activeTab = settingsManager.get().activeChatTab;
     if (activeTab === clean) activeTab = finalChannels[0];
 
-    const updated = settingsManager.save({ joinedChannels: finalChannels, activeChatTab: activeTab });
+    const patch = { joinedChannels: finalChannels, activeChatTab: activeTab };
+    if (settingsManager.get().channel === clean || !finalChannels.includes(settingsManager.get().channel)) {
+      patch.channel = finalChannels[0];
+    }
+    const updated = settingsManager.save(patch);
     await twitchManager.partChannel(clean);
     broadcast('settingsUpdated', updated);
     broadcast('status', twitchManager.getStatus());
-    res.json({ ok: true, joinedChannels: finalChannels, activeChatTab: activeTab });
+    res.json({
+      ok: true,
+      channels: finalChannels,
+      joinedChannels: finalChannels,
+      activeChatTab: activeTab,
+      currentChannel: patch.channel || settingsManager.get().channel
+    });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -701,7 +1059,49 @@ app.post('/api/channel', async (req, res) => {
 app.get('/api/channels/followed', async (req, res) => {
   try {
     const list = await twitchManager.getFollowedChannels();
-    res.json({ ok: true, channels: list });
+    res.json({
+      ok: true,
+      channels: list,
+      hasFollowsScope: twitchManager.hasFollowsScope !== false,
+      isAuthenticated: Boolean(twitchManager.isAuthenticated)
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message, channels: [] });
+  }
+});
+
+app.post('/api/channels/followed/import', (req, res) => {
+  try {
+    const raw = req.body && req.body.channels;
+    let list = [];
+    if (Array.isArray(raw)) {
+      list = raw;
+    } else if (typeof raw === 'string') {
+      list = raw.split(/[\n,;]+/);
+    }
+    const currentFavs = settingsManager.get().favoriteChannels || [];
+    const added = [];
+    list.forEach((item) => {
+      const clean = twitchManager.extractChannelName(item);
+      if (clean && !currentFavs.includes(clean)) {
+        currentFavs.unshift(clean);
+        added.push(clean);
+      }
+    });
+    const updated = settingsManager.save({ favoriteChannels: currentFavs });
+    broadcast('settingsUpdated', updated);
+    res.json({ ok: true, count: added.length, added, favoriteChannels: currentFavs });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/hotkeys/trigger', (req, res) => {
+  try {
+    const { action, key } = req.body || {};
+    if (!action) return res.status(400).json({ ok: false, error: 'Keine Aktion übergeben' });
+    broadcastHotkeyAction(action, key || '');
+    res.json({ ok: true, action, key });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -1115,6 +1515,10 @@ function notifyStreamPipStatus(isOpen, channel = '') {
   broadcast('streamPipStatus', { isOpen, channel });
 }
 
+function broadcastHotkeyAction(action, key = '') {
+  broadcast('hotkeyAction', { action, key, timestamp: Date.now() });
+}
+
 module.exports = {
   app,
   server,
@@ -1122,7 +1526,8 @@ module.exports = {
   registerWindowControllers,
   triggerEmergencyStop,
   notifyOverlayStatus,
-  notifyStreamPipStatus
+  notifyStreamPipStatus,
+  broadcastHotkeyAction
 };
 
 if (require.main === module) {

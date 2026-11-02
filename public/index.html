@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.5.8 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.5.9 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.5.8</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.5.9</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.5.8</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.5.9</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.5.8</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.5.9</span>
       </button>
 
       <div class="sidebar-footer">
@@ -279,12 +279,12 @@
 
           <!-- GENRE CHIPS -->
           <div class="chips-bar" id="categoriesGenreChips">
-            <button type="button" class="chip-filter active" data-genre="all">🌟 Alle</button>
-            <button type="button" class="chip-filter" data-genre="chat">💬 Just Chatting</button>
+            <button type="button" class="chip-filter active" data-genre="all">🌟 Alle (100+)</button>
+            <button type="button" class="chip-filter" data-genre="chat">💬 Just Chatting &amp; IRL</button>
             <button type="button" class="chip-filter" data-genre="shooter">🔫 Shooter &amp; Action</button>
-            <button type="button" class="chip-filter" data-genre="gaming">🎮 Survival &amp; Games</button>
-            <button type="button" class="chip-filter" data-genre="rpg">🏰 RPG &amp; MMO</button>
-            <button type="button" class="chip-filter" data-genre="sport">⚽ Sport</button>
+            <button type="button" class="chip-filter" data-genre="gaming">🎮 Survival &amp; Open-World</button>
+            <button type="button" class="chip-filter" data-genre="rpg">🏰 RPG &amp; MMO / MOBA</button>
+            <button type="button" class="chip-filter" data-genre="sport">⚽ Sport &amp; Racing</button>
             <button type="button" class="chip-filter" data-genre="music">🎨 Kreativ &amp; Musik</button>
           </div>
         </div>
@@ -298,12 +298,40 @@
 
         <!-- CATEGORY STREAMS MODAL -->
         <div class="modal-overlay" id="categoryStreamsModal" style="display:none;">
-          <div class="modal-card wide-modal" style="max-width:920px;">
-            <div class="modal-header">
-              <h3 id="categoryModalTitle">📡 Live-Streams in dieser Kategorie</h3>
+          <div class="modal-card wide-modal" style="max-width:980px; width:92vw;">
+            <div class="modal-header" style="border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:12px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <img id="categoryModalBoxArt" src="icon.png" alt="" style="width:38px; height:50px; border-radius:6px; object-fit:cover; border:1px solid rgba(255,255,255,0.2);">
+                <div>
+                  <h3 id="categoryModalTitle" style="margin:0; font-size:17px;">📡 Live-Streams</h3>
+                  <div style="display:flex; align-items:center; gap:8px; margin-top:3px;">
+                    <span id="categoryModalViewers" class="badge-live-stream" style="font-size:11px;">0 Zuschauer</span>
+                    <span id="categoryModalStreamsCount" style="font-size:11.5px; opacity:0.7;">Lade Streams...</span>
+                  </div>
+                </div>
+              </div>
               <button type="button" class="modal-close-btn" id="closeCategoryStreamsModalBtn">✕</button>
             </div>
-            <div class="category-streams-list" id="categoryStreamsList" style="max-height:60vh;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:12px;">
+
+            <!-- MODAL TOOLBAR: SEARCH & LANGUAGE & SORT -->
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:10px; margin:12px 0;">
+              <div style="position:relative; flex:1; min-width:220px;">
+                <input type="text" id="categoryStreamsSearchInput" placeholder="🔍 Streamer oder Titel filtern..." style="width:100%; padding:8px 12px 8px 32px; border-radius:8px; background:#110e20; border:1px solid rgba(255,255,255,0.12); color:#fff; font-size:12.5px;">
+                <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:13px; opacity:0.6;">🔎</span>
+              </div>
+              <div class="chips-bar" id="categoryStreamsLangChips" style="margin:0; gap:6px;">
+                <button type="button" class="chip-filter active" data-lang="all">🌟 Alle Sprachen</button>
+                <button type="button" class="chip-filter" data-lang="de">🇩🇪 Deutsch</button>
+                <button type="button" class="chip-filter" data-lang="en">🇬🇧 English</button>
+              </div>
+              <select id="categoryStreamsSortSelect" style="padding:7px 10px; border-radius:8px; background:#151226; border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; font-size:12px;">
+                <option value="viewers_desc">🔥 Meiste Zuschauer</option>
+                <option value="viewers_asc">🌱 Geheimtipps (Wenigste)</option>
+                <option value="alpha">🔤 Streamer (A-Z)</option>
+              </select>
+            </div>
+
+            <div class="category-streams-list" id="categoryStreamsList" style="max-height:58vh; overflow-y:auto; padding:6px; display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:12px;">
               <!-- Stream cards -->
             </div>
           </div>
@@ -509,20 +537,43 @@
           </div>
         </div>
 
+        <!-- RE-AUTH SCOPE UPGRADE BANNER (Wird automatisch eingeblendet, falls der Login noch kein user:read:follows hat) -->
+        <div id="followedScopeUpgradeBanner" class="card" style="display:none; margin-bottom:14px; background:linear-gradient(135deg, rgba(145,70,255,0.18), rgba(99,102,241,0.15)); border:1px solid rgba(145,70,255,0.45); padding:14px 18px; border-radius:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span style="font-size:26px;">🔑</span>
+              <div>
+                <strong style="color:#fff; font-size:14px;">Möchtest du alle deine gefolgten Kanäle direkt von Twitch laden?</strong>
+                <p style="margin:2px 0 0; font-size:12px; color:#cbd5e1; opacity:0.9;">Dein aktueller Login benötigt noch die Follow-Berechtigung (<code>user:read:follows</code>). Klicke auf den Button, um dich einmalig neu anzumelden – dann synchronisiert StreamPulse alle deine Follows automatisch!</p>
+              </div>
+            </div>
+            <button type="button" id="btnFollowedReAuth" class="btn primary" style="background:linear-gradient(135deg, #9146ff, #6366f1); font-weight:600; white-space:nowrap;">🔑 Mit Twitch neu anmelden</button>
+          </div>
+        </div>
+
         <!-- RADAR CONTROLS & ADD BAR -->
         <div class="card highlight-card">
-          <div class="followed-toolbar-row">
-            <div class="followed-search-box">
+          <div class="followed-toolbar-row" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="followed-search-box" style="flex:1; min-width:200px;">
               <input type="text" id="followedSearchInput" placeholder="🔍 Kanal suchen oder filtern...">
             </div>
             <div class="followed-filter-pills" id="followedFilterPills">
               <button type="button" class="filter-pill active" data-filter="all">🌟 Alle (<span id="followedCountAll">0</span>)</button>
               <button type="button" class="filter-pill" data-filter="live">🔴 Live (<span id="followedCountLive">0</span>)</button>
+              <button type="button" class="filter-pill" data-filter="offline">⚫ Offline (<span id="followedCountOffline">0</span>)</button>
               <button type="button" class="filter-pill" data-filter="favs">⭐ Favoriten (<span id="followedCountFavs">0</span>)</button>
             </div>
-            <div class="followed-add-box">
-              <input type="text" id="followedAddChannelInput" placeholder="Kanal hinzufügen...">
-              <button type="button" id="followedAddChannelBtn" class="btn primary">➕ Merken</button>
+            <div class="category-sort-select">
+              <select id="followedSortSelect" style="padding:8px 12px; border-radius:8px; background:#18152e; border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; font-size:12px;">
+                <option value="viewers">👥 Meiste Zuschauer</option>
+                <option value="alpha">🔤 Alphabetisch (A-Z)</option>
+                <option value="favs">⭐ Favoriten zuerst</option>
+              </select>
+            </div>
+            <div class="followed-add-box" style="display:flex; gap:6px;">
+              <input type="text" id="followedAddChannelInput" placeholder="Kanalname (z.B. zarbex)...">
+              <button type="button" id="followedAddChannelBtn" class="btn primary" title="Kanal dauerhaft zu deinen Favoriten hinzufügen">➕ Hinzufügen</button>
+              <button type="button" id="followedImportBtn" class="btn secondary" title="Mehrere Kanäle auf einmal importieren">📋 Import</button>
             </div>
           </div>
         </div>
@@ -2133,60 +2184,253 @@
       <section id="tab-hotkeys" class="tab-pane">
         <div class="pane-header">
           <div>
-            <h2>⌨️ Globale Tastatur-Hotkeys (In-Game Shortcuts)</h2>
-            <p>Steuere StreamPulse direkt im Spiel mit Tastenkürzeln, ohne aus deinem Spiel heraustabben zu müssen.</p>
+            <h2>⌨️ Globale In-Game Tastatur-Hotkeys (Shortcuts)</h2>
+            <p>Steuere StreamPulse direkt beim Zocken im Vollbild ohne heraustabben zu müssen. Klicke auf eine beliebige Taste, um ein eigenes Kürzel aufzunehmen.</p>
           </div>
-          <div class="header-actions">
+          <div class="header-actions" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
             <label class="check-label" style="display:flex; align-items:center; gap:8px;">
               <input type="checkbox" id="hotkeysEnabledToggle" checked>
               Hotkeys global aktivieren
             </label>
+            <button type="button" id="btnResetAllHotkeys" class="btn secondary mini-btn">🔄 Auf Standard zurücksetzen</button>
           </div>
         </div>
 
-        <!-- HOTKEYS GRID -->
-        <div class="hotkeys-grid">
+        <!-- CATEGORY: 🎙️ TTS SPRACHAUSGABE -->
+        <h3 style="margin:16px 0 10px; font-size:14px; opacity:0.85; display:flex; align-items:center; gap:6px;">
+          <span>🎙️</span> TTS-Sprachausgabe Steuerung
+        </h3>
+        <div class="hotkeys-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:20px;">
           <div class="hotkey-card" style="border-left: 4px solid #ef4444;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🛑 Notfall-Mute (TTS Stop)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordEmergencyMute" data-setting="hotkeyEmergencyMute" title="Klicken, um eine neue Taste zu drücken">F8</button>
+              <button type="button" class="hotkey-record-btn" id="btnRecordEmergencyMute" data-setting="hotkeyEmergencyMute" title="Klicken, um neue Taste zu drücken">F8</button>
             </div>
-            <p class="hotkey-desc">Bricht das aktuelle TTS-Audio sofort ab und leert die Sprachwarteschlange. Klicke auf die Taste, um ein beliebiges Kürzel festzulegen.</p>
+            <p class="hotkey-desc">Bricht das aktuelle Audio sofort ab und leert die Warteschlange.</p>
             <div class="row-gap" style="margin-top:8px;">
-              <button type="button" class="btn secondary mini-btn" id="btnTestEmergencyMute">Testen</button>
-            </div>
-          </div>
-
-          <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
-            <div class="hotkey-badge-row">
-              <span class="hotkey-title">💬 Chat-Overlay umschalten</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordToggleOverlay" data-setting="hotkeyToggleOverlay" title="Klicken, um eine neue Taste zu drücken">F9</button>
-            </div>
-            <p class="hotkey-desc">Schaltet das schwebende Chat-Overlay auf deinem Bildschirm sofort ein oder aus, ohne das Spiel zu unterbrechen.</p>
-            <div class="row-gap" style="margin-top:8px;">
-              <button type="button" class="btn secondary mini-btn" id="btnTestToggleOverlay">Testen</button>
-            </div>
-          </div>
-
-          <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
-            <div class="hotkey-badge-row">
-              <span class="hotkey-title">🎬 Twitch Sofort-Clip</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordCreateClip" data-setting="hotkeyCreateClip" title="Klicken, um eine neue Taste zu drücken">F10</button>
-            </div>
-            <p class="hotkey-desc">Erstellt direkt einen Twitch-Clip der letzten 30 Sekunden deines Streams (funktioniert wenn mit Twitch angemeldet).</p>
-            <div class="row-gap" style="margin-top:8px;">
-              <button type="button" class="btn secondary mini-btn" id="btnTestCreateClip">Testen</button>
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="emergency_mute">Testen</button>
             </div>
           </div>
 
           <div class="hotkey-card" style="border-left: 4px solid #f59e0b;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">⏸️ TTS Pause / Fortsetzen</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordPauseTTS" data-setting="hotkeyPauseResumeTTS" title="Klicken, um eine neue Taste zu drücken">F7</button>
+              <button type="button" class="hotkey-record-btn" id="btnRecordPauseTTS" data-setting="hotkeyPauseResumeTTS" title="Klicken, um neue Taste zu drücken">F9</button>
             </div>
-            <p class="hotkey-desc">Pausiert die Sprachausgabe vorübergehend (z.B. während Zwischensequenzen) und setzt sie wieder fort.</p>
+            <p class="hotkey-desc">Pausiert das Vorlesen in Zwischensequenzen oder schaltet es wieder an.</p>
             <div class="row-gap" style="margin-top:8px;">
-              <button type="button" class="btn secondary mini-btn" id="btnTestPauseTts">Testen</button>
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="pause_resume_tts">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #3b82f6;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">⏭️ Nachricht überspringen</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordSkipTTS" data-setting="hotkeySkipTTS" title="Klicken, um neue Taste zu drücken">F10</button>
+            </div>
+            <p class="hotkey-desc">Überspringt die aktuell laufende Nachricht und liest die nächste vor.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="skip_tts">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #ec4899;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🗑️ Warteschlange leeren</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordClearQueue" data-setting="hotkeyClearQueue" title="Klicken, um neue Taste zu drücken">Alt+C</button>
+            </div>
+            <p class="hotkey-desc">Löscht alle ausstehenden Nachrichten aus der Sprachschlange.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="clear_queue">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #10b981;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔊 TTS Lautstärke +10%</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordVolumeUp" data-setting="hotkeyVolumeUp" title="Klicken, um neue Taste zu drücken">Alt+Up</button>
+            </div>
+            <p class="hotkey-desc">Erhöht die Lautstärke der Sprachausgabe schrittweise.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="volume_up">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #6366f1;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔉 TTS Lautstärke -10%</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordVolumeDown" data-setting="hotkeyVolumeDown" title="Klicken, um neue Taste zu drücken">Alt+Down</button>
+            </div>
+            <p class="hotkey-desc">Verringert die Lautstärke der Sprachausgabe schrittweise.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="volume_down">Testen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORY: 🔊 VOICE CHANGER & AUDIO -->
+        <h3 style="margin:16px 0 10px; font-size:14px; opacity:0.85; display:flex; align-items:center; gap:6px;">
+          <span>🎙️</span> Voice Changer &amp; Mikrofon-Effekte
+        </h3>
+        <div class="hotkeys-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:20px;">
+          <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🎙️ Voice Changer AN / AUS</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordToggleVoiceChanger" data-setting="hotkeyToggleVoiceChanger" title="Klicken, um neue Taste zu drücken">Alt+V</button>
+            </div>
+            <p class="hotkey-desc">Schaltet den Echtzeit-Stimmenverzerrer direkt an oder aus.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="toggle_voice_changer">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #8b5cf6;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔄 Nächstes Voice-Preset</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordVoiceNextPreset" data-setting="hotkeyVoiceNextPreset" title="Klicken, um neue Taste zu drücken">Alt+N</button>
+            </div>
+            <p class="hotkey-desc">Wechselt zum nächsten Stimm-Effekt (z.B. Roboter, Dämon, Chipmunk).</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="voice_next_preset">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #6366f1;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">⏪ Vorheriges Voice-Preset</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordVoicePrevPreset" data-setting="hotkeyVoicePrevPreset" title="Klicken, um neue Taste zu drücken">Alt+B</button>
+            </div>
+            <p class="hotkey-desc">Wechselt zum vorherigen Stimm-Effekt zurück.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="voice_prev_preset">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #ef4444;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔇 Mikrofon stummschalten</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordVoiceMuteMic" data-setting="hotkeyVoiceMuteMic" title="Klicken, um neue Taste zu drücken">Alt+M</button>
+            </div>
+            <p class="hotkey-desc">Schaltet den Mikrofon-Eingang des Voice Changers vorübergehend stumm.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="voice_mute_mic">Testen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORY: 📺 OVERLAYS & PLAYER -->
+        <h3 style="margin:16px 0 10px; font-size:14px; opacity:0.85; display:flex; align-items:center; gap:6px;">
+          <span>📺</span> Overlays &amp; Twitch Player
+        </h3>
+        <div class="hotkeys-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:20px;">
+          <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">💬 Chat-Overlay umschalten</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordToggleOverlay" data-setting="hotkeyToggleOverlay" title="Klicken, um neue Taste zu drücken">F7</button>
+            </div>
+            <p class="hotkey-desc">Schaltet das transparente In-Game Chat-Overlay auf deinem Monitor an/aus.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="toggle_overlay">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #3b82f6;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">📺 PiP Mini-Player umschalten</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordTogglePip" data-setting="hotkeyTogglePip" title="Klicken, um neue Taste zu drücken">Alt+P</button>
+            </div>
+            <p class="hotkey-desc">Öffnet oder schließt das schwebende Picture-in-Picture Streamfenster.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="toggle_pip">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🎬 Twitch Live Tab öffnen</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordToggleTheater" data-setting="hotkeyToggleTheater" title="Klicken, um neue Taste zu drücken">Alt+T</button>
+            </div>
+            <p class="hotkey-desc">Springt in der App sofort zum großen Twitch Live Theater-Player.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="toggle_theater">Testen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORY: 🎵 SOUNDBOARD QUICK SLOTS -->
+        <h3 style="margin:16px 0 10px; font-size:14px; opacity:0.85; display:flex; align-items:center; gap:6px;">
+          <span>🎵</span> Soundboard Sofort-Tasten (Numpad)
+        </h3>
+        <div class="hotkeys-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:20px;">
+          <div class="hotkey-card" style="border-left: 4px solid #eab308;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔔 Quick-Slot 1 (Airhorn)</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot1" data-setting="hotkeySoundSlot1" title="Klicken, um neue Taste zu drücken">Num1</button>
+            </div>
+            <p class="hotkey-desc">Spielt sofort den ersten Soundboard-Favoriten ab.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="sound_slot_1">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #eab308;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔔 Quick-Slot 2 (Applause)</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot2" data-setting="hotkeySoundSlot2" title="Klicken, um neue Taste zu drücken">Num2</button>
+            </div>
+            <p class="hotkey-desc">Spielt sofort den zweiten Soundboard-Favoriten ab.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="sound_slot_2">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #eab308;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔔 Quick-Slot 3 (Lachen)</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot3" data-setting="hotkeySoundSlot3" title="Klicken, um neue Taste zu drücken">Num3</button>
+            </div>
+            <p class="hotkey-desc">Spielt sofort den dritten Soundboard-Favoriten ab.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="sound_slot_3">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #eab308;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🔔 Quick-Slot 4 (Trommelwirbel)</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot4" data-setting="hotkeySoundSlot4" title="Klicken, um neue Taste zu drücken">Num4</button>
+            </div>
+            <p class="hotkey-desc">Spielt sofort den vierten Soundboard-Favoriten ab.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="sound_slot_4">Testen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORY: 🎬 TWITCH & STREAMER -->
+        <h3 style="margin:16px 0 10px; font-size:14px; opacity:0.85; display:flex; align-items:center; gap:6px;">
+          <span>🎬</span> Twitch &amp; Streamer-Tools
+        </h3>
+        <div class="hotkeys-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:20px;">
+          <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">🎬 Twitch Sofort-Clip</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordCreateClip" data-setting="hotkeyCreateClip" title="Klicken, um neue Taste zu drücken">Alt+F10</button>
+            </div>
+            <p class="hotkey-desc">Erstellt direkt einen Twitch-Clip der letzten 30 Sekunden im Stream.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="create_clip">Testen</button>
+            </div>
+          </div>
+
+          <div class="hotkey-card" style="border-left: 4px solid #06b6d4;">
+            <div class="hotkey-badge-row">
+              <span class="hotkey-title">📍 Highlight-Marker setzen</span>
+              <button type="button" class="hotkey-record-btn" id="btnRecordStreamMarker" data-setting="hotkeyStreamMarker" title="Klicken, um neue Taste zu drücken">Alt+K</button>
+            </div>
+            <p class="hotkey-desc">Setzt einen Stream-Marker im Twitch Video für späteres Schneiden.</p>
+            <div class="row-gap" style="margin-top:8px;">
+              <button type="button" class="btn secondary mini-btn btn-test-hotkey" data-action="stream_marker">Testen</button>
             </div>
           </div>
         </div>
@@ -2351,7 +2595,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.5.8</span>
+              <span class="v-badge" style="cursor:default;">v3.5.9</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -2712,10 +2956,29 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.5.8 -->
+          <!-- RELEASE v3.5.9 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.5.8 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.5.9 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>📺 Followed Channels Synchronisierung, Twitch Kategorien 2.0 &amp; In-Game Hotkey Suite</h3>
+            <ul class="changelog-list">
+              <li>📺 <strong>Followed Channels Radar Komplett-Synchronisation:</strong> Scannt und überwacht jetzt zuverlässig alle gefolgten Kanäle (über 80+ Streamer und alle persönlichen Follows) mit Echtzeit-Live-Status, Zuschauerzahlen und Titeln.</li>
+              <li>🔑 <strong>Token Follow-Scope Erkennung:</strong> Erkennt automatisch ältere Twitch-Logins, denen die Follow-Berechtigung (<code>user:read:follows</code>) fehlt, und bietet ein direktes 1-Klick-Aktualisierungsbanner.</li>
+              <li>🎛️ <strong>Neue Radar-Filter &amp; Sortierung:</strong> Filter-Pills für "🌟 Alle", "🔴 Live", "⚫ Offline" und "⭐ Favoriten" sowie Sortierung nach Zuschauern, Alphabet oder Favoriten.</li>
+              <li>📋 <strong>Multi-Kanal Import:</strong> Beliebig viele Streamer auf einmal per Text/Komma-Eingabe zu den überwachten Kanälen hinzufügen.</li>
+              <li>🎮 <strong>Twitch Kategorien &amp; Live-Browse 2.0:</strong> Über 100 Top-Kategorien mit echten Live-Zuschauern und zuverlässigen Genre-Klassifizierungen (Just Chatting, Shooter, Survival, RPG/MOBA, Sport, Musik).</li>
+              <li>🔍 <strong>Category-Streams Modal mit Live-Filtern:</strong> Neues Filter-Interface direkt im Stream-Fenster jeder Kategorie mit Live-Suche (Streamer/Titel), Sprach-Filtern (Alle / Deutsch / Englisch) und Sortierung.</li>
+              <li>⌨️ <strong>Erweiterte In-Game Hotkey Suite:</strong> 18 anpassbare globale Shortcuts für TTS (Mute, Pause, Skip, Clear, Volume), Voice Changer (Toggle, Next/Prev, Mic Mute), Overlays, Soundboard Quick-Slots 1-4 und Streamer-Tools.</li>
+              <li>🎹 <strong>Interaktiver Key-Recorder:</strong> Beliebige Tastenkombinationen per Tastendruck aufnehmen mit optischer Puls-Animation und Sofort-Testfunktion ("Testen"-Button).</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.8 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.8</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>🎬 Twitch Live Grand Theater, Authentischer Twitch-Chat &amp; Next-Gen Design &amp; Ambient Effekte</h3>
@@ -2930,7 +3193,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.5.8</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.5.9</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3026,7 +3289,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.5.8</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.5.9</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3061,10 +3324,27 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.5.8 -->
+            <!-- RELEASE v3.5.9 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.5.8 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.5.9 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>📺 Followed Channels Synchronisierung, Twitch Kategorien 2.0 &amp; In-Game Hotkey Suite</h4>
+              <ul class="changelog-points">
+                <li><strong>📺 Followed Channels Synchronisation:</strong> Alle persönlichen gefolgten Kanäle und 80+ Top-Streamer mit Live-Status und Zuschauerzahlen.</li>
+                <li><strong>🔑 Follow-Scope Erkennung:</strong> Automatischer Hinweis &amp; 1-Klick-Re-Auth für volle Follow-Berechtigung.</li>
+                <li><strong>🎛️ Neue Radar-Filter:</strong> Alle, Live, Offline und Favoriten sowie Sortierung und Multi-Kanal-Import.</li>
+                <li><strong>🎮 Twitch Kategorien 2.0:</strong> Über 100 Kategorien mit Live-Zuschauern und Genre-Klassifizierung.</li>
+                <li><strong>🔍 Category Streams Live-Filter:</strong> Integrierte Suche, Sprach-Filter (DE/EN/Alle) und Sortierung.</li>
+                <li><strong>⌨️ 18 In-Game Hotkeys &amp; Key-Recorder:</strong> Vollständige Hotkey-Suite für TTS, Voice Changer, Soundboard, Overlays &amp; Twitch mit Tastenerkennung.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.8 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.8</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>🎬 Twitch Live Grand Theater, Authentischer Twitch-Chat &amp; Next-Gen Design &amp; Ambient Effekte</h4>
@@ -3355,9 +3635,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.5.8</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.5.9</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.5.8</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.5.9</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

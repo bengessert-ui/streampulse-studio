@@ -415,7 +415,7 @@ class UpdateManager extends EventEmitter {
     });
   }
 
-  applyUpdate(installerPath = null, silent = false) {
+  applyUpdate(installerPath = null, silent = true) {
     const file = installerPath || this.downloadedFilePath;
     if (!file || !fs.existsSync(file)) {
       throw new Error('Keine heruntergeladene Installationsdatei gefunden.');

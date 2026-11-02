@@ -8,6 +8,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!discord',
     response: 'Tritt gerne unserem offiziellen Discord-Server bei: https://discord.gg/deinserver',
     cooldown: 10,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -15,6 +16,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!socials',
     response: 'Folgt mir auf Instagram, YouTube & TikTok: @deinkanal',
     cooldown: 10,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -22,6 +24,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!lurk',
     response: '{user} schaut nun gemütlich aus dem Lurk zu. Viel Spaß und vielen Dank für deinen Support! ❤️',
     cooldown: 5,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -29,6 +32,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!specs',
     response: 'Gaming & Stream Setup: AMD Ryzen 7 7800X3D | RTX 4080 Super | 32GB DDR5 RAM | Shure SM7B',
     cooldown: 15,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -36,6 +40,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!uptime',
     response: 'Der Stream läuft seit {uptime}! Danke, dass ihr mit am Start seid!',
     cooldown: 10,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -43,6 +48,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!game',
     response: 'Wir spielen aktuell: {game} | Streamtitel: {title}',
     cooldown: 10,
+    role: 'everyone',
     enabled: true
   },
   {
@@ -50,6 +56,7 @@ const DEFAULT_COMMANDS = [
     trigger: '!tts',
     response: 'Twitch Chat TTS ist aktiv! Schreib einfach im Chat und deine Nachricht wird vorgelesen.',
     cooldown: 10,
+    role: 'everyone',
     enabled: true
   }
 ];
@@ -57,19 +64,19 @@ const DEFAULT_COMMANDS = [
 const DEFAULT_TIMERS = [
   {
     id: 'timer_discord',
-    name: 'Discord Reminder',
-    message: '🎮 Kommt auf unseren Discord-Server für Stream-Ankündigungen und Community-Games: https://discord.gg/deinserver',
-    intervalMinutes: 20,
-    minChatLines: 4,
-    enabled: false
+    name: 'Discord Community',
+    message: '🎮 Kommt auf unseren Community-Discord für Stream-Ankündigungen, News & Mitspielen: https://discord.gg/deinserver',
+    intervalMinutes: 15,
+    minChatLines: 2,
+    enabled: true
   },
   {
     id: 'timer_socials',
     name: 'Social Media Reminder',
     message: '📸 Verpasst keine Clips und Highlights auf Instagram & TikTok: @deinkanal',
-    intervalMinutes: 30,
-    minChatLines: 5,
-    enabled: false
+    intervalMinutes: 25,
+    minChatLines: 3,
+    enabled: true
   }
 ];
 
@@ -123,7 +130,7 @@ class BotManager extends EventEmitter {
     const channelName = s.channel || 'Streamer';
     const username = userObj.displayName || userObj.username || 'Zuschauer';
 
-    return template
+    return String(template || '')
       .replace(/{user}/gi, `@${username}`)
       .replace(/{channel}/gi, channelName)
       .replace(/{uptime}/gi, this.getUptimeString())
@@ -143,7 +150,7 @@ class BotManager extends EventEmitter {
     const triggerWord = parts[0].toLowerCase();
     const commands = this.getCommands();
 
-    const cmd = commands.find((c) => c.enabled !== false && c.trigger.toLowerCase() === triggerWord);
+    const cmd = commands.find((c) => c.enabled !== false && String(c.trigger).toLowerCase() === triggerWord);
     if (!cmd) return null;
 
     // Check Cooldown
@@ -156,10 +163,11 @@ class BotManager extends EventEmitter {
 
     this.commandCooldowns.set(cmd.id, now);
     const formattedReply = this.formatResponse(cmd.response, userObj);
+    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
 
     // Send reply to Twitch chat if client is connected and authenticated
-    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && twitchClient.currentChannel) {
-      twitchClient.client.say(twitchClient.currentChannel, formattedReply).catch((err) => {
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
+      twitchClient.client.say(channel, formattedReply).catch((err) => {
         console.warn('[Bot] Failed to send chat message:', err.message);
       });
     }
@@ -168,10 +176,141 @@ class BotManager extends EventEmitter {
       trigger: cmd.trigger,
       reply: formattedReply,
       targetUser: userObj.username || 'Chat',
+      channel,
       timestamp: Date.now()
     });
 
     return formattedReply;
+  }
+
+  testCommand(commandId, userObj = {}) {
+    const commands = this.getCommands();
+    const cmd = commands.find((c) => c.id === commandId || c.trigger === commandId);
+    if (!cmd) throw new Error(`Befehl mit ID oder Trigger "${commandId}" nicht gefunden.`);
+
+    const s = this.getSettings();
+    const formattedReply = this.formatResponse(cmd.response, {
+      username: userObj.username || 'Streamer',
+      displayName: userObj.displayName || 'Streamer'
+    });
+    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
+      twitchClient.client.say(channel, formattedReply).catch(() => {});
+    }
+
+    const payload = {
+      trigger: cmd.trigger,
+      reply: formattedReply,
+      targetUser: userObj.username || 'Streamer (Test)',
+      channel,
+      isTest: true,
+      timestamp: Date.now()
+    };
+    this.emit('botReply', payload);
+    return payload;
+  }
+
+  toggleCommand(commandId, enabled) {
+    const commands = this.getCommands().slice();
+    const idx = commands.findIndex((c) => c.id === commandId);
+    if (idx === -1) throw new Error(`Befehl nicht gefunden.`);
+    commands[idx].enabled = Boolean(enabled);
+    return this.saveCommands(commands);
+  }
+
+  saveCommand(cmdData) {
+    const commands = this.getCommands().slice();
+    const trigger = String(cmdData.trigger || '').trim();
+    if (!trigger) throw new Error('Trigger darf nicht leer sein.');
+    const formattedTrigger = trigger.startsWith('!') ? trigger : `!${trigger}`;
+
+    const id = cmdData.id || `cmd_${Date.now()}`;
+    const newCmd = {
+      id,
+      trigger: formattedTrigger,
+      response: String(cmdData.response || '').trim(),
+      cooldown: Math.max(1, Number(cmdData.cooldown) || 5),
+      role: cmdData.role || 'everyone',
+      enabled: cmdData.enabled !== false
+    };
+
+    const existingIdx = commands.findIndex((c) => c.id === id);
+    if (existingIdx >= 0) {
+      commands[existingIdx] = newCmd;
+    } else {
+      commands.push(newCmd);
+    }
+    return this.saveCommands(commands);
+  }
+
+  deleteCommand(commandId) {
+    let commands = this.getCommands().slice();
+    commands = commands.filter((c) => c.id !== commandId);
+    return this.saveCommands(commands);
+  }
+
+  testTimer(timerId) {
+    const timers = this.getTimers();
+    const t = timers.find((item) => item.id === timerId);
+    if (!t) throw new Error(`Timer mit ID "${timerId}" nicht gefunden.`);
+
+    const s = this.getSettings();
+    const formatted = this.formatResponse(t.message);
+    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
+      twitchClient.client.say(channel, formatted).catch(() => {});
+    }
+
+    const payload = {
+      timerId: t.id,
+      name: t.name,
+      message: formatted,
+      channel,
+      isTest: true,
+      timestamp: Date.now()
+    };
+    this.emit('timerFired', payload);
+    return payload;
+  }
+
+  toggleTimer(timerId, enabled) {
+    const timers = this.getTimers().slice();
+    const idx = timers.findIndex((t) => t.id === timerId);
+    if (idx === -1) throw new Error(`Timer nicht gefunden.`);
+    timers[idx].enabled = Boolean(enabled);
+    return this.saveTimers(timers);
+  }
+
+  saveTimer(timerData) {
+    const timers = this.getTimers().slice();
+    const name = String(timerData.name || '').trim();
+    if (!name) throw new Error('Timer-Name darf nicht leer sein.');
+
+    const id = timerData.id || `timer_${Date.now()}`;
+    const newTimer = {
+      id,
+      name,
+      message: String(timerData.message || '').trim(),
+      intervalMinutes: Math.max(1, Number(timerData.intervalMinutes) || 15),
+      minChatLines: Math.max(0, Number(timerData.minChatLines) || 2),
+      enabled: timerData.enabled !== false
+    };
+
+    const existingIdx = timers.findIndex((t) => t.id === id);
+    if (existingIdx >= 0) {
+      timers[existingIdx] = newTimer;
+    } else {
+      timers.push(newTimer);
+    }
+    return this.saveTimers(timers);
+  }
+
+  deleteTimer(timerId) {
+    let timers = this.getTimers().slice();
+    timers = timers.filter((t) => t.id !== timerId);
+    return this.saveTimers(timers);
   }
 
   startTimers() {
@@ -184,14 +323,21 @@ class BotManager extends EventEmitter {
       if (!t.enabled) return;
       const intervalMs = Math.max(1, Number(t.intervalMinutes) || 15) * 60 * 1000;
       const id = setInterval(() => {
-        const minLines = Number(t.minChatLines) || 3;
+        const minLines = Number(t.minChatLines) || 0;
         if (this.recentChatCount >= minLines) {
           this.recentChatCount = 0;
           const formatted = this.formatResponse(t.message);
-          if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && twitchClient.currentChannel) {
-            twitchClient.client.say(twitchClient.currentChannel, formatted).catch(() => {});
+          const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+          if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
+            twitchClient.client.say(channel, formatted).catch(() => {});
           }
-          this.emit('timerFired', { timerId: t.id, message: formatted, timestamp: Date.now() });
+          this.emit('timerFired', {
+            timerId: t.id,
+            name: t.name,
+            message: formatted,
+            channel,
+            timestamp: Date.now()
+          });
         }
       }, intervalMs);
       this.timerIntervals.set(t.id, id);

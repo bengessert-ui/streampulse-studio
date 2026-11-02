@@ -142,6 +142,17 @@ if (toggleFrameBtn) {
 }
 
 function appendOverlayMessage(msg) {
+  if (!msg) return;
+
+  // Strikte Filterung: Overlay NUR für den aktuell geöffneten Tab anzeigen!
+  const activeTab = (settings.activeChatTab || '').toLowerCase().replace(/^#/, '');
+  if (activeTab && activeTab !== 'all') {
+    const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+    if (msgChan && msgChan !== activeTab) {
+      return; // Ignoriere Nachrichten aus Hintergrund-Tabs!
+    }
+  }
+
   const maxMsgs = Math.max(5, Number(settings.overlayMaxMessages) || 30);
   while (overlayMessages.children.length >= maxMsgs) {
     if (settings.overlayDirection === 'top-down') {
@@ -191,7 +202,8 @@ function appendOverlayMessage(msg) {
 
   const textEl = document.createElement('span');
   textEl.className = 'ov-text';
-  if (settings.overlayShowTranslation && msg.translatedText && msg.translatedText !== msg.originalText) {
+  const showTrans = Boolean(settings.overlayShowTranslation && msg.wasTranslated && msg.translatedText && msg.detectedLang !== 'de' && msg.sourceLang !== 'de');
+  if (showTrans) {
     textEl.textContent = msg.translatedText;
   } else if (msg.messageHtml) {
     textEl.innerHTML = msg.messageHtml;
@@ -200,7 +212,7 @@ function appendOverlayMessage(msg) {
   }
   item.appendChild(textEl);
 
-  if (settings.overlayShowTranslation && msg.wasTranslated && msg.originalText !== msg.translatedText) {
+  if (showTrans && msg.originalText) {
     const origEl = document.createElement('span');
     origEl.className = 'ov-orig';
     origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
@@ -253,7 +265,17 @@ function connectWS() {
           overlayChannelLabel.textContent = `💬 #${payload.data.channel} (Ziehen zum Bewegen)`;
         }
       } else if (payload.type === 'chatMessage') {
-        appendOverlayMessage(payload.data);
+        const msg = payload.data;
+        if (msg) {
+          const activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
+          if (activeTab && activeTab !== 'all') {
+            const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+            if (msgChan && msgChan !== activeTab) {
+              return; // Zeige Overlay-Nachricht NUR für den aktuell geöffneten Tab
+            }
+          }
+        }
+        appendOverlayMessage(msg);
       } else if (payload.type === 'messageDeleted') {
         const msgId = payload.data && payload.data.messageId;
         if (msgId) {

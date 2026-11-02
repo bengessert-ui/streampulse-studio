@@ -3,7 +3,7 @@ const path = require('path');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus } = require('./server');
+const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus, broadcastHotkeyAction } = require('./server');
 const settingsManager = require('./settings-manager');
 const twitchManager = require('./twitch-client');
 
@@ -112,61 +112,89 @@ function registerGlobalHotkeys(settings) {
       return;
     }
 
-    const muteKey = settings.hotkeyEmergencyMute || 'F8';
-    const overlayKey = settings.hotkeyToggleOverlay || 'F9';
-    const clipKey = settings.hotkeyCreateClip || 'F10';
-    const pauseKey = settings.hotkeyPauseResumeTTS || 'F7';
-
-    // Emergency Stop / Mute (F8)
-    if (muteKey) {
+    const safeRegister = (key, action, handler) => {
+      const cleanKey = String(key || '').trim();
+      if (!cleanKey) return;
       try {
-        globalShortcut.register(muteKey, () => {
-          console.log(`[Hotkeys] ${muteKey} gedrückt: Notfall-Mute / TTS Stop!`);
-          if (typeof triggerEmergencyStop === 'function') {
-            triggerEmergencyStop();
-          }
-        });
-      } catch (e) {}
-    }
-
-    // Toggle Overlay (F9)
-    if (overlayKey) {
-      try {
-        globalShortcut.register(overlayKey, () => {
-          console.log(`[Hotkeys] ${overlayKey} gedrückt: Overlay umschalten`);
-          toggleOverlayWindow();
-        });
-      } catch (e) {}
-    }
-
-    // Create Clip (F10)
-    if (clipKey) {
-      try {
-        globalShortcut.register(clipKey, async () => {
-          console.log(`[Hotkeys] ${clipKey} gedrückt: Sofort-Clip erstellen`);
+        globalShortcut.register(cleanKey, async () => {
+          console.log(`[Hotkeys] Global Shortcut "${cleanKey}" getriggert -> Aktion: ${action}`);
           try {
-            const twitchManager = require('./twitch-client');
-            if (twitchManager && typeof twitchManager.createClip === 'function') {
-              await twitchManager.createClip();
+            if (typeof handler === 'function') {
+              await handler();
             }
           } catch (e) {
-            console.warn('[Hotkeys] Clip creation error:', e);
+            console.warn(`[Hotkeys] Handler Fehler für ${action}:`, e.message);
+          }
+          if (typeof broadcastHotkeyAction === 'function') {
+            broadcastHotkeyAction(action, cleanKey);
+          }
+          if (mainWindow && mainWindow.webContents) {
+            mainWindow.webContents.send('global-hotkey-trigger', { action, key: cleanKey });
           }
         });
-      } catch (e) {}
-    }
+      } catch (e) {
+        console.warn(`[Hotkeys] Konnte Shortcut "${cleanKey}" nicht registrieren:`, e.message);
+      }
+    };
 
-    // Pause/Resume TTS (F7)
-    if (pauseKey) {
+    // 1. TTS Steuerung
+    safeRegister(settings.hotkeyEmergencyMute || 'F8', 'emergency_mute', () => {
+      if (typeof triggerEmergencyStop === 'function') triggerEmergencyStop();
+    });
+
+    safeRegister(settings.hotkeyPauseResumeTTS || 'F9', 'pause_resume_tts', () => {
+      const current = settingsManager.get();
+      settingsManager.save({ ttsEnabled: !current.ttsEnabled });
+    });
+
+    safeRegister(settings.hotkeySkipTTS || 'F10', 'skip_tts');
+    safeRegister(settings.hotkeyClearQueue || 'Alt+C', 'clear_queue');
+    safeRegister(settings.hotkeyVolumeUp || 'Alt+Up', 'volume_up');
+    safeRegister(settings.hotkeyVolumeDown || 'Alt+Down', 'volume_down');
+
+    // 2. Overlays & Player
+    safeRegister(settings.hotkeyToggleOverlay || 'F7', 'toggle_overlay', () => {
+      toggleOverlayWindow();
+    });
+
+    safeRegister(settings.hotkeyTogglePip || 'Alt+P', 'toggle_pip', () => {
+      toggleStreamPipWindow();
+    });
+
+    safeRegister(settings.hotkeyToggleTheater || 'Alt+T', 'toggle_theater');
+
+    // 3. Voice Changer & Mikrofon
+    safeRegister(settings.hotkeyToggleVoiceChanger || 'Alt+V', 'toggle_voice_changer');
+    safeRegister(settings.hotkeyVoiceNextPreset || 'Alt+N', 'voice_next_preset');
+    safeRegister(settings.hotkeyVoicePrevPreset || 'Alt+B', 'voice_prev_preset');
+    safeRegister(settings.hotkeyVoiceMuteMic || 'Alt+M', 'voice_mute_mic');
+
+    // 4. Soundboard Quick Slots
+    safeRegister(settings.hotkeySoundSlot1 || 'Num1', 'sound_slot_1');
+    safeRegister(settings.hotkeySoundSlot2 || 'Num2', 'sound_slot_2');
+    safeRegister(settings.hotkeySoundSlot3 || 'Num3', 'sound_slot_3');
+    safeRegister(settings.hotkeySoundSlot4 || 'Num4', 'sound_slot_4');
+
+    // 5. Twitch Aktionen
+    safeRegister(settings.hotkeyCreateClip || 'Alt+F10', 'create_clip', async () => {
       try {
-        globalShortcut.register(pauseKey, () => {
-          const current = settingsManager.get();
-          const nextState = !current.ttsEnabled;
-          settingsManager.save({ ttsEnabled: nextState });
-          console.log(`[Hotkeys] ${pauseKey} gedrückt: TTS ist nun ${nextState ? 'AKTIV' : 'PAUSIERT'}`);
-        });
-      } catch (e) {}
-    }
+        if (twitchManager && typeof twitchManager.createClip === 'function') {
+          await twitchManager.createClip();
+        }
+      } catch (e) {
+        console.warn('[Hotkeys] Clip creation error:', e);
+      }
+    });
+
+    safeRegister(settings.hotkeyStreamMarker || 'Alt+K', 'stream_marker', async () => {
+      try {
+        if (twitchManager && typeof twitchManager.createStreamMarker === 'function') {
+          await twitchManager.createStreamMarker(null, 'In-Game Highlight');
+        }
+      } catch (e) {
+        console.warn('[Hotkeys] Stream marker error:', e);
+      }
+    });
   } catch (err) {
     console.warn('[Hotkeys] Error registering shortcuts:', err.message);
   }
@@ -181,7 +209,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.5.8 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.5.9 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',

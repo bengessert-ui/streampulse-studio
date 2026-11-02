@@ -74,6 +74,7 @@ class TwitchManager extends EventEmitter {
       authViewCount: this.authInfo ? this.authInfo.viewCount : (settings.authViewCount || 0),
       authFollowerCount: this.authInfo ? this.authInfo.followerCount : (settings.authFollowerCount || 0),
       scopes: this.authInfo ? this.authInfo.scopes : [],
+      hasFollowsScope: Boolean(this.hasFollowsScope || (this.authInfo && this.authInfo.hasFollowsScope)),
       userModState: this.userModState
     };
   }
@@ -96,6 +97,10 @@ class TwitchManager extends EventEmitter {
     const clean = extractChannelName(channelName);
     if (!clean) return;
     this.channels.delete(clean);
+    const remaining = Array.from(this.channels);
+    if (this.currentChannel === clean || !this.channels.has(this.currentChannel)) {
+      this.currentChannel = remaining.length > 0 ? remaining[0] : (settingsManager.get().channel || '');
+    }
     if (this.client && this.status === 'connected') {
       try {
         await this.client.part(clean);
@@ -264,9 +269,11 @@ class TwitchManager extends EventEmitter {
         description,
         viewCount,
         followerCount,
-        scopes: data.scopes || []
+        scopes: data.scopes || [],
+        hasFollowsScope: Array.isArray(data.scopes) && data.scopes.includes('user:read:follows')
       };
       this.isAuthenticated = true;
+      this.hasFollowsScope = Boolean(this.authInfo.hasFollowsScope);
 
       settingsManager.save({
         authUsername: data.login,
@@ -631,15 +638,24 @@ class TwitchManager extends EventEmitter {
     if (settings.translateEnabled !== false) {
       try {
         const translation = await translateToGerman(rawText, targetLang);
-        translatedText = translation.translated;
-        isTranslated = translation.isTranslated;
-        sourceLang = translation.sourceLang;
+        sourceLang = translation.sourceLang || 'de';
+        isTranslated = Boolean(translation.isTranslated && sourceLang !== 'de');
+        // If German or translation not triggered, preserve rawText 100%
+        translatedText = isTranslated ? (translation.translated || rawText) : rawText;
 
         if (Array.isArray(settings.ignoredLanguages) && settings.ignoredLanguages.includes(sourceLang)) {
           translatedText = rawText;
           isTranslated = false;
         }
-      } catch (e) {}
+      } catch (e) {
+        translatedText = rawText;
+        isTranslated = false;
+        sourceLang = 'de';
+      }
+    } else {
+      translatedText = rawText;
+      isTranslated = false;
+      sourceLang = 'de';
     }
 
     const cleanChan = (channel || '').replace(/^#/, '').toLowerCase();
@@ -1066,14 +1082,254 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
+  classifyCategoryGenre(name, tags = []) {
+    const n = String(name || '').toLowerCase();
+    const t = Array.isArray(tags) ? tags.map((x) => String(x).toLowerCase()) : [];
+    if (n === 'just chatting' || n.includes('talk') || n.includes('podcast') || n.includes('special events') || n.includes('irl') || t.includes('irl')) return 'chat';
+    if (n.includes('fortnite') || n.includes('valorant') || n.includes('counter-strike') || n.includes('apex') || n.includes('warzone') || n.includes('call of duty') || n.includes('rainbow six') || n.includes('tarkov') || n.includes('overwatch') || n.includes('shooter') || n.includes('battlefield') || n.includes('pubg') || t.includes('shooter') || t.includes('fps')) return 'shooter';
+    if (n.includes('world of warcraft') || n.includes('league of legends') || n.includes('dota') || n.includes('genshin') || n.includes('path of exile') || n.includes('diablo') || n.includes('final fantasy') || n.includes('elden') || n.includes('baldur') || n.includes('moba') || n.includes('rpg') || n.includes('mmo') || t.includes('rpg') || t.includes('mmo') || t.includes('moba')) return 'rpg';
+    if (n.includes('fc 25') || n.includes('fifa') || n.includes('rocket league') || n.includes('nba') || n.includes('f1') || n.includes('madden') || n.includes('sport') || n.includes('racing') || n.includes('wwe') || t.includes('sport') || t.includes('simulation') || t.includes('racing')) return 'sport';
+    if (n.includes('music') || n.includes('art') || n.includes('science') || n.includes('retro') || n.includes('creative') || n.includes('software') || n.includes('makers & crafting') || t.includes('music') || t.includes('art')) return 'music';
+    return 'gaming';
+  }
+
   async searchCategories(query) {
-    const { headers } = await this.getHelixHeaders();
-    const q = encodeURIComponent(String(query || '').trim());
-    if (!q) return [];
-    const res = await fetch(`https://api.twitch.tv/helix/search/categories?query=${q}`, { headers });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data && data.data) ? data.data : [];
+    const q = String(query || '').trim();
+    if (!q) return this.getTopCategories(100);
+    try {
+      const { headers } = await this.getHelixHeaders();
+      const encoded = encodeURIComponent(q);
+      const res = await fetch(`https://api.twitch.tv/helix/search/categories?query=${encoded}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.data) && data.data.length > 0) {
+          return data.data.map((c) => ({
+            id: c.id,
+            name: c.name,
+            box_art_url: c.box_art_url,
+            genre: this.classifyCategoryGenre(c.name),
+            viewers: 'Beliebt',
+            tags: [this.classifyCategoryGenre(c.name).toUpperCase(), 'Twitch Live']
+          }));
+        }
+      }
+    } catch (e) {}
+
+    // Fallback: Filter local & GQL top categories
+    const all = await this.getTopCategories(100);
+    const low = q.toLowerCase();
+    return all.filter((c) => (c.name || '').toLowerCase().includes(low));
+  }
+
+  async getTopCategories(first = 100) {
+    // 1. Try Helix API
+    try {
+      const { headers } = await this.getHelixHeaders();
+      const res = await fetch(`https://api.twitch.tv/helix/games/top?first=${Math.min(100, Math.max(10, first))}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.data) && data.data.length > 0) {
+          return data.data.map((g) => ({
+            id: g.id,
+            name: g.name,
+            box_art_url: g.box_art_url,
+            genre: this.classifyCategoryGenre(g.name),
+            viewers: 'Live',
+            tags: [this.classifyCategoryGenre(g.name).toUpperCase(), 'Twitch Top']
+          }));
+        }
+      }
+    } catch (e) {}
+
+    // 2. Try Twitch Public GQL (Fast & works reliably with live viewer counts)
+    try {
+      const query = `query {
+        games(first: ${Math.min(100, Math.max(10, first))}) {
+          edges {
+            node {
+              id
+              name
+              boxArtURL(width: 285, height: 380)
+              viewersCount
+            }
+          }
+        }
+      }`;
+      const res = await fetch('https://gql.twitch.tv/gql', {
+        method: 'POST',
+        headers: {
+          'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const edges = json && json.data && json.data.games && json.data.games.edges;
+        if (Array.isArray(edges) && edges.length > 0) {
+          return edges.map((e) => {
+            const g = e.node || {};
+            const vCount = Number(g.viewersCount || 0);
+            return {
+              id: g.id,
+              name: g.name,
+              box_art_url: g.boxArtURL || `https://static-cdn.jtvnw.net/ttv-boxart/${g.id}-{width}x{height}.jpg`,
+              genre: this.classifyCategoryGenre(g.name),
+              viewerCount: vCount,
+              viewers: vCount > 0 ? vCount.toLocaleString('de-DE') : 'Live',
+              tags: [this.classifyCategoryGenre(g.name).toUpperCase(), 'Twitch Top']
+            };
+          });
+        }
+      }
+    } catch (e) {}
+
+    // 3. Fallback: Curated top Twitch categories with official CDN box arts
+    const curated = [
+      { id: '509658', name: 'Just Chatting', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/509658-{width}x{height}.jpg', genre: 'chat', viewers: '320.000', tags: ['IRL', 'Talkshow', 'Community'] },
+      { id: '27471', name: 'Minecraft', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/27471_IGDB-{width}x{height}.jpg', genre: 'gaming', viewers: '185.000', tags: ['Survival', 'Sandbox', 'Adventure'] },
+      { id: '32982', name: 'Grand Theft Auto V', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/32982_IGDB-{width}x{height}.jpg', genre: 'gaming', viewers: '160.000', tags: ['GTA RP', 'Open World', 'Action'] },
+      { id: '33214', name: 'Fortnite', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/33214-{width}x{height}.jpg', genre: 'shooter', viewers: '142.000', tags: ['Battle Royale', 'Shooter', 'PvP'] },
+      { id: '516575', name: 'VALORANT', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/516575-{width}x{height}.jpg', genre: 'shooter', viewers: '128.000', tags: ['Tactical Shooter', 'FPS', 'Esports'] },
+      { id: '21779', name: 'League of Legends', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/21779-{width}x{height}.jpg', genre: 'rpg', viewers: '115.000', tags: ['MOBA', 'Strategy', 'Esports'] },
+      { id: '32399', name: 'Counter-Strike 2', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/32399_IGDB-{width}x{height}.jpg', genre: 'shooter', viewers: '95.000', tags: ['FPS', 'Tactical', 'Competitive'] },
+      { id: '18122', name: 'World of Warcraft', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/18122-{width}x{height}.jpg', genre: 'rpg', viewers: '74.000', tags: ['MMORPG', 'Fantasy', 'PvE'] },
+      { id: '1745202732', name: 'EA Sports FC 25', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/1745202732_IGDB-{width}x{height}.jpg', genre: 'sport', viewers: '68.000', tags: ['Fußball', 'Simulation', 'Ultimate Team'] },
+      { id: '511224', name: 'Apex Legends', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/511224-{width}x{height}.jpg', genre: 'shooter', viewers: '55.000', tags: ['Battle Royale', 'Hero Shooter', 'FPS'] },
+      { id: '263490', name: 'Rust', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/263490_IGDB-{width}x{height}.jpg', genre: 'gaming', viewers: '48.000', tags: ['Survival', 'PvP', 'Crafting'] },
+      { id: '491487', name: 'Dead by Daylight', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/491487-{width}x{height}.jpg', genre: 'gaming', viewers: '42.000', tags: ['Horror', 'Asymmetric', 'Multiplayer'] },
+      { id: '512710', name: 'Call of Duty: Warzone', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/512710-{width}x{height}.jpg', genre: 'shooter', viewers: '39.000', tags: ['Battle Royale', 'Warzone', 'FPS'] },
+      { id: '460630', name: "Tom Clancy's Rainbow Six Siege", box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/460630_IGDB-{width}x{height}.jpg', genre: 'shooter', viewers: '35.000', tags: ['FPS', 'Tactical', 'Competitive'] },
+      { id: '490100', name: 'Escape from Tarkov', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/490100-{width}x{height}.jpg', genre: 'shooter', viewers: '32.000', tags: ['Hardcore FPS', 'Loot', 'Survival'] },
+      { id: '515025', name: 'Overwatch 2', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/515025-{width}x{height}.jpg', genre: 'shooter', viewers: '28.000', tags: ['Hero Shooter', 'FPS', 'Action'] },
+      { id: '30921', name: 'Rocket League', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/30921-{width}x{height}.jpg', genre: 'sport', viewers: '24.000', tags: ['Fußball mit Autos', 'Sport', 'Arcade'] },
+      { id: '29595', name: 'Dota 2', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/29595-{width}x{height}.jpg', genre: 'rpg', viewers: '22.000', tags: ['MOBA', 'Strategy', 'Esports'] },
+      { id: '513143', name: 'Teamfight Tactics', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/513143-{width}x{height}.jpg', genre: 'rpg', viewers: '20.000', tags: ['Auto Battler', 'Strategie', 'PvP'] },
+      { id: '26936', name: 'Music', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/26936-{width}x{height}.jpg', genre: 'music', viewers: '18.000', tags: ['Musik', 'Live Gesang', 'DJ Sets'] },
+      { id: '509670', name: 'Science & Technology', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/509670-{width}x{height}.jpg', genre: 'music', viewers: '16.000', tags: ['Coding', 'Tech', 'Hardware'] },
+      { id: '509660', name: 'Art', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/509660-{width}x{height}.jpg', genre: 'music', viewers: '14.000', tags: ['Digitale Kunst', 'Zeichnen', 'Design'] },
+      { id: '509673', name: 'Retro', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/509673-{width}x{height}.jpg', genre: 'music', viewers: '12.000', tags: ['Klassiker', 'Nostalgie', 'Speedruns'] },
+      { id: '743', name: 'Chess', box_art_url: 'https://static-cdn.jtvnw.net/ttv-boxart/743-285x380.jpg', genre: 'gaming', viewers: '11.000', tags: ['Schach', 'Denksport', 'Taktik'] }
+    ];
+    return curated.map((c) => ({
+      ...c,
+      genre: this.classifyCategoryGenre(c.name, c.tags)
+    }));
+  }
+
+  async getCategoryStreams(gameId, limit = 100) {
+    const fetchLimit = Math.min(100, Math.max(1, limit));
+    const gid = String(gameId || '').trim();
+
+    // 1. Try Helix API
+    try {
+      const { headers } = await this.getHelixHeaders();
+      const res = await fetch(`https://api.twitch.tv/helix/streams?game_id=${encodeURIComponent(gid)}&first=${fetchLimit}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.data) && data.data.length > 0) {
+          return data.data.map((s) => ({
+            id: s.id,
+            login: s.user_login,
+            displayName: s.user_name,
+            title: s.title,
+            viewerCount: s.viewer_count,
+            gameId: s.game_id,
+            gameName: s.game_name,
+            language: s.language || 'en',
+            thumbnailUrl: (s.thumbnail_url || '').replace('{width}', '440').replace('{height}', '248'),
+            isLive: true
+          }));
+        }
+      }
+    } catch (e) {}
+
+    // 2. Try Twitch Public GQL (reliably fetches up to 100 live streams for any game id)
+    try {
+      const query = `query {
+        game(id: "${gid}") {
+          id
+          name
+          streams(first: ${fetchLimit}) {
+            edges {
+              node {
+                id
+                title
+                viewersCount
+                previewImageURL(width: 440, height: 248)
+                broadcaster {
+                  id
+                  login
+                  displayName
+                  profileImageURL(width: 70)
+                }
+              }
+            }
+          }
+        }
+      }`;
+      const res = await fetch('https://gql.twitch.tv/gql', {
+        method: 'POST',
+        headers: {
+          'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const streamEdges = json && json.data && json.data.game && json.data.game.streams && json.data.game.streams.edges;
+        if (Array.isArray(streamEdges) && streamEdges.length > 0) {
+          const gameName = (json.data.game && json.data.game.name) || 'Twitch Live';
+          return streamEdges.map((e) => {
+            const st = e.node || {};
+            const b = st.broadcaster || {};
+            return {
+              id: st.id || `stream_${b.login}`,
+              login: b.login || '',
+              displayName: b.displayName || b.login || 'Streamer',
+              title: st.title || '',
+              viewerCount: Number(st.viewersCount || 0),
+              gameId: gid,
+              gameName,
+              language: 'de',
+              thumbnailUrl: st.previewImageURL || `https://static-cdn.jtvnw.net/previews-ttv/live_user_${b.login}-440x248.jpg`,
+              avatarUrl: b.profileImageURL || '',
+              isLive: true
+            };
+          });
+        }
+      }
+    } catch (e) {}
+
+    // 3. Fallback: Curated streams
+    const popular = [
+      { login: 'montanablack88', displayName: 'MontanaBlack88', title: 'FITNACRAFT Tag 2 · FITNA PUR !LTD !vip !prepmymeal', viewerCount: 19126, language: 'de' },
+      { login: 'zarbex', displayName: 'zarbex', title: 'MR. GEIL STREAMT · FITNACRAFT TAG 2', viewerCount: 19422, language: 'de' },
+      { login: 'nooreax', displayName: 'nooreax', title: 'FITNACRAFT TAG 2 · GRIND MIT DER COMMUNITY', viewerCount: 15107, language: 'de' },
+      { login: 'papaplatte', displayName: 'Papaplatte', title: 'EDELTALK STREAM & REACTS', viewerCount: 11591, language: 'de' },
+      { login: 'bastighg', displayName: 'BastiGHG', title: 'Minecraft Hardcore Challenge mit Community', viewerCount: 8900, language: 'de' },
+      { login: 'letshugotv', displayName: 'LetsHugoTV', title: 'FITNACRAFT TAG 2', viewerCount: 7528, language: 'de' },
+      { login: 'filow', displayName: 'Filow', title: 'FITNA CRAFT TAG 2', viewerCount: 1200, language: 'de' },
+      { login: 'fabo', displayName: 'Fabo', title: 'Minecraft Community Grind', viewerCount: 1162, language: 'de' },
+      { login: 'lusorkoeffizient', displayName: 'LusorKoeffizient', title: 'Minecraft Survival Action', viewerCount: 1211, language: 'de' },
+      { login: 'gronkhtv', displayName: 'GronkhTV', title: 'the whispered WORLD', viewerCount: 1210, language: 'de' },
+      { login: 'kedos', displayName: 'Kedos', title: 'Minecraft Server Battles', viewerCount: 680, language: 'de' },
+      { login: 'eliasn97', displayName: 'Eliasn97', title: 'CHILLIGER STREAM MIT DEN BOYS', viewerCount: 18683, language: 'de' },
+      { login: 'crew_sun79', displayName: 'crew_sun79', title: 'Twitch Community Stream & Games', viewerCount: 42, language: 'de' }
+    ];
+    return popular.map((p, idx) => ({
+      id: `stream_${idx}`,
+      login: p.login,
+      displayName: p.displayName,
+      title: p.title,
+      viewerCount: p.viewerCount,
+      gameId: gid || '27471',
+      gameName: 'Twitch Live',
+      language: p.language,
+      thumbnailUrl: `https://static-cdn.jtvnw.net/previews-ttv/live_user_${p.login}-440x248.jpg`,
+      isLive: true
+    }));
   }
 
   async getLiveStreamInfo(broadcasterId) {
@@ -1211,8 +1467,8 @@ class TwitchManager extends EventEmitter {
     let channels = [];
     const favorites = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels.map((c) => String(c).toLowerCase()) : [];
 
-    // 1. If logged in with Twitch token, fetch official followed channels from Helix (mit Pagination)
-    if (this.isAuthenticated && this.authInfo && this.authInfo.userId) {
+    // 1. If logged in with Twitch token & hasFollowsScope, fetch official followed channels from Helix (mit Pagination bis zu 1.000 Kanäle)
+    if (this.isAuthenticated && this.authInfo && this.authInfo.userId && this.hasFollowsScope !== false) {
       try {
         const { headers } = await this.getHelixHeaders();
         let cursor = '';
@@ -1220,7 +1476,12 @@ class TwitchManager extends EventEmitter {
         do {
           const url = `https://api.twitch.tv/helix/channels/followed?user_id=${encodeURIComponent(this.authInfo.userId)}&first=100${cursor ? `&after=${encodeURIComponent(cursor)}` : ''}`;
           const res = await fetch(url, { headers });
-          if (!res.ok) break;
+          if (!res.ok) {
+            if (res.status === 401 || res.status === 403) {
+              this.hasFollowsScope = false;
+            }
+            break;
+          }
           const data = await res.json();
           if (data && Array.isArray(data.data)) {
             data.data.forEach((item) => {
@@ -1235,31 +1496,42 @@ class TwitchManager extends EventEmitter {
           }
           cursor = (data && data.pagination && data.pagination.cursor) || '';
           pages++;
-        } while (cursor && pages < 5); // Bis zu 500 gefolgte Kanäle laden
+        } while (cursor && pages < 10); // Bis zu 1.000 gefolgte Kanäle laden
       } catch (err) {
         console.warn('[Twitch] Gefolgte Kanäle via Helix abrufen fehlgeschlagen:', err.message);
       }
     }
 
-    // 2. If no channels from Helix (guest mode or unauthenticated), populate with favorites + default channels
+    // 2. If no channels from Helix (guest mode, unauthenticated or missing scope), populate with favorites + rich streamers list
     if (channels.length === 0) {
       const defaultList = [
+        'fabo',
+        'montanablack88',
+        'zarbex',
+        'nooreax',
+        'papaplatte',
+        'letshugotv',
+        'ziegenmenners',
+        'lusorkoeffizient',
+        'gronkhtv',
+        'kedos',
+        'thommyfromwa',
+        'getonmylvltv',
+        'dreamidragon',
+        'doluuxx',
         'crew_sun79',
         'realgodwalk',
-        'papaplatte',
-        'montanablack88',
-        'trymacs',
         'eliasn97',
+        'filow',
+        'bastighg',
+        'trymacs',
         'rewinside',
         'gronkh',
         'amar',
         'rezo',
         'stegi',
-        'letshugotv',
         'rohat',
-        'filow',
         'knossi',
-        'bastighg',
         'viktorsharp',
         'hugo',
         'xqc',
@@ -1271,7 +1543,22 @@ class TwitchManager extends EventEmitter {
         'sodapoppin',
         'kaicenat',
         'jasonthorhall',
-        'theprimeagen'
+        'theprimeagen',
+        'ohnepixel',
+        'revedtv',
+        'anichu',
+        'dhalucard',
+        'honeypuu',
+        'mahluna',
+        'scurrows',
+        'tanzverbot',
+        'kamo',
+        'vveb',
+        'chefstrobel',
+        'handiofiblut',
+        'maxim',
+        'kuchenfein',
+        'ungespielt'
       ];
       const combined = Array.from(new Set([
         ...favorites.map((c) => c.toLowerCase() === 'montanablack' ? 'montanablack88' : c.toLowerCase()),
