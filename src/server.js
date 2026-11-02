@@ -51,6 +51,29 @@ function registerWindowControllers(controllers) {
 }
 
 app.use(express.json());
+
+// Sound file resolver: supports both .mp3 and .wav interchangeably with proper MIME headers
+app.get('/sounds/:filename', (req, res, next) => {
+  const filename = req.params.filename;
+  const soundsDir = path.join(__dirname, '..', 'public', 'sounds');
+  const directPath = path.join(soundsDir, filename);
+  if (fs.existsSync(directPath)) {
+    if (filename.endsWith('.mp3')) res.setHeader('Content-Type', 'audio/mpeg');
+    else if (filename.endsWith('.wav')) res.setHeader('Content-Type', 'audio/wav');
+    return res.sendFile(directPath);
+  }
+  const altFile = filename.endsWith('.mp3')
+    ? filename.replace(/\.mp3$/, '.wav')
+    : filename.replace(/\.wav$/, '.mp3');
+  const altPath = path.join(soundsDir, altFile);
+  if (fs.existsSync(altPath)) {
+    if (altFile.endsWith('.mp3')) res.setHeader('Content-Type', 'audio/mpeg');
+    else if (altFile.endsWith('.wav')) res.setHeader('Content-Type', 'audio/wav');
+    return res.sendFile(altPath);
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 function broadcast(type, data) {
