@@ -5,6 +5,14 @@
  * Designed for Crystal-Clear Voice Output without Any Background Hiss.
  */
 
+// Precomputed Hann window lookup table (2048 entries) for zero-CPU inner loop
+const HANN_TABLE_SIZE = 2048;
+const HANN_TABLE_MASK = HANN_TABLE_SIZE - 1;
+const HANN_TABLE = new Float32Array(HANN_TABLE_SIZE);
+for (let h = 0; h < HANN_TABLE_SIZE; h++) {
+  HANN_TABLE[h] = 0.5 * (1.0 - Math.cos((2.0 * Math.PI * h) / HANN_TABLE_SIZE));
+}
+
 class GranularPitchShifter {
   constructor(ctx, bufferSize = 1024) {
     this.ctx = ctx;
@@ -31,20 +39,20 @@ class GranularPitchShifter {
     // Continuous Doppler phase [0.0, 1.0)
     this.phase = 0.0;
 
-    // Studio-Grade Noise Gate with Hold & Smooth Exponential Release
+    // Studio-Grade Noise Gate with Fast Attack & Smooth Release
     this.gateEnabled = true;
-    this.gateThreshold = 0.0056; // -45 dB default
-    this.closeThreshold = 0.0031; // ~ -50 dB (hysteresis prevents fluttering)
+    this.gateThreshold = 0.0025; // ~ -52 dB default (sensitive, never cuts natural speech)
+    this.closeThreshold = 0.0014; // ~ -57 dB (hysteresis prevents fluttering)
     this.gateGain = 1.0; // Start OPEN so first words are instantly audible
     this.envelope = 0.0;
-    this.holdSamples = Math.floor(sampleRate * 0.150); // 150ms hold time
+    this.holdSamples = Math.floor(sampleRate * 0.200); // 200ms hold time
     this.holdCounter = this.holdSamples;
 
     // Filter coefficients:
-    // Fast attack (3ms), smooth release (140ms), envelope follower (12ms)
-    this.attackAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.003));
-    this.releaseAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.140));
-    this.envAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.012));
+    // Fast attack (1.5ms), smooth release (160ms), fast envelope follower (3ms)
+    this.attackAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.0015));
+    this.releaseAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.160));
+    this.envAlpha = 1.0 - Math.exp(-1.0 / (sampleRate * 0.003));
 
     this.node.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
@@ -132,8 +140,9 @@ class GranularPitchShifter {
           const idxA_1 = (idxA_0 + 1) & mask;
           const sampleA = buf[idxA_0] + fracA * (buf[idxA_1] - buf[idxA_0]);
 
-          // Hann Window for Head A
-          const gainA = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * phA));
+          // Hann Window for Head A via lookup table (Zero CPU Math.cos calls)
+          const hIdxA = (Math.floor(phA * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
+          const gainA = HANN_TABLE[hIdxA];
 
           // --- HEAD B (180 degrees out of phase) ---
           let phB = ph + 0.5;
@@ -148,8 +157,9 @@ class GranularPitchShifter {
           const idxB_1 = (idxB_0 + 1) & mask;
           const sampleB = buf[idxB_0] + fracB * (buf[idxB_1] - buf[idxB_0]);
 
-          // Hann Window for Head B
-          const gainB = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * phB));
+          // Hann Window for Head B via lookup table
+          const hIdxB = (Math.floor(phB * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
+          const gainB = HANN_TABLE[hIdxB];
 
           // Combine: gainA + gainB == 1.0 identically everywhere -> ZERO distortion or flutter!
           output[i] = (sampleA * gainA + sampleB * gainB) * gate;
@@ -317,12 +327,12 @@ class StreamPulseVoiceChanger {
           audio: (this.inputDeviceId && this.inputDeviceId !== 'default')
             ? {
                 deviceId: { ideal: this.inputDeviceId },
-                echoCancellation: false,
+                echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: false
               }
             : {
-                echoCancellation: false,
+                echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: false
               }
@@ -528,9 +538,9 @@ class StreamPulseVoiceChanger {
     // --- DUAL OUTPUT ROUTING ---
     // A. MONITOR (Headphones)
     this.monitorGain = this.ctx.createGain();
-    const isMonOn = this.params.monitorEnabled !== false;
+    const isMonOn = Boolean(this.params.monitorEnabled);
     const monVol = Math.max(0, Math.min(1.0, (this.params.monitorVolume ?? 80) / 100));
-    this.monitorGain.gain.setValueAtTime(isMonOn ? monVol : 0.8, now);
+    this.monitorGain.gain.setValueAtTime(isMonOn ? monVol : 0, now);
 
     this.limiterNode.connect(this.monitorGain);
     this.monitorGain.connect(this.ctx.destination);

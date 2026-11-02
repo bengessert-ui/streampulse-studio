@@ -2714,25 +2714,19 @@ function renderSoundboard(sounds = allSoundboardSounds, cat = currentSoundCat, q
 
       if (window.soundEngine.isSoundPlaying(snd.id)) {
         window.soundEngine.stopSound(snd.id);
-        card.classList.remove('playing');
-        const badge = card.querySelector('.sound-play-badge');
-        if (badge) {
-          badge.innerHTML = '▶️ Play';
-          badge.style.background = '';
-          badge.style.color = '';
-        }
+        fetch('/api/soundboard/stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ soundId: snd.id })
+        }).catch(() => {});
         showToast(`⏹️ Sound "${snd.name}" gestoppt`, '#f59e0b');
         return;
       }
 
+      if (typeof lastLocalSoundTriggers === 'undefined') window.lastLocalSoundTriggers = {};
+      window.lastLocalSoundTriggers[snd.id] = Date.now();
+
       window.soundEngine.playSound(snd);
-      card.classList.add('playing');
-      const badge = card.querySelector('.sound-play-badge');
-      if (badge) {
-        badge.innerHTML = '⏹️ Stopp';
-        badge.style.background = '#ef4444';
-        badge.style.color = '#fff';
-      }
 
       fetch('/api/soundboard/play', {
         method: 'POST',
@@ -3072,6 +3066,9 @@ function renderOnlineSoundsGrid(sounds, appendOnlySounds = null) {
 
         card.classList.add('playing');
         playLiveBtn.innerHTML = '⏹️ Stopp';
+
+        if (typeof window.lastLocalSoundTriggers === 'undefined') window.lastLocalSoundTriggers = {};
+        window.lastLocalSoundTriggers[snd.id] = Date.now();
 
         if (window.soundEngine) {
           window.soundEngine.playSound({
@@ -5087,7 +5084,7 @@ async function toggleChannelFavorite(channelLogin, currentlyFav) {
 }
 
 // ==========================================================================
-// IN-GAME HOTKEYS & RECORDER (V3.5.9 COMPREHENSIVE SUITE)
+// IN-GAME HOTKEYS & RECORDER (V3.6.0 COMPREHENSIVE SUITE)
 // ==========================================================================
 let activeHotkeyRecorder = null;
 
@@ -7587,13 +7584,12 @@ function connectWebSocket() {
           updateOverlayButtonUI(payload.data.open);
         }
       } else if (payload.type === 'playSound') {
-        if (window.soundEngine) {
-          window.soundEngine.playSound(payload.data);
-        }
-        const card = document.querySelector(`.sound-card[data-sound-id="${payload.data.soundId}"]`);
-        if (card) {
-          card.classList.add('playing');
-          setTimeout(() => card.classList.remove('playing'), 700);
+        const sid = payload.data && (payload.data.soundId || payload.data.id);
+        const lastT = (sid && window.lastLocalSoundTriggers) ? (window.lastLocalSoundTriggers[sid] || 0) : 0;
+        if (Date.now() - lastT > 550) {
+          if (window.soundEngine) {
+            window.soundEngine.playSound(payload.data);
+          }
         }
       } else if (payload.type === 'stopSound') {
         if (window.soundEngine && payload.data && payload.data.soundId) {

@@ -1219,6 +1219,7 @@ app.post('/api/auth/device-start', async (req, res) => {
       const scopes = [
         'chat:read',
         'chat:edit',
+        'user:read:follows',
         'moderator:manage:banned_users',
         'moderator:manage:chat_messages',
         'moderator:manage:chat_settings',

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.5.9 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.5.9</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.0</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.5.9</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.0</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.5.9</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.0</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2595,7 +2595,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.5.9</span>
+              <span class="v-badge" style="cursor:default;">v3.6.0</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -2956,10 +2956,27 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.5.9 -->
+          <!-- RELEASE v3.6.0 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.5.9 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.0 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🔊 Soundboard 2.0 &amp; Voice-Changer Studio-Polishing, Befehle &amp; Follows Voll-Synchronisation</h3>
+            <ul class="changelog-list">
+              <li>🔊 <strong>Soundboard 2.0 Komplettüberarbeitung:</strong> Alle 75 Built-In Sounds besitzen nun verifizierte, glasklare Audio-Dateien direkt auf der Festplatte. 40 ehemals fehlende Sounddateien (Vine Boom, Bonk, Headshot, CoD Hitmarker, Roblox Oof, Metal Gear Alert, Sad Violin, Ding Dong, Victory, 1-Up, Failhorn, Subhorn, Hypetrain, Nani, Uwu u.v.m.) wurden vollständig generiert und integriert.</li>
+              <li>⚡ <strong>Zero-Echo &amp; Doppel-Play behoben:</strong> Sounds werden beim Klick lokal sofort abgespielt und WebSocket-Echos zuverlässig dedupliziert. Sound-Karten leuchten exakt für die tatsächliche Spieldauer auf und lassen sich jederzeit mit 1 Klick oder "Alle stoppen" anhalten.</li>
+              <li>🎙️ <strong>Voice Changer Feedback-Loop &amp; Rauschen eliminiert:</strong> Der Monitor-Gain bei ausgeschaltetem Abhören schaltet nun bitgenau auf 0 ab (statt vorheriger Rückkopplung). Mikrofon-Echo-Cancellation aktiviert und die DSP-Berechnung auf blitzschnelle Lookup-Tables optimiert für glasklare Stimme ohne Stottern oder Hintergrundrauschen.</li>
+              <li>🤖 <strong>Befehle &amp; Timer für Streamer freigeschaltet:</strong> Selbst verfasste Chat-Nachrichten des Streamers triggern nun wie gewünscht Chat-Befehle (!discord, !socials, !lurk, !specs) und Sound-Trigger im Chat.</li>
+              <li>🔑 <strong>Twitch Follows-Scope (user:read:follows):</strong> Offizieller Twitch-Follows-Scope in die OAuth-Autorisierung eingebunden, sodass sämtliche tatsächlich gefolgten Kanäle und deren Live-Status nahtlos geladen werden.</li>
+              <li>🎮 **Kategorien-Streams Sprachen-Filter:** Dynamische Spracherkennung für Kategorie-Streams (DE / EN / Alle) korrigiert, sodass deutsche und englische Streams verlässlich selektiert werden können.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.9 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.9</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>📺 Followed Channels Synchronisierung, Twitch Kategorien 2.0 &amp; In-Game Hotkey Suite</h3>
@@ -3193,7 +3210,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.5.9</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.0</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3289,7 +3306,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.5.9</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3324,10 +3341,26 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.5.9 -->
+            <!-- RELEASE v3.6.0 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.5.9 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.0 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🔊 Soundboard 2.0 &amp; Voice-Changer Studio-Polishing, Befehle &amp; Follows Voll-Synchronisation</h4>
+              <ul class="changelog-points">
+                <li><strong>🔊 Soundboard 2.0:</strong> Alle 75 Sounds auf Festplatte generiert. Vine Boom, Bonk, Headshot, Hitmarker, Roblox Oof u.v.m. spielen sofort und störungsfrei ab.</li>
+                <li><strong>⚡ Zero-Echo:</strong> Doppeltes Abspielen über WebSocket behoben, exakte Leuchtdauer der Soundkarten.</li>
+                <li><strong>🎙️ Voice Changer Rausch-Eliminierung:</strong> Monitor-Gain bei Deaktivierung auf 0 geschaltet, Echo-Cancellation aktiviert, Hann-Lookup-Tables für 0% CPU-Last.</li>
+                <li><strong>🤖 Chat-Befehle &amp; Timer:</strong> Eigene Nachrichten des Streamers triggern nun wie gewünscht Chat-Befehle und Sound-Trigger.</li>
+                <li><strong>🔑 Twitch Follows-Scope:</strong> Offizieller Twitch-Scope <code>user:read:follows</code> für lückenlosen Live-Status aller Kanäle integriert.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.9 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.9</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>📺 Followed Channels Synchronisierung, Twitch Kategorien 2.0 &amp; In-Game Hotkey Suite</h4>
@@ -3635,9 +3668,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.5.9</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.0</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.5.9</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.0</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

@@ -214,10 +214,33 @@ class SoundEngine {
     }
   }
 
-  playSynth(type) {
+  playSynth(type, soundId = null) {
     const ctx = this.initContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const sid = soundId || type;
+
+    if (sid) {
+      this.notifySoundStart(sid);
+      if (!this.activeSounds.has(sid)) {
+        this.activeSounds.set(sid, new Set());
+      }
+      const synthEntry = {
+        audio: null,
+        stopFn: () => {}
+      };
+      this.activeSounds.get(sid).add(synthEntry);
+      setTimeout(() => {
+        if (this.activeSounds.has(sid)) {
+          const s = this.activeSounds.get(sid);
+          s.delete(synthEntry);
+          if (s.size === 0) {
+            this.activeSounds.delete(sid);
+            this.notifySoundEnd(sid);
+          }
+        }
+      }, 1200);
+    }
 
     switch (type) {
       case 'airhorn': {
@@ -599,20 +622,20 @@ class SoundEngine {
         break;
       }
 
-      case 'victory': {
-        const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 1046.5];
-        const times = [0, 0.12, 0.24, 0.38, 0.52, 0.72];
+      case 'quest': {
+        const notes = [587.33, 739.99, 880, 1174.66];
+        const times = [0, 0.12, 0.24, 0.38];
         notes.forEach((f, i) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(f, now + times[i]);
           gain.gain.setValueAtTime(0.4, now + times[i]);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + (i === 5 ? 0.6 : 0.18));
+          gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + (i === 3 ? 0.6 : 0.18));
           osc.connect(gain);
           gain.connect(this.masterGain);
           osc.start(now + times[i]);
-          osc.stop(now + times[i] + (i === 5 ? 0.6 : 0.18));
+          osc.stop(now + times[i] + (i === 3 ? 0.6 : 0.18));
         });
         break;
       }
@@ -699,7 +722,8 @@ class SoundEngine {
         break;
       }
 
-      case 'bell': {
+      case 'gong':
+      case 'boxingbell': {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
@@ -753,6 +777,7 @@ class SoundEngine {
       return;
     }
     try {
+      this.initContext();
       // Primary playback on the configured output device
       const audio = new Audio(src);
       audio.volume = this.volume;
@@ -776,7 +801,7 @@ class SoundEngine {
         this.notifySoundStart(soundId);
       }
 
-      const onEndOrErr = () => {
+      const onEndOrErr = (isErr = false) => {
         this.activeAudios.delete(audio);
         if (soundId && this.activeSounds.has(soundId)) {
           const set = this.activeSounds.get(soundId);
@@ -786,23 +811,25 @@ class SoundEngine {
             this.notifySoundEnd(soundId);
           }
         }
+        if (isErr && soundId) {
+          this.playSynth(soundId, soundId);
+        }
       };
 
-      audio.onended = onEndOrErr;
-      audio.onerror = () => {
-        onEndOrErr();
-        if (soundId) this.playSynth(soundId, soundId);
-      };
+      audio.onended = () => onEndOrErr(false);
+      audio.onerror = () => onEndOrErr(true);
 
       const mainSink = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
       if (mainSink && typeof audio.setSinkId === 'function') {
-        audio.setSinkId(mainSink).then(() => {
-          audio.play().catch(() => onEndOrErr());
+        audio.setSinkId(mainSink).catch(() => {
+          return audio.setSinkId('');
+        }).then(() => {
+          return audio.play();
         }).catch(() => {
-          audio.play().catch(() => onEndOrErr());
-        });
+          return audio.play();
+        }).catch(() => onEndOrErr(true));
       } else {
-        audio.play().catch(() => onEndOrErr());
+        audio.play().catch(() => onEndOrErr(true));
       }
 
       // Secondary Discord Virtual Cable playback (ONLY when explicitly enabled AND a DIFFERENT device!)

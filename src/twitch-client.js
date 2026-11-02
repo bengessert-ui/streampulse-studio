@@ -525,12 +525,11 @@ class TwitchManager extends EventEmitter {
       });
 
       this.client.on('message', async (channel, tags, message, self) => {
-        if (self) return;
         const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
         if (tags && tags['room-id'] && !this.currentRoomId && msgChan === this.currentChannel.toLowerCase()) {
           this.currentRoomId = tags['room-id'];
         }
-        await this.handleIncomingMessage(msgChan, tags, message);
+        await this.handleIncomingMessage(msgChan, tags, message, Boolean(self));
       });
 
       await this.client.connect();
@@ -557,9 +556,8 @@ class TwitchManager extends EventEmitter {
             this.emit('status', this.getStatus());
           });
           this.client.on('message', async (channel, tags, message, self) => {
-            if (self) return;
             const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
-            await this.handleIncomingMessage(msgChan, tags, message);
+            await this.handleIncomingMessage(msgChan, tags, message, Boolean(self));
           });
           this.client.on('subscription', (channel, username, method, message, userstate) => {
             this.emit('activity', { type: 'sub', username: username || 'Zuschauer', displayName: (userstate && userstate['display-name']) || username || 'Zuschauer', tier: 'Tier 1', message: message || '', channel });
@@ -603,7 +601,7 @@ class TwitchManager extends EventEmitter {
     this.emit('status', this.getStatus());
   }
 
-  async handleIncomingMessage(channel, tags, rawText) {
+  async handleIncomingMessage(channel, tags, rawText, isSelf = false) {
     const settings = settingsManager.get();
     const username = tags['display-name'] || tags.username || 'Zuschauer';
     const lowerUser = (tags.username || username).toLowerCase();
@@ -692,6 +690,7 @@ class TwitchManager extends EventEmitter {
       detectedLang: sourceLang,
       sourceLang,
       targetLang,
+      isSelf: Boolean(isSelf),
       timestamp: new Date().toISOString()
     };
 
@@ -1284,6 +1283,15 @@ class TwitchManager extends EventEmitter {
           return streamEdges.map((e) => {
             const st = e.node || {};
             const b = st.broadcaster || {};
+            const titleLow = (st.title || '').toLowerCase();
+            let lang = 'en';
+            if (/[äöüß]|deutsch|\bger\b|\bde\b/i.test(titleLow) || (b.login && ['papaplatte', 'letshugotv', 'eliasn97', 'filow', 'bastighg', 'montanablack88', 'zarbex', 'nooreax', 'fabo', 'gronkh', 'rewinside', 'trymacs'].includes(b.login.toLowerCase()))) {
+              lang = 'de';
+            } else if (/\besp\b|español|\bes\b/i.test(titleLow)) {
+              lang = 'es';
+            } else if (/\bfr\b|français|\bfr\b/i.test(titleLow)) {
+              lang = 'fr';
+            }
             return {
               id: st.id || `stream_${b.login}`,
               login: b.login || '',
@@ -1292,7 +1300,7 @@ class TwitchManager extends EventEmitter {
               viewerCount: Number(st.viewersCount || 0),
               gameId: gid,
               gameName,
-              language: 'de',
+              language: lang,
               thumbnailUrl: st.previewImageURL || `https://static-cdn.jtvnw.net/previews-ttv/live_user_${b.login}-440x248.jpg`,
               avatarUrl: b.profileImageURL || '',
               isLive: true
