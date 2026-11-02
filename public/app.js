@@ -59,6 +59,33 @@ function switchToTab(tabId) {
   document.querySelectorAll('.tab-pane').forEach((p) => {
     p.classList.toggle('active', p.id === tabId);
   });
+
+  // Doppel-Stream-Schutz: Wenn der große Twitch-Live-Tab geöffnet ist,
+  // blende das Mini-Stream-Fenster über dem Chat mit Animation aus & pausiere Audio
+  const streamContainer = document.getElementById('inAppStreamContainer');
+  const streamIframe = document.getElementById('mainStreamIframe');
+  if (tabId === 'tab-twitch-player') {
+    if (streamContainer) {
+      streamContainer.classList.add('hidden-due-to-twitch-tab');
+      if (streamIframe && streamIframe.src) {
+        streamIframe.dataset.pausedSrc = streamIframe.src;
+        streamIframe.src = ''; // Verhindert doppelten Stream-Ton!
+      }
+    }
+  } else {
+    if (streamContainer && streamContainer.classList.contains('hidden-due-to-twitch-tab')) {
+      streamContainer.classList.remove('hidden-due-to-twitch-tab');
+      if (settings.showStreamInApp !== false) {
+        if (streamIframe && streamIframe.dataset.pausedSrc) {
+          streamIframe.src = streamIframe.dataset.pausedSrc;
+          delete streamIframe.dataset.pausedSrc;
+        } else {
+          updateInAppStreamState(true, currentInAppStreamChannel || settings.activeChatTab || settings.channel);
+        }
+      }
+    }
+  }
+
   if (tabId === 'tab-streamer') {
     loadStreamerDashboard();
   } else if (tabId === 'tab-followed') {
@@ -645,7 +672,8 @@ function renderLiveOverlayPreview() {
     }
   }
 
-  const bubbleBg = hexToRgba(settings.overlayBubbleBgColor || '#121622', settings.overlayBubbleBgOpacity ?? 82);
+  const bubbleOpacity = Number(settings.overlayBubbleBgOpacity ?? 82);
+  const bubbleBg = hexToRgba(settings.overlayBubbleBgColor || '#121622', bubbleOpacity);
   const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
   const bubbleBorderCol = settings.overlayBubbleBorderColor || '#9146ff';
   const textCol = settings.overlayTextColor || '#f1f4fb';
@@ -841,6 +869,23 @@ function populateSettingsUI(s) {
       uiChip.style.background = 'rgba(239,68,68,0.15)';
       uiChip.style.color = '#ef4444';
       uiChip.style.borderColor = 'rgba(239,68,68,0.3)';
+    }
+  }
+
+  // Central Sound & Audio Settings Values
+  const actOn = s.activitySoundsEnabled !== false;
+  setCheck('settingsActivitySoundsToggle', actOn);
+  setVal('settingsActivitySoundsVolumeSlider', s.activitySoundsVolume ?? 70);
+  setText('settingsActivitySoundsVolumeVal', `${s.activitySoundsVolume ?? 70}%`);
+  setVal('settingsSoundboardVolumeSlider', s.soundboardVolume ?? 80);
+  setText('settingsSoundboardVolumeVal', `${s.soundboardVolume ?? 80}%`);
+  setVal('settingsSoundboardDeviceSelect', s.soundboardAudioDeviceId || 'default');
+  if (window.soundEngine) {
+    if (s.soundboardVolume !== undefined) {
+      window.soundEngine.setVolume(Number(s.soundboardVolume) / 100);
+    }
+    if (s.soundboardAudioDeviceId) {
+      window.soundEngine.setMainSinkId(s.soundboardAudioDeviceId);
     }
   }
 
@@ -1139,7 +1184,22 @@ function switchChatTab(targetChannel) {
     loadTwitchPlayerChannel(targetChannel, false);
   }
 
+  updateChatTabTtsButtonUI();
   showToast(`Chat-Ansicht: #${targetChannel}`, '#9146ff');
+}
+
+function updateChatTabTtsButtonUI() {
+  const btn = document.getElementById('toggleChatTabTtsBtn');
+  if (!btn) return;
+  const currentTab = cleanChannelInput(settings.activeChatTab || settings.channel || 'crew_sun79');
+  const disabledList = (Array.isArray(settings.ttsDisabledChannels) ? settings.ttsDisabledChannels : []).map((c) => c.toLowerCase());
+  const isMuted = currentTab && disabledList.includes(currentTab);
+  btn.classList.toggle('active', !isMuted);
+  btn.classList.toggle('danger', isMuted);
+  btn.textContent = isMuted ? '🔇 TTS: AUS' : '🗣️ TTS: AN';
+  btn.title = isMuted
+    ? `TTS für #${currentTab} ist AUS. Klicke zum Aktivieren.`
+    : `TTS für #${currentTab} ist AKTIV. Klicke zum Stummschalten.`;
 }
 
 function filterChatMessagesByTab(activeTab) {
@@ -1420,6 +1480,7 @@ async function loadDisplays() {
 async function loadAudioDevices() {
   const mainSel = document.getElementById('audioDeviceSelect');
   const sbMainSel = document.getElementById('soundboardAudioDeviceSelect');
+  const settingsSbSel = document.getElementById('settingsSoundboardDeviceSelect');
   const discordSel = document.getElementById('discordAudioDeviceSelect');
   const vcMicSel = document.getElementById('vcInputDeviceSelect');
   const vcOutSel = document.getElementById('vcOutputDeviceSelect');
@@ -1442,7 +1503,7 @@ async function loadAudioDevices() {
     const audioInputs = devices.filter((d) => d.kind === 'audioinput');
 
     // 1. Populate Main TTS & Soundboard Outputs
-    [mainSel, sbMainSel].forEach((targetSel) => {
+    [mainSel, sbMainSel, settingsSbSel].forEach((targetSel) => {
       if (!targetSel) return;
       targetSel.innerHTML = '';
       const defOpt = document.createElement('option');
@@ -1676,9 +1737,13 @@ function shouldReadMessage(msg) {
   // Filter emote spam (if message consists entirely of emotes and setting is active)
   if (settings.filterEmoteSpam && msg.isOnlyEmotes) return false;
 
-  // Active channel tab only check
-  if (settings.ttsActiveChannelOnly && settings.activeChatTab && settings.activeChatTab !== 'all') {
-    const msgChan = (msg.channel || '').toLowerCase();
+  // 1. Kanal-spezifischer Mute: Ist TTS für diesen spezifischen Chat-Tab stummgeschaltet?
+  const msgChan = (msg.channel || '').toLowerCase();
+  const disabledChans = (Array.isArray(settings.ttsDisabledChannels) ? settings.ttsDisabledChannels : []).map((c) => c.toLowerCase());
+  if (msgChan && disabledChans.includes(msgChan)) return false;
+
+  // 2. Strenger Tab-Fokus: Nur Nachrichten aus dem aktuell sichtbaren Tab vorlesen!
+  if (settings.ttsActiveChannelOnly !== false && settings.activeChatTab && settings.activeChatTab !== 'all') {
     if (msgChan && msgChan !== settings.activeChatTab.toLowerCase()) return false;
   }
 
@@ -2224,7 +2289,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.4.0';
+let currentAppVersion = '3.6.2';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -3542,16 +3607,14 @@ async function initVoiceChangerUI() {
           const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
           const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
           const monToggle = document.getElementById('vcMonitorToggle');
-          if (monToggle) monToggle.checked = true; // Always enable headphone monitoring on start!
-          settings.voiceChangerMonitorEnabled = true;
-          saveSettingsPatch({ voiceChangerMonitorEnabled: true }, true);
-          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 85;
+          const monEnabled = monToggle ? monToggle.checked : Boolean(settings.voiceChangerMonitorEnabled);
+          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 50;
 
           await window.voiceChanger.start({
             inputDeviceId: micId,
             outputDeviceId: outId,
             monitorDeviceId: monId,
-            monitorEnabled: true,
+            monitorEnabled: monEnabled,
             monitorVolume: monVol
           });
 
@@ -4682,19 +4745,22 @@ function appendActivityItem(evt, isNew = false) {
   updateActivityBadge();
   renderActivityFeed();
 
-  if (isNew && activitySoundsEnabled && window.soundEngine) {
+  const actSoundOn = (settings.activitySoundsEnabled !== undefined ? Boolean(settings.activitySoundsEnabled) : activitySoundsEnabled);
+  const actVolume = (settings.activitySoundsVolume !== undefined ? Number(settings.activitySoundsVolume) : 70) / 100;
+  if (isNew && actSoundOn && window.soundEngine && actVolume > 0) {
     try {
-      if (evt.type === 'follow') {
-        window.soundEngine.playSound({ soundId: 'levelup' });
-      } else if (evt.type === 'sub' || evt.type === 'resub' || evt.type === 'subgift') {
-        window.soundEngine.playSound({ soundId: 'subhorn' });
-      } else if (evt.type === 'raid') {
-        window.soundEngine.playSound({ soundId: 'hypetrain' });
-      } else if (evt.type === 'cheer' || evt.type === 'bits') {
-        window.soundEngine.playSound({ soundId: 'cheerbits' });
-      } else {
-        window.soundEngine.playSound({ soundId: 'coin' });
-      }
+      let sndId = 'coin';
+      if (evt.type === 'follow') sndId = 'levelup';
+      else if (evt.type === 'sub' || evt.type === 'resub' || evt.type === 'subgift') sndId = 'subhorn';
+      else if (evt.type === 'raid') sndId = 'hypetrain';
+      else if (evt.type === 'cheer' || evt.type === 'bits') sndId = 'cheerbits';
+
+      window.soundEngine.playSound({
+        soundId: sndId,
+        isSystem: true,
+        sendToDiscord: false,
+        volume: actVolume
+      });
     } catch (e) {}
   }
 }
@@ -5121,30 +5187,30 @@ async function toggleChannelFavorite(channelLogin, currentlyFav) {
 }
 
 // ==========================================================================
-// IN-GAME HOTKEYS & RECORDER (V3.6.1 COMPREHENSIVE SUITE)
+// IN-GAME HOTKEYS & RECORDER (V3.6.2 COMPREHENSIVE SUITE)
 // ==========================================================================
 let activeHotkeyRecorder = null;
 
 const DEFAULT_HOTKEYS_MAP = {
-  hotkeyEmergencyMute: 'F8',
-  hotkeyPauseResumeTTS: 'F9',
-  hotkeySkipTTS: 'F10',
-  hotkeyClearQueue: 'Alt+C',
-  hotkeyVolumeUp: 'Alt+Up',
-  hotkeyVolumeDown: 'Alt+Down',
-  hotkeyToggleOverlay: 'F7',
-  hotkeyTogglePip: 'Alt+P',
-  hotkeyToggleTheater: 'Alt+T',
-  hotkeyToggleVoiceChanger: 'Alt+V',
-  hotkeyVoiceNextPreset: 'Alt+N',
-  hotkeyVoicePrevPreset: 'Alt+B',
-  hotkeyVoiceMuteMic: 'Alt+M',
-  hotkeySoundSlot1: 'Num1',
-  hotkeySoundSlot2: 'Num2',
-  hotkeySoundSlot3: 'Num3',
-  hotkeySoundSlot4: 'Num4',
-  hotkeyCreateClip: 'Alt+F10',
-  hotkeyStreamMarker: 'Alt+K'
+  hotkeyEmergencyMute: '',
+  hotkeyPauseResumeTTS: '',
+  hotkeySkipTTS: '',
+  hotkeyClearQueue: '',
+  hotkeyVolumeUp: '',
+  hotkeyVolumeDown: '',
+  hotkeyToggleOverlay: '',
+  hotkeyTogglePip: '',
+  hotkeyToggleTheater: '',
+  hotkeyToggleVoiceChanger: '',
+  hotkeyVoiceNextPreset: '',
+  hotkeyVoicePrevPreset: '',
+  hotkeyVoiceMuteMic: '',
+  hotkeySoundSlot1: '',
+  hotkeySoundSlot2: '',
+  hotkeySoundSlot3: '',
+  hotkeySoundSlot4: '',
+  hotkeyCreateClip: '',
+  hotkeyStreamMarker: ''
 };
 
 function syncHotkeysUI(s) {
@@ -5152,7 +5218,9 @@ function syncHotkeysUI(s) {
   document.querySelectorAll('.hotkey-record-btn').forEach((btn) => {
     const settingKey = btn.dataset.setting;
     if (settingKey) {
-      btn.textContent = s[settingKey] || DEFAULT_HOTKEYS_MAP[settingKey] || 'Keine';
+      const val = s[settingKey] || '';
+      btn.textContent = val || 'Nicht belegt';
+      btn.classList.toggle('unbound', !val);
     }
   });
 
@@ -5170,7 +5238,24 @@ function setupHotkeyRecorders() {
       }
       activeHotkeyRecorder = btn;
       btn.classList.add('recording');
-      btn.textContent = '⌨️ Taste drücken... (Esc = Abbrechen)';
+      btn.textContent = '⌨️ Taste drücken... (Entf = Löschen)';
+    });
+  });
+
+  // Hotkey Clear Buttons
+  document.querySelectorAll('.hotkey-clear-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const settingKey = btn.dataset.setting;
+      if (settingKey) {
+        saveSettingsPatch({ [settingKey]: '' }, true);
+        const recordBtn = document.querySelector(`.hotkey-record-btn[data-setting="${settingKey}"]`);
+        if (recordBtn) {
+          recordBtn.textContent = 'Nicht belegt';
+          recordBtn.classList.add('unbound');
+        }
+        showToast('🗑️ Hotkey gelöscht', '#f59e0b');
+      }
     });
   });
 
@@ -5183,6 +5268,20 @@ function setupHotkeyRecorders() {
       syncHotkeysUI(settings);
       activeHotkeyRecorder = null;
       showToast('Hotkey-Änderung abgebrochen', '#f59e0b');
+      return;
+    }
+
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      const settingKey = activeHotkeyRecorder.dataset.setting;
+      activeHotkeyRecorder.classList.remove('recording');
+      activeHotkeyRecorder.textContent = 'Nicht belegt';
+      activeHotkeyRecorder.classList.add('unbound');
+      activeHotkeyRecorder = null;
+      if (settingKey) {
+        saveSettingsPatch({ [settingKey]: '' }, true);
+        showToast('🗑️ Hotkey entfernt (nicht belegt)', '#f59e0b');
+      }
       return;
     }
 
@@ -6132,6 +6231,48 @@ function bindUIEvents() {
     });
   }
 
+  // Central Sound & Audio Settings Event Listeners
+  const actToggle = document.getElementById('settingsActivitySoundsToggle');
+  if (actToggle) {
+    actToggle.addEventListener('change', (e) => {
+      saveSettingsPatch({ activitySoundsEnabled: e.target.checked }, true);
+    });
+  }
+
+  const actVolSlider = document.getElementById('settingsActivitySoundsVolumeSlider');
+  if (actVolSlider) {
+    actVolSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      const valBadge = document.getElementById('settingsActivitySoundsVolumeVal');
+      if (valBadge) valBadge.textContent = `${v}%`;
+      saveSettingsPatch({ activitySoundsVolume: v });
+    });
+  }
+
+  const sbVolSlider = document.getElementById('settingsSoundboardVolumeSlider');
+  if (sbVolSlider) {
+    sbVolSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      const valBadge = document.getElementById('settingsSoundboardVolumeVal');
+      if (valBadge) valBadge.textContent = `${v}%`;
+      if (window.soundEngine) {
+        window.soundEngine.setVolume(v / 100);
+      }
+      saveSettingsPatch({ soundboardVolume: v });
+    });
+  }
+
+  const sbDeviceSel = document.getElementById('settingsSoundboardDeviceSelect');
+  if (sbDeviceSel) {
+    sbDeviceSel.addEventListener('change', (e) => {
+      const devId = e.target.value;
+      if (window.soundEngine && typeof window.soundEngine.setMainSinkId === 'function') {
+        window.soundEngine.setMainSinkId(devId);
+      }
+      saveSettingsPatch({ soundboardAudioDeviceId: devId }, true);
+    });
+  }
+
   // Tray & Windows Autostart
   const bindCheck = (id, key) => {
     const el = document.getElementById(id);
@@ -6153,10 +6294,34 @@ function bindUIEvents() {
   const toggleInAppBtn = document.getElementById('toggleInAppStreamBtn');
   if (toggleInAppBtn) {
     toggleInAppBtn.addEventListener('click', () => {
-      const next = !settings.showStreamInApp;
+      const container = document.getElementById('inAppStreamContainer');
+      const isCurrentlyOpen = container && container.style.display !== 'none' && !container.classList.contains('hidden-due-to-twitch-tab');
+      const next = !isCurrentlyOpen;
       settings.showStreamInApp = next;
       updateInAppStreamState(next, settings.activeChatTab || settings.channel);
       saveSettingsPatch({ showStreamInApp: next }, true);
+      showToast(next ? '📺 Live-Stream über Chat geöffnet' : 'Stream geschlossen', next ? '#00f5d4' : '#f59e0b');
+    });
+  }
+
+  // Per-Tab TTS Mute Toggle Button
+  const toggleChatTtsBtn = document.getElementById('toggleChatTabTtsBtn');
+  if (toggleChatTtsBtn) {
+    toggleChatTtsBtn.addEventListener('click', () => {
+      const currentTab = cleanChannelInput(settings.activeChatTab || settings.channel || 'crew_sun79');
+      if (!currentTab) return;
+      let disabledList = (Array.isArray(settings.ttsDisabledChannels) ? settings.ttsDisabledChannels : []).map((c) => c.toLowerCase());
+      const idx = disabledList.indexOf(currentTab);
+      if (idx >= 0) {
+        disabledList.splice(idx, 1);
+        showToast(`🗣️ TTS für #${currentTab} aktiviert!`, '#10b981');
+      } else {
+        disabledList.push(currentTab);
+        showToast(`🔇 TTS für #${currentTab} stummgeschaltet!`, '#ef4444');
+      }
+      settings.ttsDisabledChannels = disabledList;
+      saveSettingsPatch({ ttsDisabledChannels: disabledList }, true);
+      updateChatTabTtsButtonUI();
     });
   }
 
@@ -7158,6 +7323,7 @@ function bindUIEvents() {
       activitySoundsEnabled = !activitySoundsEnabled;
       btnToggleActSound.textContent = activitySoundsEnabled ? '🔔 Event-Sounds: AN' : '🔕 Event-Sounds: AUS';
       btnToggleActSound.classList.toggle('active', activitySoundsEnabled);
+      saveSettingsPatch({ activitySoundsEnabled }, true);
       showToast(activitySoundsEnabled ? '🔔 Event-Sounds aktiviert' : '🔕 Event-Sounds stummgeschaltet');
     });
   }
@@ -7942,6 +8108,22 @@ async function loadCategories(genre = selectedCategoryGenre, query = '') {
   }
 }
 
+function setCategoriesLayout(layout) {
+  const container = document.getElementById('categoriesGridContainer');
+  const toggle = document.getElementById('categoriesLayoutToggle');
+  if (!container) return;
+  container.classList.remove('layout-grid', 'layout-list', 'layout-compact');
+  container.classList.add(`layout-${layout}`);
+  if (toggle) {
+    toggle.querySelectorAll('.layout-toggle-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.layout === layout);
+    });
+  }
+  try {
+    localStorage.setItem('streampulse_categories_layout', layout);
+  } catch (e) {}
+}
+
 function renderCategoriesGrid(categories) {
   const container = document.getElementById('categoriesGridContainer');
   if (!container) return;
@@ -8225,6 +8407,20 @@ function bindV357UIEvents() {
       loadCategories(selectedCategoryGenre, catSearch ? catSearch.value : '');
       showToast('🔄 Kategorien aktualisiert');
     });
+  }
+
+  // Categories Layout Toggle (Kacheln / Liste / Kompakt)
+  const catLayoutToggle = document.getElementById('categoriesLayoutToggle');
+  if (catLayoutToggle) {
+    catLayoutToggle.querySelectorAll('.layout-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const layout = btn.dataset.layout || 'grid';
+        setCategoriesLayout(layout);
+        playUiCyberSound('click');
+      });
+    });
+    const savedLayout = localStorage.getItem('streampulse_categories_layout') || 'grid';
+    setCategoriesLayout(savedLayout);
   }
 
   const closeCatModal = document.getElementById('closeCategoryStreamsModalBtn');

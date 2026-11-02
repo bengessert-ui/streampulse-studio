@@ -137,46 +137,46 @@ function registerGlobalHotkeys(settings) {
       }
     };
 
-    // 1. TTS Steuerung
-    safeRegister(settings.hotkeyEmergencyMute || 'F8', 'emergency_mute', () => {
+    // 1. TTS Steuerung (nur registrieren, wenn vom Nutzer explizit belegt!)
+    safeRegister(settings.hotkeyEmergencyMute, 'emergency_mute', () => {
       if (typeof triggerEmergencyStop === 'function') triggerEmergencyStop();
     });
 
-    safeRegister(settings.hotkeyPauseResumeTTS || 'F9', 'pause_resume_tts', () => {
+    safeRegister(settings.hotkeyPauseResumeTTS, 'pause_resume_tts', () => {
       const current = settingsManager.get();
       settingsManager.save({ ttsEnabled: !current.ttsEnabled });
     });
 
-    safeRegister(settings.hotkeySkipTTS || 'F10', 'skip_tts');
-    safeRegister(settings.hotkeyClearQueue || 'Alt+C', 'clear_queue');
-    safeRegister(settings.hotkeyVolumeUp || 'Alt+Up', 'volume_up');
-    safeRegister(settings.hotkeyVolumeDown || 'Alt+Down', 'volume_down');
+    safeRegister(settings.hotkeySkipTTS, 'skip_tts');
+    safeRegister(settings.hotkeyClearQueue, 'clear_queue');
+    safeRegister(settings.hotkeyVolumeUp, 'volume_up');
+    safeRegister(settings.hotkeyVolumeDown, 'volume_down');
 
     // 2. Overlays & Player
-    safeRegister(settings.hotkeyToggleOverlay || 'F7', 'toggle_overlay', () => {
+    safeRegister(settings.hotkeyToggleOverlay, 'toggle_overlay', () => {
       toggleOverlayWindow();
     });
 
-    safeRegister(settings.hotkeyTogglePip || 'Alt+P', 'toggle_pip', () => {
+    safeRegister(settings.hotkeyTogglePip, 'toggle_pip', () => {
       toggleStreamPipWindow();
     });
 
-    safeRegister(settings.hotkeyToggleTheater || 'Alt+T', 'toggle_theater');
+    safeRegister(settings.hotkeyToggleTheater, 'toggle_theater');
 
     // 3. Voice Changer & Mikrofon
-    safeRegister(settings.hotkeyToggleVoiceChanger || 'Alt+V', 'toggle_voice_changer');
-    safeRegister(settings.hotkeyVoiceNextPreset || 'Alt+N', 'voice_next_preset');
-    safeRegister(settings.hotkeyVoicePrevPreset || 'Alt+B', 'voice_prev_preset');
-    safeRegister(settings.hotkeyVoiceMuteMic || 'Alt+M', 'voice_mute_mic');
+    safeRegister(settings.hotkeyToggleVoiceChanger, 'toggle_voice_changer');
+    safeRegister(settings.hotkeyVoiceNextPreset, 'voice_next_preset');
+    safeRegister(settings.hotkeyVoicePrevPreset, 'voice_prev_preset');
+    safeRegister(settings.hotkeyVoiceMuteMic, 'voice_mute_mic');
 
     // 4. Soundboard Quick Slots
-    safeRegister(settings.hotkeySoundSlot1 || 'Num1', 'sound_slot_1');
-    safeRegister(settings.hotkeySoundSlot2 || 'Num2', 'sound_slot_2');
-    safeRegister(settings.hotkeySoundSlot3 || 'Num3', 'sound_slot_3');
-    safeRegister(settings.hotkeySoundSlot4 || 'Num4', 'sound_slot_4');
+    safeRegister(settings.hotkeySoundSlot1, 'sound_slot_1');
+    safeRegister(settings.hotkeySoundSlot2, 'sound_slot_2');
+    safeRegister(settings.hotkeySoundSlot3, 'sound_slot_3');
+    safeRegister(settings.hotkeySoundSlot4, 'sound_slot_4');
 
     // 5. Twitch Aktionen
-    safeRegister(settings.hotkeyCreateClip || 'Alt+F10', 'create_clip', async () => {
+    safeRegister(settings.hotkeyCreateClip, 'create_clip', async () => {
       try {
         if (twitchManager && typeof twitchManager.createClip === 'function') {
           await twitchManager.createClip();
@@ -186,7 +186,7 @@ function registerGlobalHotkeys(settings) {
       }
     });
 
-    safeRegister(settings.hotkeyStreamMarker || 'Alt+K', 'stream_marker', async () => {
+    safeRegister(settings.hotkeyStreamMarker, 'stream_marker', async () => {
       try {
         if (twitchManager && typeof twitchManager.createStreamMarker === 'function') {
           await twitchManager.createStreamMarker(null, 'In-Game Highlight');
@@ -209,7 +209,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.6.1 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.6.2 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -767,6 +767,9 @@ async function checkTwitchSessionCookies() {
     const cookies = await userSession.cookies.get({ domain: '.twitch.tv', name: 'auth-token' });
     if (cookies && cookies.length > 0 && cookies[0].value) {
       console.log('[Twitch] Gespeicherter auth-token Cookie gefunden');
+      if (typeof twitchManager.setSessionToken === 'function') {
+        twitchManager.setSessionToken(cookies[0].value);
+      }
       await twitchManager.validateToken(cookies[0].value);
     }
   } catch (e) {}

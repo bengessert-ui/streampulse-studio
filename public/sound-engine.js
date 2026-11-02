@@ -188,11 +188,21 @@ class SoundEngine {
         this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
         this.masterGain.connect(this.ctx.destination);
 
+        // Soundboard audio path (routes to Master Speakers + Discord Virtual Cable)
+        this.soundboardGain = this.ctx.createGain();
+        this.soundboardGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        this.soundboardGain.connect(this.masterGain);
+
+        // System / Activity alert path (routes ONLY to Master Speakers, NEVER to Discord!)
+        this.systemGain = this.ctx.createGain();
+        this.systemGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        this.systemGain.connect(this.masterGain);
+
         try {
           if (typeof this.ctx.createMediaStreamDestination === 'function') {
             this.discordStreamDest = this.ctx.createMediaStreamDestination();
             this.discordGain = this.ctx.createGain();
-            this.masterGain.connect(this.discordGain);
+            this.soundboardGain.connect(this.discordGain);
             this.discordGain.connect(this.discordStreamDest);
             this.updateDiscordBridge();
           }
@@ -214,11 +224,13 @@ class SoundEngine {
     }
   }
 
-  playSynth(type, soundId = null) {
+  playSynth(type, soundId = null, options = {}) {
     const ctx = this.initContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const sid = soundId || type;
+    const isSystem = Boolean(options && (options.isSystem || options.sendToDiscord === false));
+    const targetBus = isSystem ? (this.systemGain || this.masterGain) : (this.soundboardGain || this.masterGain);
 
     if (sid) {
       this.notifySoundStart(sid);
@@ -258,7 +270,7 @@ class SoundEngine {
           gain.gain.exponentialRampToValueAtTime(0.001, now + t + 0.18);
           osc1.connect(gain);
           osc2.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc1.start(now + t);
           osc2.start(now + t);
           osc1.stop(now + t + 0.18);
@@ -276,7 +288,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.5, now);
         gain.gain.linearRampToValueAtTime(0.001, now + 0.45);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.45);
         break;
@@ -293,7 +305,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.3, now + 0.08);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.45);
         break;
@@ -310,7 +322,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.25, now + idx * 0.07);
           gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.15);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + idx * 0.07);
           osc.stop(now + idx * 0.07 + 0.16);
         });
@@ -326,7 +338,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.35, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.23);
         break;
@@ -351,7 +363,7 @@ class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
         noise.connect(filter);
         filter.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         noise.start(now);
         noise.stop(now + 0.6);
         break;
@@ -372,7 +384,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.3, t);
           gain.gain.linearRampToValueAtTime(0.001, t + (idx === 3 ? 0.65 : 0.26));
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(t);
           osc.stop(t + (idx === 3 ? 0.65 : 0.27));
         });
@@ -393,7 +405,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.35, t);
           gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(t);
           osc.stop(t + dur);
         });
@@ -459,7 +471,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.4, t);
           gain.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(t);
           osc.stop(t + 0.86);
         });
@@ -477,7 +489,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.35, now + 0.08);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.4);
         break;
@@ -493,7 +505,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.3, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.5);
         break;
@@ -508,7 +520,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.6, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.18);
         break;
@@ -525,7 +537,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.3, now);
         gain.gain.linearRampToValueAtTime(0.001, now + 0.45);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.45);
         break;
@@ -540,7 +552,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.8, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.9);
         break;
@@ -555,7 +567,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.4, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.09);
         break;
@@ -570,7 +582,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.65, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.28);
         break;
@@ -585,7 +597,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.5, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.18);
         break;
@@ -600,7 +612,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.6, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.35);
         break;
@@ -615,7 +627,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.5, now + i * 0.35);
           gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.35 + 0.8);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + i * 0.35);
           osc.stop(now + i * 0.35 + 0.8);
         });
@@ -633,7 +645,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.4, now + times[i]);
           gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + (i === 3 ? 0.6 : 0.18));
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + times[i]);
           osc.stop(now + times[i] + (i === 3 ? 0.6 : 0.18));
         });
@@ -650,7 +662,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.35, now + i * 0.08);
           gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.25);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + i * 0.08);
           osc.stop(now + i * 0.08 + 0.25);
         });
@@ -666,7 +678,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.45, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.4);
         break;
@@ -682,7 +694,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.35, now + i * 0.1);
           gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + i * 0.1);
           osc.stop(now + i * 0.1 + 0.3);
         });
@@ -699,7 +711,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.3, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now);
           osc.stop(now + 0.65);
         });
@@ -715,7 +727,7 @@ class SoundEngine {
           gain.gain.setValueAtTime(0.3, now + i * 0.08);
           gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.45);
           osc.connect(gain);
-          gain.connect(this.masterGain);
+          gain.connect(targetBus);
           osc.start(now + i * 0.08);
           osc.stop(now + i * 0.08 + 0.45);
         });
@@ -731,7 +743,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.6, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 1.2);
         break;
@@ -746,7 +758,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.7, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.35);
         break;
@@ -762,7 +774,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.35, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(targetBus);
         osc.start(now);
         osc.stop(now + 0.42);
         break;
@@ -770,10 +782,11 @@ class SoundEngine {
     }
   }
 
-  playAudioSrc(src, fallbackId) {
+  playAudioSrc(src, fallbackId, options = {}) {
     const soundId = fallbackId;
+    const isSystem = Boolean(options && (options.isSystem || options.sendToDiscord === false));
     if (!src) {
-      if (soundId) this.playSynth(soundId, soundId);
+      if (soundId) this.playSynth(soundId, soundId, { isSystem });
       return;
     }
     try {
@@ -812,7 +825,7 @@ class SoundEngine {
           }
         }
         if (isErr && soundId) {
-          this.playSynth(soundId, soundId);
+          this.playSynth(soundId, soundId, { isSystem });
         }
       };
 
@@ -832,8 +845,8 @@ class SoundEngine {
         audio.play().catch(() => onEndOrErr(true));
       }
 
-      // Secondary Discord Virtual Cable playback (ONLY when explicitly enabled AND a DIFFERENT device!)
-      const discordSink = (this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
+      // Secondary Discord Virtual Cable playback (ONLY when explicitly enabled, NOT a system/alert sound, and a DIFFERENT device!)
+      const discordSink = (!isSystem && this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
         ? this.discordSinkId
         : '';
 
@@ -888,13 +901,14 @@ class SoundEngine {
     if (soundPayload.volume !== undefined) {
       this.setVolume(soundPayload.volume);
     }
+    const isSystem = Boolean(soundPayload.isSystem || soundPayload.sendToDiscord === false);
     const id = soundPayload.soundId || soundPayload.id;
     if (soundPayload.audioSrc) {
-      this.playAudioSrc(soundPayload.audioSrc, id);
+      this.playAudioSrc(soundPayload.audioSrc, id, { isSystem });
     } else if (soundPayload.synthType) {
-      this.playSynth(soundPayload.synthType, id);
+      this.playSynth(soundPayload.synthType, id, { isSystem });
     } else {
-      this.playSynth(id, id);
+      this.playSynth(id, id, { isSystem });
     }
   }
 }

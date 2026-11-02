@@ -170,7 +170,7 @@ html, body {
 }
 
 .popup-card.is-transparent,
-.popup-card.is-transparent.style-glass_frost {
+.popup-card.is-transparent[class*="style-"] {
   background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: none !important;

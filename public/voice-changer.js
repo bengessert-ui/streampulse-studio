@@ -561,7 +561,7 @@ class StreamPulseVoiceChanger {
     if (!this.discordAudio) {
       this.discordAudio = document.createElement('audio');
       this.discordAudio.id = 'vcDiscordAudioElement';
-      this.discordAudio.autoplay = true;
+      this.discordAudio.autoplay = false;
       this.discordAudio.muted = false;
       this.discordAudio.style.display = 'none';
       document.body.appendChild(this.discordAudio);
@@ -598,14 +598,24 @@ class StreamPulseVoiceChanger {
     const isVirtual = Boolean(sink && sink !== 'default');
     this.discordGain.gain.setTargetAtTime(isVirtual ? 1.0 : 0, now, 0.05);
 
-    if (isVirtual && typeof this.discordAudio.setSinkId === 'function') {
-      this.discordAudio.setSinkId(sink).then(() => {
+    if (isVirtual) {
+      if (this.discordDest && this.discordAudio.srcObject !== this.discordDest.stream) {
+        this.discordAudio.srcObject = this.discordDest.stream;
+      }
+      if (typeof this.discordAudio.setSinkId === 'function') {
+        this.discordAudio.setSinkId(sink).then(() => {
+          this.discordAudio.play().catch(() => {});
+        }).catch((err) => {
+          console.warn('[VoiceChanger] Discord setSinkId warning:', err);
+        });
+      } else {
         this.discordAudio.play().catch(() => {});
-      }).catch((err) => {
-        console.warn('[VoiceChanger] Discord setSinkId warning:', err);
-      });
-    } else if (!isVirtual) {
-      try { this.discordAudio.pause(); } catch (e) {}
+      }
+    } else {
+      try {
+        this.discordAudio.pause();
+        this.discordAudio.srcObject = null;
+      } catch (e) {}
     }
   }
 

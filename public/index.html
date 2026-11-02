@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.1 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.2 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.1</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.2</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.1</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.2</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.1</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.2</span>
       </button>
 
       <div class="sidebar-footer">
@@ -274,6 +274,11 @@
                 <option value="viewers">👥 Meiste Zuschauer</option>
                 <option value="alpha">🔤 Alphabetisch (A-Z)</option>
               </select>
+            </div>
+            <div class="category-layout-toggle" id="categoriesLayoutToggle">
+              <button type="button" class="layout-toggle-btn active" data-layout="grid" title="Kacheln (Standard)">▦ Kacheln</button>
+              <button type="button" class="layout-toggle-btn" data-layout="list" title="Listen-Ansicht (Kompakt)">▤ Liste</button>
+              <button type="button" class="layout-toggle-btn" data-layout="compact" title="Kompakte Mini-Kacheln">☷ Kompakt</button>
             </div>
           </div>
 
@@ -2204,7 +2209,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #ef4444;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🛑 Notfall-Mute (TTS Stop)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordEmergencyMute" data-setting="hotkeyEmergencyMute" title="Klicken, um neue Taste zu drücken">F8</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordEmergencyMute" data-setting="hotkeyEmergencyMute" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyEmergencyMute" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Bricht das aktuelle Audio sofort ab und leert die Warteschlange.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2215,7 +2223,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #f59e0b;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">⏸️ TTS Pause / Fortsetzen</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordPauseTTS" data-setting="hotkeyPauseResumeTTS" title="Klicken, um neue Taste zu drücken">F9</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordPauseTTS" data-setting="hotkeyPauseResumeTTS" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyPauseResumeTTS" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Pausiert das Vorlesen in Zwischensequenzen oder schaltet es wieder an.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2226,7 +2237,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #3b82f6;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">⏭️ Nachricht überspringen</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordSkipTTS" data-setting="hotkeySkipTTS" title="Klicken, um neue Taste zu drücken">F10</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordSkipTTS" data-setting="hotkeySkipTTS" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeySkipTTS" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Überspringt die aktuell laufende Nachricht und liest die nächste vor.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2237,7 +2251,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #ec4899;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🗑️ Warteschlange leeren</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordClearQueue" data-setting="hotkeyClearQueue" title="Klicken, um neue Taste zu drücken">Alt+C</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordClearQueue" data-setting="hotkeyClearQueue" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyClearQueue" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Löscht alle ausstehenden Nachrichten aus der Sprachschlange.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2248,7 +2265,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #10b981;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔊 TTS Lautstärke +10%</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordVolumeUp" data-setting="hotkeyVolumeUp" title="Klicken, um neue Taste zu drücken">Alt+Up</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordVolumeUp" data-setting="hotkeyVolumeUp" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyVolumeUp" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Erhöht die Lautstärke der Sprachausgabe schrittweise.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2259,7 +2279,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #6366f1;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔉 TTS Lautstärke -10%</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordVolumeDown" data-setting="hotkeyVolumeDown" title="Klicken, um neue Taste zu drücken">Alt+Down</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordVolumeDown" data-setting="hotkeyVolumeDown" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyVolumeDown" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Verringert die Lautstärke der Sprachausgabe schrittweise.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2276,7 +2299,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🎙️ Voice Changer AN / AUS</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordToggleVoiceChanger" data-setting="hotkeyToggleVoiceChanger" title="Klicken, um neue Taste zu drücken">Alt+V</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordToggleVoiceChanger" data-setting="hotkeyToggleVoiceChanger" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyToggleVoiceChanger" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Schaltet den Echtzeit-Stimmenverzerrer direkt an oder aus.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2287,7 +2313,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #8b5cf6;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔄 Nächstes Voice-Preset</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordVoiceNextPreset" data-setting="hotkeyVoiceNextPreset" title="Klicken, um neue Taste zu drücken">Alt+N</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordVoiceNextPreset" data-setting="hotkeyVoiceNextPreset" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyVoiceNextPreset" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Wechselt zum nächsten Stimm-Effekt (z.B. Roboter, Dämon, Chipmunk).</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2298,7 +2327,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #6366f1;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">⏪ Vorheriges Voice-Preset</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordVoicePrevPreset" data-setting="hotkeyVoicePrevPreset" title="Klicken, um neue Taste zu drücken">Alt+B</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordVoicePrevPreset" data-setting="hotkeyVoicePrevPreset" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyVoicePrevPreset" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Wechselt zum vorherigen Stimm-Effekt zurück.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2309,7 +2341,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #ef4444;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔇 Mikrofon stummschalten</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordVoiceMuteMic" data-setting="hotkeyVoiceMuteMic" title="Klicken, um neue Taste zu drücken">Alt+M</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordVoiceMuteMic" data-setting="hotkeyVoiceMuteMic" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyVoiceMuteMic" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Schaltet den Mikrofon-Eingang des Voice Changers vorübergehend stumm.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2326,7 +2361,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #00f5d4;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">💬 Chat-Overlay umschalten</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordToggleOverlay" data-setting="hotkeyToggleOverlay" title="Klicken, um neue Taste zu drücken">F7</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordToggleOverlay" data-setting="hotkeyToggleOverlay" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyToggleOverlay" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Schaltet das transparente In-Game Chat-Overlay auf deinem Monitor an/aus.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2337,7 +2375,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #3b82f6;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">📺 PiP Mini-Player umschalten</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordTogglePip" data-setting="hotkeyTogglePip" title="Klicken, um neue Taste zu drücken">Alt+P</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordTogglePip" data-setting="hotkeyTogglePip" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyTogglePip" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Öffnet oder schließt das schwebende Picture-in-Picture Streamfenster.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2348,7 +2389,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🎬 Twitch Live Tab öffnen</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordToggleTheater" data-setting="hotkeyToggleTheater" title="Klicken, um neue Taste zu drücken">Alt+T</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordToggleTheater" data-setting="hotkeyToggleTheater" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyToggleTheater" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Springt in der App sofort zum großen Twitch Live Theater-Player.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2365,7 +2409,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #eab308;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔔 Quick-Slot 1 (Airhorn)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot1" data-setting="hotkeySoundSlot1" title="Klicken, um neue Taste zu drücken">Num1</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot1" data-setting="hotkeySoundSlot1" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeySoundSlot1" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Spielt sofort den ersten Soundboard-Favoriten ab.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2376,7 +2423,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #eab308;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔔 Quick-Slot 2 (Applause)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot2" data-setting="hotkeySoundSlot2" title="Klicken, um neue Taste zu drücken">Num2</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot2" data-setting="hotkeySoundSlot2" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeySoundSlot2" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Spielt sofort den zweiten Soundboard-Favoriten ab.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2387,7 +2437,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #eab308;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔔 Quick-Slot 3 (Lachen)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot3" data-setting="hotkeySoundSlot3" title="Klicken, um neue Taste zu drücken">Num3</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot3" data-setting="hotkeySoundSlot3" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeySoundSlot3" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Spielt sofort den dritten Soundboard-Favoriten ab.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2398,7 +2451,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #eab308;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🔔 Quick-Slot 4 (Trommelwirbel)</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot4" data-setting="hotkeySoundSlot4" title="Klicken, um neue Taste zu drücken">Num4</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordSoundSlot4" data-setting="hotkeySoundSlot4" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeySoundSlot4" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Spielt sofort den vierten Soundboard-Favoriten ab.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2415,7 +2471,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #9146ff;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">🎬 Twitch Sofort-Clip</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordCreateClip" data-setting="hotkeyCreateClip" title="Klicken, um neue Taste zu drücken">Alt+F10</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordCreateClip" data-setting="hotkeyCreateClip" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyCreateClip" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Erstellt direkt einen Twitch-Clip der letzten 30 Sekunden im Stream.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2426,7 +2485,10 @@
           <div class="hotkey-card" style="border-left: 4px solid #06b6d4;">
             <div class="hotkey-badge-row">
               <span class="hotkey-title">📍 Highlight-Marker setzen</span>
-              <button type="button" class="hotkey-record-btn" id="btnRecordStreamMarker" data-setting="hotkeyStreamMarker" title="Klicken, um neue Taste zu drücken">Alt+K</button>
+              <div class="hotkey-btn-group">
+                <button type="button" class="hotkey-record-btn" id="btnRecordStreamMarker" data-setting="hotkeyStreamMarker" title="Klicken, um neue Taste zu drücken">Nicht belegt</button>
+                <button type="button" class="hotkey-clear-btn" data-setting="hotkeyStreamMarker" title="Taste entfernen / löschen">✕</button>
+              </div>
             </div>
             <p class="hotkey-desc">Setzt einen Stream-Marker im Twitch Video für späteres Schneiden.</p>
             <div class="row-gap" style="margin-top:8px;">
@@ -2595,7 +2657,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.1</span>
+              <span class="v-badge" style="cursor:default;">v3.6.2</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -2612,6 +2674,65 @@
               <button type="button" id="btnOpenUpdateWizard" class="btn secondary">
                 🚀 Update-Fenster öffnen
               </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- AUDIO & SOUND-ZENTRALE -->
+        <div class="card highlight-card" style="margin-top: 14px;">
+          <div class="card-title-row">
+            <div>
+              <h3>🎧 Sound- &amp; Audio-Zentrale (Event-Alerts, Soundboard &amp; Routing)</h3>
+              <p class="hint">Konfiguriere zentral alle Töne der Anwendung: Event-Alerts, Soundboard-Lautstärke und Geräteziel (Verhindert, dass Event-Töne versehentlich an Discord gesendet werden!).</p>
+            </div>
+            <span class="stat-chip" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.3);">Audio Engine 2.0</span>
+          </div>
+
+          <div class="grid-2" style="margin-top: 14px;">
+            <!-- EVENT SOUNDS -->
+            <div style="background:rgba(0,0,0,0.22);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.06);">
+              <h4 style="margin:0 0 8px;font-size:13.5px;color:#cbd5e1;display:flex;align-items:center;gap:6px;">
+                <span>🔔</span> Aktivitäts-Feed &amp; Event-Sounds
+              </h4>
+              <p class="hint" style="margin-bottom:10px;">Töne bei neuen Followern, Subs, Raids &amp; Cheers. Werden <strong>nur lokal</strong> über deine Lautsprecher abgespielt und niemals in den Discord-Kanal übertragen.</p>
+              
+              <div class="form-group check-row" style="margin-bottom:12px;">
+                <label style="font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;">
+                  <input type="checkbox" id="settingsActivitySoundsToggle" checked>
+                  <span>Event-Alert Sounds aktivieren</span>
+                </label>
+              </div>
+
+              <div class="form-group" style="margin:0;">
+                <div class="label-val">
+                  <label>Event-Lautstärke</label>
+                  <span id="settingsActivitySoundsVolumeVal" class="val-badge">70%</span>
+                </div>
+                <input type="range" id="settingsActivitySoundsVolumeSlider" min="0" max="100" value="70" class="styled-range">
+              </div>
+            </div>
+
+            <!-- SOUNDBOARD OUTPUT -->
+            <div style="background:rgba(0,0,0,0.22);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.06);">
+              <h4 style="margin:0 0 8px;font-size:13.5px;color:#cbd5e1;display:flex;align-items:center;gap:6px;">
+                <span>🔊</span> Soundboard Audio &amp; Discord-Kabel
+              </h4>
+              <p class="hint" style="margin-bottom:10px;">Lege fest, worüber Soundboard-Effekte abgespielt werden.</p>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Soundboard Lautstärke</label>
+                  <span id="settingsSoundboardVolumeVal" class="val-badge">80%</span>
+                </div>
+                <input type="range" id="settingsSoundboardVolumeSlider" min="0" max="100" value="80" class="styled-range">
+              </div>
+
+              <div class="form-group" style="margin:0;">
+                <label>Soundboard Ausgabegerät (Lokal)</label>
+                <select id="settingsSoundboardDeviceSelect" style="width:100%;">
+                  <option value="default">Standard-Lautsprecher (Windows)</option>
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -2989,10 +3110,30 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.1 -->
+          <!-- RELEASE v3.6.2 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.1 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.2 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🚀 Ultimate Stream &amp; Audio Suite: Voice Changer Rausch-Schutz, Wiedereröffenbarer Mini-Stream, Per-Chat TTS, Eigene Chat-Befehle &amp; Hotkeys</h3>
+            <ul class="changelog-list">
+              <li>🎙️ <strong>Voice Changer Feedback-Loop &amp; Rausch-Schutz final gelöst:</strong> Monitor-Abhören ist standardmäßig deaktiviert (50% sichere Startlautstärke) und Discord-Audio-Elemente starten ohne Autoplay-Loop, sodass keinerlei Feedback-Kreischen oder Dauerschleifen-Rauschen in Lautsprechern oder im Discord-Kabel auftritt.</li>
+              <li>📺 <strong>Reopenbarer Mini-Player über Chat &amp; Doppel-Stream Auto-Hide:</strong> Neuer <code>📺 Stream</code>-Button in der Chat-Kopfzeile erlaubt das Ein- und Ausblenden des Streams über dem Chat zu jeder Zeit. Wechselt man in den Haupt-Tab "Twitch Live", wird der Mini-Stream über dem Chat automatisch mit eleganter CSS-Animation eingeklappt und dessen Audio pausiert, sodass derselbe Stream niemals doppelt läuft! Beim Verlassen des Tabs öffnet sich der Mini-Player nahtlos wieder.</li>
+              <li>🗣️ <strong>Kanal-spezifisches TTS &amp; Nur-aktiver-Tab Modus:</strong> Neuer <code>🗣️ TTS: AN / AUS</code>-Button in der Chat-Kopfzeile mit Speicherfunktion für stummgeschaltete Kanäle (<code>ttsDisabledChannels</code>). Nachrichten werden standardmäßig nur noch für den aktuell geöffneten Tab vorgelesen (<code>ttsActiveChannelOnly</code>), sodass parallele Hintergrund-Chats die Sprachausgabe nicht stören.</li>
+              <li>🤖 <strong>Chat-Befehle &amp; Auto-Timer streng isoliert:</strong> Befehle und automatische Timer werden strikt nur im eigenen Stream-Kanal ausgeführt, selbst wenn mehrere Chats anderer Streamer gleichzeitig offen sind.</li>
+              <li>🎧 <strong>Zentrale Sound- &amp; Audio-Zentrale:</strong> Neues dediziertes Einstellungs-Modul für Aktivitäts-Feed-Sounds, Soundboard-Lautstärke und Ausgabegeräte. Event-Sounds (Follow, Sub, Raid, Cheers) werden streng über den Master-Kanal abgespielt (<code>sendToDiscord: false</code>) und übertragen sich nicht mehr unabsichtlich in den virtuellen Discord-Mikrofonkanal!</li>
+              <li>⌨️ <strong>Hotkeys standardmäßig unbelegt mit 1-Klick Löschen (✕):</strong> Alle 19 Hotkeys sind standardmäßig frei / unbelegt, damit Nutzer ihre Wunsch-Tasten selbst festlegen können, ohne versehentliche Kollisionen. Jeder Hotkey besitzt nun einen roten <code>✕</code>-Löschbutton.</li>
+              <li>▦ <strong>Kategorien Layout-Umschaltung:</strong> Drei Ansichten für Twitch-Kategorien (▦ Kacheln, ▤ Liste, ☷ Kompakt) mit persistenter Speicherung in den Einstellungen.</li>
+              <li>👥 <strong>Gefolgte Kanäle Live-Abgleich via Twitch GQL:</strong> Vollständige Synchronisation für alle tatsächlich live streamenden Kanäle über die offizielle Twitch GQL-Schnittstelle.</li>
+              <li>👻 <strong>Overlay &amp; Popup Einstellungs-Crash &amp; Transparenz behoben:</strong> Fataler <code>ReferenceError: bubbleOpacity is not defined</code> Fehler im Settings-Manager behoben, wodurch Schieberegler und Farb-Einstellungen für Overlay und Popups wieder sofort und zuverlässig gespeichert werden. CSS-Regeln für 100% transparente Alpha-Kanäle ohne grauen Hintergrundkasten optimiert.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.1 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.1</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>✨ Transparentes Overlay &amp; Popups ohne grauen Kasten, Geister-Modus 2.0 &amp; Einstellbare UI-Sounds</h3>
@@ -3258,7 +3399,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.1</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.2</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3354,7 +3495,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.1</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.2</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3389,10 +3530,27 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.1 -->
+            <!-- RELEASE v3.6.2 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.1 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.2 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🚀 Voice Changer Rausch-Schutz, Wiedereröffenbarer Mini-Stream, Per-Chat TTS &amp; Audio-Zentrale</h4>
+              <ul class="changelog-points">
+                <li><strong>🎙️ Voice Changer Rausch-Schutz:</strong> Feedback-Schleifen und Rauschen beim Programmstart eliminiert. Monitor standardmäßig aus.</li>
+                <li><strong>📺 Reopenbarer Mini-Player &amp; Auto-Hide:</strong> <code>📺 Stream</code>-Button im Chat und intelligentes Auto-Hide im Twitch Live Tab.</li>
+                <li><strong>🗣️ Per-Chat TTS:</strong> Kanal-spezifischer <code>🗣️ TTS</code>-Button und automatisches Ignorieren von Hintergrund-Chats.</li>
+                <li><strong>🎧 Audio-Zentrale:</strong> Event-Sounds isoliert (kein Discord-Leak) und neue zentrale Lautstärkeregler.</li>
+                <li><strong>⌨️ Hotkeys frei:</strong> Standardmäßig alle unbelegt mit rotem <code>✕</code>-Löschbutton.</li>
+                <li><strong>▦ Kategorien Layouts:</strong> Umschaltung zwischen Kacheln, Liste und Kompakt.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.1 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.1</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>✨ Transparentes Overlay &amp; Popups ohne grauen Kasten, Geister-Modus 2.0 &amp; Einstellbare UI-Sounds</h4>
@@ -3625,6 +3783,8 @@
               <span id="chatChannelBadge" class="channel-tag" style="display:none;">#crew_sun79</span>
             </div>
             <div class="chat-size-quick-btns">
+              <button type="button" class="mini-tag-btn" id="toggleInAppStreamBtn" title="Twitch-Stream über dem Chat ein- oder ausblenden">📺 Stream</button>
+              <button type="button" class="mini-tag-btn active" id="toggleChatTabTtsBtn" title="TTS für aktuellen Chat-Tab an- oder ausschalten">🗣️ TTS: AN</button>
               <button type="button" class="mini-tag-btn" id="btnAiSummarizeChat" title="Fasst die letzten 15 Minuten Chat zusammen">🧠 Zusammenfassung</button>
               <button type="button" class="mini-tag-btn" id="quickChatNormalBtn" title="Chat-Breite auf Standard (380px) setzen">Normal</button>
               <button type="button" class="mini-tag-btn" id="quickChatWideBtn" title="Chat-Breite auf Breit (540px) vergrößern">Breit</button>
@@ -3731,9 +3891,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.1</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.2</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.1</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.2</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

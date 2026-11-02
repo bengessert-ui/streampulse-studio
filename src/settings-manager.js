@@ -75,7 +75,8 @@ const DEFAULT_SETTINGS = {
   favoriteChannels: ['crew_sun79'],
   joinedChannels: ['crew_sun79'],
   activeChatTab: 'crew_sun79',
-  ttsActiveChannelOnly: false, // true = nur den aktuell ausgewählten Chat-Tab vorlesen, false = alle offenen Tabs
+  ttsActiveChannelOnly: true, // true = standardmäßig nur den aktuell ausgewählten Chat-Tab vorlesen
+  ttsDisabledChannels: [], // Kanäle, für die TTS stummgeschaltet ist
 
   // Twitch Login / Auth für Moderation & Chat schreiben
   authUsername: '',
@@ -147,27 +148,27 @@ const DEFAULT_SETTINGS = {
   maxLength: 200,
   userCooldownSeconds: 0,
 
-  // Globale Tastenkombinationen (In-Game Hotkeys)
+  // Globale Tastenkombinationen (In-Game Hotkeys) - standardmäßig alle unbelegt, Nutzer belegt selbst!
   hotkeysEnabled: true,
-  hotkeyEmergencyMute: 'F8',
-  hotkeyPauseResumeTTS: 'F9',
-  hotkeySkipTTS: 'F10',
-  hotkeyClearQueue: 'Alt+C',
-  hotkeyVolumeUp: 'Alt+Up',
-  hotkeyVolumeDown: 'Alt+Down',
-  hotkeyToggleOverlay: 'F7',
-  hotkeyTogglePip: 'Alt+P',
-  hotkeyToggleTheater: 'Alt+T',
-  hotkeyToggleVoiceChanger: 'Alt+V',
-  hotkeyVoiceNextPreset: 'Alt+N',
-  hotkeyVoicePrevPreset: 'Alt+B',
-  hotkeyVoiceMuteMic: 'Alt+M',
-  hotkeySoundSlot1: 'Num1',
-  hotkeySoundSlot2: 'Num2',
-  hotkeySoundSlot3: 'Num3',
-  hotkeySoundSlot4: 'Num4',
-  hotkeyCreateClip: 'Alt+F10',
-  hotkeyStreamMarker: 'Alt+K',
+  hotkeyEmergencyMute: '',
+  hotkeyPauseResumeTTS: '',
+  hotkeySkipTTS: '',
+  hotkeyClearQueue: '',
+  hotkeyVolumeUp: '',
+  hotkeyVolumeDown: '',
+  hotkeyToggleOverlay: '',
+  hotkeyTogglePip: '',
+  hotkeyToggleTheater: '',
+  hotkeyToggleVoiceChanger: '',
+  hotkeyVoiceNextPreset: '',
+  hotkeyVoicePrevPreset: '',
+  hotkeyVoiceMuteMic: '',
+  hotkeySoundSlot1: '',
+  hotkeySoundSlot2: '',
+  hotkeySoundSlot3: '',
+  hotkeySoundSlot4: '',
+  hotkeyCreateClip: '',
+  hotkeyStreamMarker: '',
   sidebarCollapsed: false,
 
   // Soundboard & Chat-SFX (Große Bibliothek)
@@ -179,10 +180,15 @@ const DEFAULT_SETTINGS = {
   soundboardChatTriggersEnabled: true,
   customSounds: [],
 
-  // Soundboard Discord & Virtual Cable Routing
+  // Soundboard Discord & Virtual Cable Routing (strikt isoliert für Soundboard)
   discordAudioRouting: false,
   discordAudioDeviceId: '',
   discordVolume: 80,
+  discordSoundboardOnly: true, // Garantiert, dass Event-Sounds/Chat niemals nach Discord geleakt werden
+
+  // Event & Alert Sounds (Follower, Sub, Raid etc.)
+  activitySoundsEnabled: false, // Standardmäßig AUS (keine unerwarteten Sounds)
+  activitySoundsVolume: 60,
 
   // Chat-Bot & Eigene Befehle & Timer
   botEnabled: true,
@@ -203,8 +209,12 @@ const DEFAULT_SETTINGS = {
   ignoredLanguages: [],
   readTranslatedOnly: true,
 
-  // Audio-Ausgang
+  // Audio-Ausgang & Soundboard
   audioDeviceId: 'default',
+  soundboardAudioDeviceId: 'default',
+  soundboardVolume: 80,
+  activitySoundsEnabled: true,
+  activitySoundsVolume: 70,
 
   // App-Design & Benutzeroberfläche (Vollständig anpassbar!)
   appTheme: 'twitch_violet', // 'twitch_violet' | 'cyberpunk' | 'midnight_oled' | 'emerald_matrix' | 'sunset_flame' | 'royal_gold' | 'ice_blizzard' | 'synthwave' | 'crimson_demon' | 'matrix_hacker' | 'galaxy_nebula' | 'gameboy_nostalgia' | 'custom'
@@ -304,8 +314,8 @@ const DEFAULT_SETTINGS = {
   voiceChangerInputDeviceId: 'default', // Mikrofon
   voiceChangerOutputDeviceId: '', // Virtual Cable / Discord (z. B. CABLE Input)
   voiceChangerMonitorDeviceId: 'default', // Kopfhörer / Abhören
-  voiceChangerMonitorEnabled: true, // "Eigene Stimme abhören (Hear myself)" - Standardmäßig AN, damit der Nutzer die Stimme sofort hört
-  voiceChangerMonitorVolume: 85,
+  voiceChangerMonitorEnabled: false, // Standardmäßig AUS um Rückkopplungen/Rauschen ohne Kopfhörer zu verhindern!
+  voiceChangerMonitorVolume: 50,
   voiceChangerMasterVolume: 100,
   voiceChangerPitch: 2.8, // Halbton-Schritte: -12 bis +12
   voiceChangerFormant: 22, // Formant / Resonanz: -100 bis +100

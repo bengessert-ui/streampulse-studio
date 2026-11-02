@@ -143,6 +143,13 @@ class BotManager extends EventEmitter {
     const s = this.getSettings();
     if (s.botEnabled === false) return null;
 
+    // STRICT ISOLATION: Bot-Befehle werden NUR im EIGENEN Stream-Chat ausgeführt!
+    const ownChannel = String(s.channel || '').replace(/^#/, '').trim().toLowerCase();
+    const msgChan = String(userObj.channel || '').replace(/^#/, '').trim().toLowerCase();
+    if (ownChannel && msgChan && msgChan !== ownChannel) {
+      return null; // Befehle in fremden Tabs/Chats vollständig ignorieren!
+    }
+
     const text = String(messageText || '').trim();
     if (!text.startsWith('!')) return null;
 
@@ -163,11 +170,11 @@ class BotManager extends EventEmitter {
 
     this.commandCooldowns.set(cmd.id, now);
     const formattedReply = this.formatResponse(cmd.response, userObj);
-    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+    const targetChannel = ownChannel || String(twitchClient.currentChannel || '').replace(/^#/, '').toLowerCase();
 
     // Send reply to Twitch chat if client is connected and authenticated
-    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
-      twitchClient.client.say(channel, formattedReply).catch((err) => {
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && targetChannel) {
+      twitchClient.client.say(targetChannel, formattedReply).catch((err) => {
         console.warn('[Bot] Failed to send chat message:', err.message);
       });
     }
@@ -176,7 +183,7 @@ class BotManager extends EventEmitter {
       trigger: cmd.trigger,
       reply: formattedReply,
       targetUser: userObj.username || 'Chat',
-      channel,
+      channel: targetChannel,
       timestamp: Date.now()
     });
 
@@ -193,17 +200,18 @@ class BotManager extends EventEmitter {
       username: userObj.username || 'Streamer',
       displayName: userObj.displayName || 'Streamer'
     });
-    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+    const ownChannel = String(s.channel || '').replace(/^#/, '').trim().toLowerCase();
+    const targetChannel = ownChannel || String(twitchClient.currentChannel || '').replace(/^#/, '').toLowerCase();
 
-    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
-      twitchClient.client.say(channel, formattedReply).catch(() => {});
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && targetChannel) {
+      twitchClient.client.say(targetChannel, formattedReply).catch(() => {});
     }
 
     const payload = {
       trigger: cmd.trigger,
       reply: formattedReply,
       targetUser: userObj.username || 'Streamer (Test)',
-      channel,
+      channel: targetChannel,
       isTest: true,
       timestamp: Date.now()
     };
@@ -257,17 +265,18 @@ class BotManager extends EventEmitter {
 
     const s = this.getSettings();
     const formatted = this.formatResponse(t.message);
-    const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
+    const ownChannel = String(s.channel || '').replace(/^#/, '').trim().toLowerCase();
+    const targetChannel = ownChannel || String(twitchClient.currentChannel || '').replace(/^#/, '').toLowerCase();
 
-    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
-      twitchClient.client.say(channel, formatted).catch(() => {});
+    if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && targetChannel) {
+      twitchClient.client.say(targetChannel, formatted).catch(() => {});
     }
 
     const payload = {
       timerId: t.id,
       name: t.name,
       message: formatted,
-      channel,
+      channel: targetChannel,
       isTest: true,
       timestamp: Date.now()
     };
@@ -327,15 +336,16 @@ class BotManager extends EventEmitter {
         if (this.recentChatCount >= minLines) {
           this.recentChatCount = 0;
           const formatted = this.formatResponse(t.message);
-          const channel = (twitchClient.currentChannel || s.channel || '').toLowerCase();
-          if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && channel) {
-            twitchClient.client.say(channel, formatted).catch(() => {});
+          const ownChannel = String(s.channel || '').replace(/^#/, '').trim().toLowerCase();
+          const targetChannel = ownChannel || String(twitchClient.currentChannel || '').replace(/^#/, '').toLowerCase();
+          if (twitchClient.client && twitchClient.status === 'connected' && twitchClient.isAuthenticated && targetChannel) {
+            twitchClient.client.say(targetChannel, formatted).catch(() => {});
           }
           this.emit('timerFired', {
             timerId: t.id,
             name: t.name,
             message: formatted,
-            channel,
+            channel: targetChannel,
             timestamp: Date.now()
           });
         }

@@ -1012,6 +1012,109 @@ class TwitchManager extends EventEmitter {
     return resultMap;
   }
 
+  setSessionToken(token) {
+    this.sessionToken = cleanOAuthToken(token);
+  }
+
+  // FETCH CURRENT USER'S FOLLOWED CHANNELS VIA TWITCH GQL (Same API that powers twitch.tv sidebar!)
+  async fetchGqlFollowed(token) {
+    if (!token) return [];
+    try {
+      const cleanToken = cleanOAuthToken(token);
+      const query = `query SideNav_CurrentUser {
+        currentUser {
+          id
+          login
+          displayName
+          followedLiveUsers {
+            nodes {
+              id
+              login
+              displayName
+              profileImageURL(width: 150)
+              stream {
+                id
+                title
+                viewersCount
+                createdAt
+                game {
+                  id
+                  displayName
+                }
+              }
+            }
+          }
+          follows(first: 100) {
+            edges {
+              node {
+                id
+                login
+                displayName
+                profileImageURL(width: 150)
+              }
+            }
+          }
+        }
+      }`;
+      const res = await fetch('https://gql.twitch.tv/gql', {
+        method: 'POST',
+        headers: {
+          'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+          'Authorization': `OAuth ${cleanToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query })
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const cu = json && json.data && json.data.currentUser;
+      if (!cu) return [];
+
+      const list = [];
+      const liveNodes = (cu.followedLiveUsers && Array.isArray(cu.followedLiveUsers.nodes)) ? cu.followedLiveUsers.nodes : [];
+      liveNodes.forEach((node) => {
+        if (!node || !node.login) return;
+        const st = node.stream;
+        list.push({
+          id: node.id,
+          login: node.login.toLowerCase(),
+          displayName: node.displayName || node.login,
+          avatarUrl: node.profileImageURL || '',
+          isLive: true,
+          viewerCount: st ? (Number(st.viewersCount) || 0) : 0,
+          title: st ? (st.title || '') : '',
+          gameName: (st && st.game && st.game.displayName) || 'Just Chatting',
+          startedAt: st ? st.createdAt : null,
+          thumbnailUrl: `https://static-cdn.jtvnw.net/previews-ttv/live_user_${node.login.toLowerCase()}-440x248.jpg`
+        });
+      });
+
+      const offlineEdges = (cu.follows && Array.isArray(cu.follows.edges)) ? cu.follows.edges : [];
+      offlineEdges.forEach((edge) => {
+        const node = edge && edge.node;
+        if (!node || !node.login) return;
+        const logLow = node.login.toLowerCase();
+        if (!list.some((r) => r.login === logLow)) {
+          list.push({
+            id: node.id,
+            login: logLow,
+            displayName: node.displayName || node.login,
+            avatarUrl: node.profileImageURL || '',
+            isLive: false,
+            viewerCount: 0,
+            title: '',
+            gameName: 'Offline',
+            startedAt: null
+          });
+        }
+      });
+      return list;
+    } catch (err) {
+      console.warn('[Twitch GQL Followed] Fehler beim Laden:', err.message);
+      return [];
+    }
+  }
+
   // STREAMER DASHBOARD & CHANNEL MANAGEMENT
   async getChannelInformation(broadcasterId) {
     try {
@@ -1507,6 +1610,24 @@ class TwitchManager extends EventEmitter {
         } while (cursor && pages < 10); // Bis zu 1.000 gefolgte Kanäle laden
       } catch (err) {
         console.warn('[Twitch] Gefolgte Kanäle via Helix abrufen fehlgeschlagen:', err.message);
+      }
+    }
+
+    // 1b. If no channels yet, fetch followed streams directly via Twitch GQL (using webview session auth token)
+    if (channels.length === 0) {
+      const sessionTok = this.sessionToken || cleanOAuthToken(settings.authOAuthToken) || (this.authInfo && this.authInfo.token);
+      if (sessionTok) {
+        try {
+          const gqlFollowed = await this.fetchGqlFollowed(sessionTok);
+          if (Array.isArray(gqlFollowed) && gqlFollowed.length > 0) {
+            gqlFollowed.forEach((gf) => {
+              gf.isFavorite = favorites.includes(gf.login.toLowerCase());
+              channels.push(gf);
+            });
+          }
+        } catch (gqlErr) {
+          console.warn('[Twitch] fetchGqlFollowed warning:', gqlErr.message);
+        }
       }
     }
 
