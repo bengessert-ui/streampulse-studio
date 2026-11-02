@@ -220,8 +220,8 @@ const DEFAULT_SETTINGS = {
   appUiDensity: 'normal', // 'compact' | 'normal' | 'relaxed'
   appGlassEffect: true,
   appAnimSpeed: 'ultra_smooth', // 'ultra_smooth' | 'cyber_snappy' | 'minimal' | 'off'
-  appUiSounds: true,
-  appUiSoundVolume: 50,
+  appUiSounds: false,
+  appUiSoundVolume: 35,
   appRgbBorder: false,
   appGlassBlur: 16,
 

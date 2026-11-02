@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.1 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.0</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.1</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.0</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.1</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.1</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2595,7 +2595,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.0</span>
+              <span class="v-badge" style="cursor:default;">v3.6.1</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -2616,7 +2616,40 @@
           </div>
         </div>
 
-        <!-- 4. BENUTZEROBERFLÄCHE & LAYOUT-GRÖSSEN -->
+        <!-- 4. BENUTZEROBERFLÄCHEN- & KLICK-SOUNDS (UI-AUDIO) -->
+        <div class="card highlight-card" style="margin-top: 14px;">
+          <div class="card-title-row">
+            <div>
+              <h3>🔊 Benutzeroberflächen- &amp; Klick-Sounds (UI-Audio)</h3>
+              <p class="hint">Hier kannst du alle akustischen Klick- und Navigationsgeräusche der App komplett stummschalten oder in der Lautstärke anpassen.</p>
+            </div>
+            <span class="stat-chip" id="uiSoundsStateChip" style="background:rgba(239,68,68,0.15);color:#ef4444;border-color:rgba(239,68,68,0.3);">Stummgeschaltet</span>
+          </div>
+
+          <div class="form-row-2" style="margin-top: 14px; align-items:center;">
+            <div class="form-group check-row" style="margin:0;">
+              <label style="font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:8px;">
+                <input type="checkbox" id="appUiSoundsToggle">
+                🔊 UI-Sounds &amp; Klick-Feedback aktivieren
+              </label>
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>UI-Sound Lautstärke</label>
+                <span id="appUiSoundVolumeVal" class="val-badge">35%</span>
+              </div>
+              <input type="range" id="appUiSoundVolumeSlider" min="0" max="100" value="35" class="styled-range">
+            </div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:12px;align-items:center;">
+            <button type="button" id="btnTestUiSound" class="btn secondary small">▶️ Klick-Sound testen</button>
+            <span class="hint" style="font-size:11.5px;">Standardmäßig deaktiviert, damit keine unerwünschten Klick-Töne stören.</span>
+          </div>
+        </div>
+
+        <!-- 5. BENUTZEROBERFLÄCHE & LAYOUT-GRÖSSEN -->
         <div class="card" style="margin-top: 14px;">
           <h3>📐 Benutzeroberfläche &amp; Fenster-Layout</h3>
           <p class="hint">Passe die Standard-Breiten der Seitenleiste und des Chat-Panels an oder setze sie mit einem Klick zurück.</p>
@@ -2916,7 +2949,7 @@
                   Glassmorphism / Frost-Effekt aktivieren
                 </label>
                 <label class="check-row" style="margin:0;">
-                  <input type="checkbox" id="appUiSoundsToggle" checked>
+                  <input type="checkbox" id="appUiSoundsToggle2">
                   🔊 UI-Sounds &amp; Cyber-Klicks aktivieren
                 </label>
                 <label class="check-row" style="margin:0;">
@@ -2956,10 +2989,25 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.0 -->
+          <!-- RELEASE v3.6.1 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.0 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.1 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>✨ Transparentes Overlay &amp; Popups ohne grauen Kasten, Geister-Modus 2.0 &amp; Einstellbare UI-Sounds</h3>
+            <ul class="changelog-list">
+              <li>👻 <strong>Transparentes Overlay &amp; Popup ohne grauen Kasten:</strong> Der lästige graue Hintergrund-Kasten / frosted DWM-Schleier bei 0% Deckkraft wurde restlos behoben. CSS-Backdrop-Filter und diffuse Box-Schatten werden bei Transparenz vollständig deaktiviert, sodass ein 100% sauberer, glasklarer Alpha-Kanal für Spiele und OBS-Aufnahmen garantiert ist.</li>
+              <li>💬 <strong>Erweitertes Geister-Modus Schnell-Preset:</strong> Das 1-Klick-Preset "👻 100% Unsichtbarer Rahmen" schaltet jetzt sowohl den äußeren Fenster-Rahmen als auch die Sprechblasen-Kästen auf 0% Deckkraft – für perfekt lesbaren, frei über Spielen schwebenden Text mit starkem Text-Schatten.</li>
+              <li>🔊 <strong>UI-Sounds &amp; Klick-Feedback Einstellungen:</strong> Neuer Lautstärkeregler (0–100%) und Ein/Aus-Schalter in den Einstellungen (unter "App &amp; System" sowie "Design &amp; Themes") mit Live-Test-Button. Standardmäßig deaktiviert, damit keine unerwünschten Klick-Töne stören.</li>
+              <li>⚡ <strong>Flackerfreie Fenster-Synchronisation:</strong> <code>ready-to-show</code> Event-Handling für Electron transparent windows integriert. Verhindert das kurze Aufblitzen grauer Fenster-Flächen beim Öffnen von Overlay und Popups unter Windows.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.0</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>🔊 Soundboard 2.0 &amp; Voice-Changer Studio-Polishing, Befehle &amp; Follows Voll-Synchronisation</h3>
@@ -3210,7 +3258,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.0</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.1</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3306,7 +3354,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.1</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3341,10 +3389,25 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.0 -->
+            <!-- RELEASE v3.6.1 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.0 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.1 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>✨ Transparentes Overlay &amp; Popups ohne grauen Kasten, Geister-Modus 2.0 &amp; Einstellbare UI-Sounds</h4>
+              <ul class="changelog-points">
+                <li><strong>👻 100% Transparenz ohne grauen Kasten:</strong> DWM- und Backdrop-Filter-Schleier bei Popups &amp; Overlay eliminiert – echter transparenter Alpha-Kanal für Gaming &amp; OBS.</li>
+                <li><strong>💬 Geister-Modus 2.0:</strong> 1-Klick-Preset schaltet Rahmen und Sprechblasen-Kästen auf 0% für reine schwebende Schrift.</li>
+                <li><strong>🔊 UI-Sounds Einstellbar:</strong> Eigener Lautstärkeregler und Ein/Aus-Schalter für Klick- und Navigations-Audio.</li>
+                <li><strong>⚡ Flackerfreie Fenster:</strong> <code>ready-to-show</code> Initialisierung für sauberes Laden transparenter Windows-Fenster.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.0 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.0</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>🔊 Soundboard 2.0 &amp; Voice-Changer Studio-Polishing, Befehle &amp; Follows Voll-Synchronisation</h4>
@@ -3668,9 +3731,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.0</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.1</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.0</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.1</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

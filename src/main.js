@@ -209,7 +209,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.6.0 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.6.1 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -498,6 +498,7 @@ function createOverlayWindow() {
     alwaysOnTop: settings.overlayAlwaysOnTop !== false,
     hasShadow: false,
     resizable: true,
+    show: false,
     backgroundColor: '#00000000',
     webPreferences: {
       nodeIntegration: false,
@@ -512,6 +513,13 @@ function createOverlayWindow() {
 
   updateOverlayWindowSettings(settings);
   overlayWindow.loadURL(`http://127.0.0.1:${activePort}/overlay.html`);
+
+  overlayWindow.once('ready-to-show', () => {
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.show();
+      if (typeof notifyOverlayStatus === 'function') notifyOverlayStatus(true);
+    }
+  });
 
   overlayWindow.on('resize', () => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
@@ -597,6 +605,7 @@ function createOrUpdatePopupWindow(settings) {
       minWidth: 260,
       minHeight: 180,
       movable: true,
+      show: false,
       backgroundColor: '#00000000',
       webPreferences: {
         nodeIntegration: false,
@@ -608,6 +617,15 @@ function createOrUpdatePopupWindow(settings) {
     popupWindow.setAlwaysOnTop(true, 'screen-saver');
     popupWindow.setIgnoreMouseEvents(!popupDragModeActive && settings.popupClickThrough !== false, { forward: true });
     popupWindow.loadURL(`http://127.0.0.1:${activePort}/popup.html`);
+
+    popupWindow.once('ready-to-show', () => {
+      if (!popupWindow || popupWindow.isDestroyed()) return;
+      if (popupDragModeActive) {
+        popupWindow.show();
+      } else {
+        popupWindow.showInactive();
+      }
+    });
 
     popupWindow.on('resize', () => {
       if (!popupWindow || popupWindow.isDestroyed()) return;

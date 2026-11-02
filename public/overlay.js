@@ -64,7 +64,11 @@ function applyOverlaySettings(newSettings) {
   const outerGlow = isObsMode ? 0 : Number(settings.overlayOuterGlow ?? 0);
   const outerBorderColor = settings.overlayOuterBorderColor || '#9146ff';
 
-  root.style.setProperty('--ov-bg', hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity));
+  document.body.classList.toggle('ov-frame-transparent', bgOpacity <= 5);
+  document.body.classList.toggle('ov-frame-no-shadow', outerGlow <= 0);
+  document.body.classList.toggle('ov-frame-no-border', outerBorderW <= 0);
+
+  root.style.setProperty('--ov-bg', bgOpacity <= 5 ? 'transparent' : hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity));
   root.style.setProperty('--ov-outer-border-w', `${outerBorderW}px`);
   root.style.setProperty('--ov-outer-border-color', outerBorderColor);
   root.style.setProperty('--ov-outer-glow', `${outerGlow}px`);
@@ -75,7 +79,7 @@ function applyOverlaySettings(newSettings) {
   const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
   const bubbleBorderColor = settings.overlayBubbleBorderColor || '#9146ff';
 
-  root.style.setProperty('--ov-bubble-bg', hexToRgba(settings.overlayBubbleBgColor || '#121622', bubbleOpacity));
+  root.style.setProperty('--ov-bubble-bg', bubbleOpacity <= 5 ? 'transparent' : hexToRgba(settings.overlayBubbleBgColor || '#121622', bubbleOpacity));
   root.style.setProperty('--ov-bubble-border-w', `${bubbleBorderW}px`);
   root.style.setProperty('--ov-bubble-border-color', bubbleBorderColor);
   root.style.setProperty('--ov-bubble-radius', `${settings.overlayBorderRadius ?? 10}px`);
@@ -165,11 +169,25 @@ function appendOverlayMessage(msg) {
   const item = document.createElement('div');
   if (msg.id) item.dataset.msgId = msg.id;
 
-  const animClass = `anim-${settings.overlayAnimation || 'slide'}`;
-  const glassClass = Number(settings.overlayBubbleBgOpacity ?? 82) > 10 ? 'bubble-glass' : '';
-  item.className = `ov-msg ${animClass} ${glassClass}`;
+  const bubbleOpacity = Number(settings.overlayBubbleBgOpacity ?? 82);
+  const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
+  const isBubbleTransparent = bubbleOpacity <= 5;
 
-  if (settings.overlayBubbleUseUserColor && msg.color && Number(settings.overlayBubbleBorderWidth) > 0) {
+  const animClass = `anim-${settings.overlayAnimation || 'slide'}`;
+  const glassClass = (!isBubbleTransparent && bubbleOpacity > 15) ? 'bubble-glass' : '';
+  const transClass = isBubbleTransparent ? 'is-transparent' : '';
+  const noBorderClass = (isBubbleTransparent && bubbleBorderW <= 0) ? 'no-border' : '';
+  item.className = `ov-msg ${animClass} ${glassClass} ${transClass} ${noBorderClass}`.trim();
+
+  if (isBubbleTransparent) {
+    item.style.background = 'transparent';
+    item.style.backdropFilter = 'none';
+    item.style.webkitBackdropFilter = 'none';
+    item.style.boxShadow = 'none';
+    if (bubbleBorderW <= 0) {
+      item.style.border = 'none';
+    }
+  } else if (settings.overlayBubbleUseUserColor && msg.color && bubbleBorderW > 0) {
     item.style.borderColor = msg.color;
   }
 

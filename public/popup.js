@@ -145,10 +145,25 @@ function showPopup(msg, forceTest = false) {
     ? `linear-gradient(135deg, ${c1}, ${c2})`
     : c1;
 
+  const bgOpacity = Number(settings.popupBgOpacity ?? 92);
+  const isTransparent = bgOpacity <= 5;
   const borderW = Number(settings.popupBorderWidth ?? 2);
   const glowPx = Number(settings.popupGlowStrength ?? 16);
 
-  card.style.setProperty('--popup-bg', bgValue);
+  if (isTransparent) {
+    card.classList.add('is-transparent');
+    card.style.setProperty('--popup-bg', 'transparent');
+    card.style.background = 'transparent';
+    card.style.backdropFilter = 'none';
+    card.style.webkitBackdropFilter = 'none';
+    card.style.boxShadow = glowPx > 0 ? `0 0 ${glowPx}px ${hexToRgba(borderColor, 55)}` : 'none';
+    if (borderW <= 0) {
+      card.style.border = 'none';
+    }
+  } else {
+    card.style.setProperty('--popup-bg', bgValue);
+    card.style.boxShadow = `0 10px 28px rgba(0, 0, 0, 0.55), 0 0 ${glowPx}px ${glowPx > 0 ? hexToRgba(borderColor, 50) : 'transparent'}`;
+  }
   card.style.setProperty('--popup-border', borderColor);
   card.style.setProperty('--popup-border-w', `${borderW}px`);
   card.style.setProperty('--popup-glow', `${glowPx}px`);

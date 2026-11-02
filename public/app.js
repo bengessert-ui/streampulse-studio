@@ -486,8 +486,10 @@ function updateAmbientEffect(pattern) {
 
 // WEB AUDIO CYBER SOUND SYNTHESIZER
 let uiAudioCtx = null;
-function playUiCyberSound(type = 'click') {
-  if (window.settings && window.settings.appUiSounds === false) return;
+function playUiCyberSound(type = 'click', forceTest = false) {
+  if (!forceTest && (!window.settings || window.settings.appUiSounds !== true)) return;
+  const volPct = Number((window.settings && window.settings.appUiSoundVolume) ?? 35);
+  if (!forceTest && volPct <= 0) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!uiAudioCtx) uiAudioCtx = new AudioCtx();
@@ -496,7 +498,7 @@ function playUiCyberSound(type = 'click') {
     const now = uiAudioCtx.currentTime;
     const osc = uiAudioCtx.createOscillator();
     const gain = uiAudioCtx.createGain();
-    const vol = ((window.settings && window.settings.appUiSoundVolume) || 50) / 100 * 0.05;
+    const vol = (Math.max(1, volPct) / 100) * 0.05;
 
     if (type === 'tab') {
       osc.type = 'sine';
@@ -560,11 +562,22 @@ function renderLivePopupPreview() {
   const fontSize = Number(settings.popupFontSize || 16);
   const textCol = settings.popupTextColor || '#ffffff';
 
-  box.style.background = settings.popupStyle === 'light_clean' ? '#ffffff' : bg;
+  const isTransparent = Number(settings.popupBgOpacity ?? 92) <= 5;
+  if (isTransparent) {
+    box.style.background = 'transparent';
+    box.style.backdropFilter = 'none';
+    box.style.webkitBackdropFilter = 'none';
+    box.style.boxShadow = glow > 0 ? `0 0 ${glow}px ${hexToRgba(borderCol, 55)}` : 'none';
+    box.style.border = borderW > 0 ? `${borderW}px solid ${borderCol}` : 'none';
+  } else {
+    box.style.background = settings.popupStyle === 'light_clean' ? '#ffffff' : bg;
+    box.style.backdropFilter = 'blur(14px)';
+    box.style.webkitBackdropFilter = 'blur(14px)';
+    box.style.boxShadow = `0 8px 24px rgba(0,0,0,0.5), 0 0 ${glow}px ${glow > 0 ? hexToRgba(borderCol, 55) : 'transparent'}`;
+    box.style.border = `${borderW}px solid ${settings.popupStyle === 'gold_vip' ? '#fbbf24' : borderCol}`;
+  }
   box.style.color = settings.popupStyle === 'light_clean' ? '#0f172a' : textCol;
   box.style.borderRadius = settings.popupStyle === 'minimal_pill' ? '26px' : `${radius}px`;
-  box.style.border = `${borderW}px solid ${settings.popupStyle === 'gold_vip' ? '#fbbf24' : borderCol}`;
-  box.style.boxShadow = `0 8px 24px rgba(0,0,0,0.5), 0 0 ${glow}px ${glow > 0 ? hexToRgba(borderCol, 55) : 'transparent'}`;
   box.style.fontSize = `${fontSize}px`;
   box.style.fontFamily = settings.popupStyle === 'matrix_code' ? "'JetBrains Mono', monospace" : `'${settings.popupFontFamily || 'Inter'}', sans-serif`;
 
@@ -612,10 +625,10 @@ function renderLiveOverlayPreview() {
   const outerBorderCol = settings.overlayOuterBorderColor || '#9146ff';
   const outerGlow = Number(settings.overlayOuterGlow ?? 0);
 
-  box.style.background = hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity);
+  box.style.background = bgOpacity <= 5 ? 'transparent' : hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity);
   box.style.border = outerBorderW > 0
     ? `${outerBorderW}px solid ${outerBorderCol}`
-    : '1px dashed rgba(255,255,255,0.15)';
+    : (bgOpacity <= 5 ? 'none' : '1px dashed rgba(255,255,255,0.15)');
   box.style.boxShadow = outerGlow > 0 ? `0 0 ${outerGlow}px ${hexToRgba(outerBorderCol, 55)}` : 'none';
 
   const mode = settings.overlayTopbarMode || 'hover';
@@ -643,13 +656,16 @@ function renderLiveOverlayPreview() {
   else if (settings.overlayTextShadow === 'soft') shadow = '0 1px 3px rgba(0,0,0,0.75)';
 
   [m1, m2].forEach((m, idx) => {
-    m.style.background = bubbleBg;
+    m.style.background = bubbleOpacity <= 5 ? 'transparent' : bubbleBg;
     const bCol = (settings.overlayBubbleUseUserColor && idx === 0) ? '#10b981' : bubbleBorderCol;
-    m.style.border = `${bubbleBorderW}px solid ${bCol}`;
+    m.style.border = (bubbleBorderW > 0) ? `${bubbleBorderW}px solid ${bCol}` : 'none';
     m.style.borderRadius = `${settings.overlayBorderRadius ?? 10}px`;
     m.style.color = textCol;
     m.style.fontSize = `${Math.min(22, fontSize)}px`;
     m.style.textShadow = shadow;
+    m.style.backdropFilter = (bubbleOpacity > 15) ? 'blur(8px)' : 'none';
+    m.style.webkitBackdropFilter = (bubbleOpacity > 15) ? 'blur(8px)' : 'none';
+    m.style.boxShadow = 'none';
   });
 }
 
@@ -695,7 +711,7 @@ function populateSettingsUI(s) {
   setVal('popupBgColor2Input', s.popupBgColor2 || '#1f1638');
   setVal('popupBorderColorInput', s.popupBorderColor || '#9146ff');
   setVal('popupBgOpacitySlider', s.popupBgOpacity ?? 92);
-  setText('popupBgOpacityVal', `${s.popupBgOpacity ?? 92}%`);
+  setText('popupBgOpacityVal', (s.popupBgOpacity ?? 92) <= 5 ? '0% (100% Unsichtbar)' : `${s.popupBgOpacity ?? 92}%`);
   setVal('popupBorderWidthSlider', s.popupBorderWidth ?? 2);
   setText('popupBorderWidthVal', `${s.popupBorderWidth ?? 2} px`);
   setVal('popupGlowStrengthSlider', s.popupGlowStrength ?? 16);
@@ -720,7 +736,7 @@ function populateSettingsUI(s) {
   // Overlay & Frame
   setVal('overlayTopbarModeSelect', s.overlayTopbarMode || 'hover');
   setVal('overlayBgOpacitySlider', s.overlayBgOpacity ?? 0);
-  setText('overlayBgOpacityVal', (s.overlayBgOpacity ?? 0) === 0 ? '0% (Unsichtbar)' : `${s.overlayBgOpacity}%`);
+  setText('overlayBgOpacityVal', (s.overlayBgOpacity ?? 0) <= 5 ? '0% (100% Unsichtbar)' : `${s.overlayBgOpacity}%`);
   setVal('overlayOuterBorderWidthSlider', s.overlayOuterBorderWidth ?? 0);
   setText('overlayOuterBorderWidthVal', (s.overlayOuterBorderWidth ?? 0) === 0 ? '0 px (Unsichtbar)' : `${s.overlayOuterBorderWidth} px`);
   setVal('overlayBgColorInput', s.overlayBgColor || '#0c0e14');
@@ -741,7 +757,7 @@ function populateSettingsUI(s) {
   setText('streamPipOpacityVal', `${pipOpacityPct}%`);
 
   setVal('overlayBubbleBgOpacitySlider', s.overlayBubbleBgOpacity ?? 82);
-  setText('overlayBubbleBgOpacityVal', (s.overlayBubbleBgOpacity ?? 82) === 0 ? '0% (Nur Schrift!)' : `${s.overlayBubbleBgOpacity ?? 82}%`);
+  setText('overlayBubbleBgOpacityVal', (s.overlayBubbleBgOpacity ?? 82) <= 5 ? '0% (Nur Schrift - Keine Box!)' : `${s.overlayBubbleBgOpacity ?? 82}%`);
   setVal('overlayBubbleBorderWidthSlider', s.overlayBubbleBorderWidth ?? 0);
   setText('overlayBubbleBorderWidthVal', `${s.overlayBubbleBorderWidth ?? 0} px`);
   setVal('overlayBubbleBgColorInput', s.overlayBubbleBgColor || '#121622');
@@ -806,6 +822,27 @@ function populateSettingsUI(s) {
   setText('appGlowStrengthVal', `${s.appGlowStrength ?? 16} px`);
   setVal('appUiDensitySelect', s.appUiDensity || 'normal');
   setCheck('appGlassEffectToggle', s.appGlassEffect !== false);
+
+  // UI Audio & Klick-Sounds
+  const uiSoundsOn = s.appUiSounds === true;
+  setCheck('appUiSoundsToggle', uiSoundsOn);
+  setCheck('appUiSoundsToggle2', uiSoundsOn);
+  setVal('appUiSoundVolumeSlider', s.appUiSoundVolume ?? 35);
+  setText('appUiSoundVolumeVal', `${s.appUiSoundVolume ?? 35}%`);
+  const uiChip = document.getElementById('uiSoundsStateChip');
+  if (uiChip) {
+    if (uiSoundsOn) {
+      uiChip.textContent = 'Aktiv (Klick-Audio an)';
+      uiChip.style.background = 'rgba(16,185,129,0.15)';
+      uiChip.style.color = '#10b981';
+      uiChip.style.borderColor = 'rgba(16,185,129,0.3)';
+    } else {
+      uiChip.textContent = 'Stummgeschaltet (Aus)';
+      uiChip.style.background = 'rgba(239,68,68,0.15)';
+      uiChip.style.color = '#ef4444';
+      uiChip.style.borderColor = 'rgba(239,68,68,0.3)';
+    }
+  }
 
   // Tray & Windows Autostart
   setCheck('closeToTrayToggle', s.closeToTray !== false);
@@ -5084,7 +5121,7 @@ async function toggleChannelFavorite(channelLogin, currentlyFav) {
 }
 
 // ==========================================================================
-// IN-GAME HOTKEYS & RECORDER (V3.6.0 COMPREHENSIVE SUITE)
+// IN-GAME HOTKEYS & RECORDER (V3.6.1 COMPREHENSIVE SUITE)
 // ==========================================================================
 let activeHotkeyRecorder = null;
 
@@ -5600,8 +5637,9 @@ function bindUIEvents() {
   document.getElementById('popupBorderColorInput').addEventListener('input', (e) => saveSettingsPatch({ popupBorderColor: e.target.value }));
 
   document.getElementById('popupBgOpacitySlider').addEventListener('input', (e) => {
-    document.getElementById('popupBgOpacityVal').textContent = `${e.target.value}%`;
-    saveSettingsPatch({ popupBgOpacity: Number(e.target.value) });
+    const v = Number(e.target.value);
+    document.getElementById('popupBgOpacityVal').textContent = v <= 5 ? '0% (100% Unsichtbar)' : `${v}%`;
+    saveSettingsPatch({ popupBgOpacity: v });
   });
   document.getElementById('popupBorderWidthSlider').addEventListener('input', (e) => {
     document.getElementById('popupBorderWidthVal').textContent = `${e.target.value} px`;
@@ -5635,18 +5673,19 @@ function bindUIEvents() {
       overlayBgOpacity: 0,
       overlayOuterBorderWidth: 0,
       overlayOuterGlow: 0,
+      overlayBubbleBgOpacity: 0,
       overlayBubbleBorderWidth: 0,
       overlayTextShadow: 'strong'
     };
     populateSettingsUI({ ...settings, ...ghostPatch });
     saveSettingsPatch(ghostPatch, true);
-    showToast('👻 Geister-Modus aktiviert: Äußerer Rahmen & Hintergrund sind jetzt 100% unsichtbar!', '#00f5d4');
+    showToast('👻 Geister-Modus aktiviert: Fenster-Rahmen & Sprechblasen-Kästen sind jetzt 100% unsichtbar!', '#00f5d4');
   });
 
   document.getElementById('overlayTopbarModeSelect').addEventListener('change', (e) => saveSettingsPatch({ overlayTopbarMode: e.target.value }, true));
   document.getElementById('overlayBgOpacitySlider').addEventListener('input', (e) => {
     const v = Number(e.target.value);
-    document.getElementById('overlayBgOpacityVal').textContent = v === 0 ? '0% (Unsichtbar)' : `${v}%`;
+    document.getElementById('overlayBgOpacityVal').textContent = v <= 5 ? '0% (100% Unsichtbar)' : `${v}%`;
     saveSettingsPatch({ overlayBgOpacity: v });
   });
   document.getElementById('overlayOuterBorderWidthSlider').addEventListener('input', (e) => {
@@ -5667,7 +5706,7 @@ function bindUIEvents() {
 
   document.getElementById('overlayBubbleBgOpacitySlider').addEventListener('input', (e) => {
     const v = Number(e.target.value);
-    document.getElementById('overlayBubbleBgOpacityVal').textContent = v === 0 ? '0% (Nur Schrift!)' : `${v}%`;
+    document.getElementById('overlayBubbleBgOpacityVal').textContent = v <= 5 ? '0% (Nur Schrift - Keine Box!)' : `${v}%`;
     saveSettingsPatch({ overlayBubbleBgOpacity: v });
   });
   document.getElementById('overlayBubbleBorderWidthSlider').addEventListener('input', (e) => {
@@ -8592,13 +8631,76 @@ function bindV358UIEvents() {
     });
   }
 
-  const uiSoundsToggle = document.getElementById('appUiSoundsToggle');
-  if (uiSoundsToggle) {
-    uiSoundsToggle.checked = settings.appUiSounds !== false;
-    uiSoundsToggle.addEventListener('change', () => {
-      settings.appUiSounds = uiSoundsToggle.checked;
-      saveSettingsPatch({ appUiSounds: uiSoundsToggle.checked }, true);
-      if (uiSoundsToggle.checked) playUiCyberSound('click');
+  const updateUiSoundsUI = (enabled, vol) => {
+    const isEn = enabled === true;
+    const v = Number(vol ?? 35);
+    const t1 = document.getElementById('appUiSoundsToggle');
+    const t2 = document.getElementById('appUiSoundsToggle2');
+    if (t1) t1.checked = isEn;
+    if (t2) t2.checked = isEn;
+
+    const sVol = document.getElementById('appUiSoundVolumeSlider');
+    const valText = document.getElementById('appUiSoundVolumeVal');
+    if (sVol) sVol.value = v;
+    if (valText) valText.textContent = `${v}%`;
+
+    const chip = document.getElementById('uiSoundsStateChip');
+    if (chip) {
+      if (isEn) {
+        chip.textContent = 'Aktiv (Klick-Audio an)';
+        chip.style.background = 'rgba(16,185,129,0.15)';
+        chip.style.color = '#10b981';
+        chip.style.borderColor = 'rgba(16,185,129,0.3)';
+      } else {
+        chip.textContent = 'Stummgeschaltet (Aus)';
+        chip.style.background = 'rgba(239,68,68,0.15)';
+        chip.style.color = '#ef4444';
+        chip.style.borderColor = 'rgba(239,68,68,0.3)';
+      }
+    }
+  };
+
+  const handleUiSoundsChange = (checked) => {
+    settings.appUiSounds = checked;
+    saveSettingsPatch({ appUiSounds: checked }, true);
+    updateUiSoundsUI(checked, settings.appUiSoundVolume ?? 35);
+    if (checked) {
+      playUiCyberSound('click', true);
+      showToast('🔊 UI-Sounds aktiviert!', '#10b981');
+    } else {
+      showToast('🔇 UI-Sounds stummgeschaltet!', '#f59e0b');
+    }
+  };
+
+  const uiSoundsToggle1 = document.getElementById('appUiSoundsToggle');
+  if (uiSoundsToggle1) {
+    uiSoundsToggle1.checked = settings.appUiSounds === true;
+    uiSoundsToggle1.addEventListener('change', () => handleUiSoundsChange(uiSoundsToggle1.checked));
+  }
+
+  const uiSoundsToggle2 = document.getElementById('appUiSoundsToggle2');
+  if (uiSoundsToggle2) {
+    uiSoundsToggle2.checked = settings.appUiSounds === true;
+    uiSoundsToggle2.addEventListener('change', () => handleUiSoundsChange(uiSoundsToggle2.checked));
+  }
+
+  const uiSoundVolSlider = document.getElementById('appUiSoundVolumeSlider');
+  if (uiSoundVolSlider) {
+    uiSoundVolSlider.value = settings.appUiSoundVolume ?? 35;
+    uiSoundVolSlider.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      settings.appUiSoundVolume = v;
+      const valText = document.getElementById('appUiSoundVolumeVal');
+      if (valText) valText.textContent = `${v}%`;
+      saveSettingsPatch({ appUiSoundVolume: v });
+    });
+  }
+
+  const btnTestUi = document.getElementById('btnTestUiSound');
+  if (btnTestUi) {
+    btnTestUi.addEventListener('click', () => {
+      playUiCyberSound('click', true);
+      showToast('▶️ Klick-Sound getestet!', '#8b5cf6');
     });
   }
 
