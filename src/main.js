@@ -181,7 +181,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.0 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.5.8 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -194,6 +194,10 @@ async function createMainWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+
+  mainWindow.webContents.on('console-message', (e, level, msg) => {
+    console.log('[Renderer]', msg);
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.includes('overlay.html')) {
@@ -764,10 +768,14 @@ app.on('will-quit', () => {
 });
 
 app.whenReady().then(async () => {
-  if (session && session.defaultSession) {
-    session.defaultSession.setPermissionCheckHandler(() => true);
-    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-      callback(true);
+  // Grant microphone & media permissions to defaultSession and user partition (persist:twitch_user)
+  if (session) {
+    const sessions = [session.defaultSession, session.fromPartition('persist:twitch_user')].filter(Boolean);
+    sessions.forEach((sess) => {
+      sess.setPermissionCheckHandler(() => true);
+      sess.setPermissionRequestHandler((webContents, permission, callback) => {
+        callback(true);
+      });
     });
   }
 

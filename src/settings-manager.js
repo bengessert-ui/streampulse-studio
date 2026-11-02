@@ -1,31 +1,73 @@
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
-function getSettingsFilePath() {
+function getCanonicalSettingsDir() {
+  // 1. Electron app.getPath('userData') if electron is available
   try {
     const electron = require('electron');
     const app = electron.app || (electron.remote && electron.remote.app);
     if (app && typeof app.getPath === 'function') {
       const userDir = app.getPath('userData');
-      if (!fs.existsSync(userDir)) {
-        fs.mkdirSync(userDir, { recursive: true });
+      if (userDir) {
+        if (!fs.existsSync(userDir)) fs.mkdirSync(userDir, { recursive: true });
+        return userDir;
       }
-      return path.join(userDir, 'settings.json');
     }
   } catch (e) {}
 
+  // 2. Canonical Windows AppData path
   if (process.env.APPDATA) {
-    const dir = path.join(process.env.APPDATA, 'TwitchChatTTS');
-    try {
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      return path.join(dir, 'settings.json');
-    } catch (e) {}
+    const dir = path.join(process.env.APPDATA, 'StreamPulse Studio');
+    if (!fs.existsSync(dir)) {
+      try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+    }
+    return dir;
   }
 
-  return path.join(__dirname, '..', 'settings.json');
+  // 3. Fallback home dir
+  const fallback = path.join(os.homedir(), '.streampulse-studio');
+  if (!fs.existsSync(fallback)) {
+    try { fs.mkdirSync(fallback, { recursive: true }); } catch (e) {}
+  }
+  return fallback;
 }
 
-const SETTINGS_FILE = getSettingsFilePath();
+function getAllCandidateSettingsPaths() {
+  const candidates = [];
+  const canonicalDir = getCanonicalSettingsDir();
+  candidates.push(path.join(canonicalDir, 'settings.json'));
+
+  // Portable executable dir if running in electron portable
+  if (process.env.PORTABLE_EXECUTABLE_DIR) {
+    candidates.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json'));
+    candidates.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'streampulse-data', 'settings.json'));
+  }
+
+  // AppData candidates on Windows (for migration from any previous release)
+  if (process.env.APPDATA) {
+    candidates.push(path.join(process.env.APPDATA, 'StreamPulse Studio', 'settings.json'));
+    candidates.push(path.join(process.env.APPDATA, 'StreamPulse-Studio-Portable', 'settings.json'));
+    candidates.push(path.join(process.env.APPDATA, 'streampulse-studio', 'settings.json'));
+    candidates.push(path.join(process.env.APPDATA, 'TwitchChatTTS', 'settings.json'));
+    candidates.push(path.join(process.env.APPDATA, 'Twitch Chat TTS', 'settings.json'));
+  }
+
+  // LocalAppData
+  if (process.env.LOCALAPPDATA) {
+    candidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'streampulse-studio', 'settings.json'));
+    candidates.push(path.join(process.env.LOCALAPPDATA, 'StreamPulse Studio', 'settings.json'));
+  }
+
+  // Local directory
+  candidates.push(path.join(__dirname, '..', 'settings.json'));
+  candidates.push(path.join(process.cwd(), 'settings.json'));
+
+  // Deduplicate
+  return Array.from(new Set(candidates.map((p) => path.resolve(p))));
+}
+
+const SETTINGS_FILE = path.join(getCanonicalSettingsDir(), 'settings.json');
 
 const DEFAULT_SETTINGS = {
   // Kanal & Favoriten & Multi-Tabs
@@ -150,7 +192,7 @@ const DEFAULT_SETTINGS = {
   audioDeviceId: 'default',
 
   // App-Design & Benutzeroberfläche (Vollständig anpassbar!)
-  appTheme: 'twitch_violet', // 'twitch_violet' | 'cyberpunk' | 'midnight_oled' | 'emerald_matrix' | 'sunset_flame' | 'royal_gold' | 'ice_blizzard' | 'synthwave' | 'custom'
+  appTheme: 'twitch_violet', // 'twitch_violet' | 'cyberpunk' | 'midnight_oled' | 'emerald_matrix' | 'sunset_flame' | 'royal_gold' | 'ice_blizzard' | 'synthwave' | 'crimson_demon' | 'matrix_hacker' | 'galaxy_nebula' | 'gameboy_nostalgia' | 'custom'
   appPrimaryColor: '#9146ff',
   appAccentColor: '#00f5d4',
   appBgColor: '#090b10',
@@ -159,9 +201,20 @@ const DEFAULT_SETTINGS = {
   appFontFamily: 'Inter', // 'Inter' | 'Poppins' | 'Orbitron' | 'JetBrains Mono'
   appBorderRadius: 14,
   appGlowStrength: 16,
-  appBgPattern: 'mesh', // 'mesh' | 'grid' | 'dots' | 'solid'
+  appBgPattern: 'mesh', // 'mesh' | 'grid' | 'dots' | 'solid' | 'matrix_rain' | 'cyber_aurora' | 'starlight_particles' | 'rgb_gaming_pulse'
   appUiDensity: 'normal', // 'compact' | 'normal' | 'relaxed'
   appGlassEffect: true,
+  appAnimSpeed: 'ultra_smooth', // 'ultra_smooth' | 'cyber_snappy' | 'minimal' | 'off'
+  appUiSounds: true,
+  appUiSoundVolume: 50,
+  appRgbBorder: false,
+  appGlassBlur: 16,
+
+  // Twitch Chat Design & Features
+  chatShowTimestamps: true,
+  chatShowBadges: true,
+  chatRichEmotes: true,
+  chatFontSize: 13,
 
   // Bildschirm-Popups (On-Screen Notifications)
   popupEnabled: true,
@@ -229,7 +282,28 @@ const DEFAULT_SETTINGS = {
   overlayAlwaysOnTop: true,
   overlayClickThrough: false,
   overlayWidth: 440,
-  overlayHeight: 640
+  overlayHeight: 640,
+
+  // --- ECHTZEIT VOICE CHANGER & AUDIO-EFFEKTE ---
+  voiceChangerEnabled: false,
+  voiceChangerInputDeviceId: 'default', // Mikrofon
+  voiceChangerOutputDeviceId: '', // Virtual Cable / Discord (z. B. CABLE Input)
+  voiceChangerMonitorDeviceId: 'default', // Kopfhörer / Abhören
+  voiceChangerMonitorEnabled: true, // "Eigene Stimme abhören (Hear myself)" - Standardmäßig AN, damit der Nutzer die Stimme sofort hört
+  voiceChangerMonitorVolume: 85,
+  voiceChangerMasterVolume: 100,
+  voiceChangerPitch: 2.8, // Halbton-Schritte: -12 bis +12
+  voiceChangerFormant: 22, // Formant / Resonanz: -100 bis +100
+  voiceChangerRobot: 0, // Vocoder / Ring-Modulator: 0 - 100%
+  voiceChangerDistortion: 0, // Verzerrung / Overdrive: 0 - 100%
+  voiceChangerReverb: 0, // Halleffekt: 0 - 100%
+  voiceChangerEcho: 0, // Echo / Delay: 0 - 100%
+  voiceChangerNoiseGate: -42, // Rauschunterdrückung (dB)
+  voiceChangerEqBass: 2, // Bass-Boost: -12 bis +12 dB
+  voiceChangerEqMid: 2,
+  voiceChangerEqTreble: 4,
+  voiceChangerActivePreset: 'bastighg',
+  voiceChangerCustomPresets: []
 };
 
 class SettingsManager {
@@ -240,17 +314,69 @@ class SettingsManager {
 
   load() {
     try {
-      const localFile = path.join(__dirname, '..', 'settings.json');
-      if (!fs.existsSync(SETTINGS_FILE) && fs.existsSync(localFile)) {
+      const candidates = getAllCandidateSettingsPaths();
+      let loadedRaw = null;
+      let usedSourceFile = null;
+
+      // 1. Try reading the primary canonical settings file
+      if (fs.existsSync(SETTINGS_FILE)) {
         try {
-          const content = fs.readFileSync(localFile, 'utf-8');
-          fs.writeFileSync(SETTINGS_FILE, content, 'utf-8');
-        } catch (e) {}
+          const content = fs.readFileSync(SETTINGS_FILE, 'utf-8').trim();
+          if (content && content.length > 5) {
+            JSON.parse(content); // Test if valid JSON
+            loadedRaw = content;
+            usedSourceFile = SETTINGS_FILE;
+          }
+        } catch (readErr) {
+          console.warn('[SettingsManager] Primary file corrupt, checking backup:', readErr.message);
+          // Check backup
+          const bakFile = SETTINGS_FILE + '.bak';
+          if (fs.existsSync(bakFile)) {
+            try {
+              const bakContent = fs.readFileSync(bakFile, 'utf-8').trim();
+              if (bakContent && bakContent.length > 5) {
+                JSON.parse(bakContent);
+                loadedRaw = bakContent;
+                usedSourceFile = bakFile;
+                // Restore primary from backup
+                fs.writeFileSync(SETTINGS_FILE, bakContent, 'utf-8');
+                console.log('[SettingsManager] Restored settings from backup successfully.');
+              }
+            } catch (bakErr) {}
+          }
+        }
       }
 
-      if (fs.existsSync(SETTINGS_FILE)) {
-        const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
+      // 2. If primary was missing or corrupt, scan all candidate locations (migration from previous versions)
+      if (!loadedRaw) {
+        for (const candidate of candidates) {
+          if (!candidate || candidate === SETTINGS_FILE) continue;
+          if (fs.existsSync(candidate)) {
+            try {
+              const cContent = fs.readFileSync(candidate, 'utf-8').trim();
+              if (cContent && cContent.length > 5) {
+                const parsed = JSON.parse(cContent);
+                // Ensure it has some meaningful content
+                if (parsed.channel || parsed.joinedChannels || parsed.customSounds || parsed.authOAuthToken) {
+                  loadedRaw = cContent;
+                  usedSourceFile = candidate;
+                  console.log(`[SettingsManager] Migrated settings successfully from: ${candidate}`);
+                  // Immediately save to canonical path
+                  const dir = path.dirname(SETTINGS_FILE);
+                  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+                  fs.writeFileSync(SETTINGS_FILE, cContent, 'utf-8');
+                  fs.writeFileSync(SETTINGS_FILE + '.bak', cContent, 'utf-8');
+                  break;
+                }
+              }
+            } catch (e) {}
+          }
+        }
+      }
+
+      // 3. Parse and merge with defaults
+      if (loadedRaw) {
+        const parsed = JSON.parse(loadedRaw);
         this.settings = { ...DEFAULT_SETTINGS, ...parsed };
 
         // Ensure channel is always in joinedChannels and activeChatTab is valid
@@ -262,11 +388,7 @@ class SettingsManager {
         this.settings.joinedChannels = Array.from(new Set(joined));
 
         if (!this.settings.activeChatTab || (this.settings.activeChatTab !== 'all' && !this.settings.joinedChannels.includes(String(this.settings.activeChatTab).toLowerCase()))) {
-          this.settings.activeChatTab = 'all';
-        }
-        // If activeChatTab doesn't match the primary connected channel, default to 'all' so messages are never hidden on startup
-        if (this.settings.activeChatTab !== 'all' && this.settings.activeChatTab.toLowerCase() !== mainCh) {
-          this.settings.activeChatTab = 'all';
+          this.settings.activeChatTab = this.settings.joinedChannels[0] || 'crew_sun79';
         }
 
         if (this.settings.obsHost === 'localhost' || !this.settings.obsHost) {
@@ -290,10 +412,11 @@ class SettingsManager {
           }
         }
       } else {
+        // First run: save defaults
         this.save();
       }
     } catch (err) {
-      console.warn('Could not read settings file, using defaults:', err.message);
+      console.warn('[SettingsManager] Error loading settings:', err.message);
       this.settings = { ...DEFAULT_SETTINGS };
     }
     return this.settings;
@@ -302,14 +425,57 @@ class SettingsManager {
   save(newSettings = {}) {
     this.settings = { ...this.settings, ...newSettings };
     try {
-      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(this.settings, null, 2), 'utf-8');
+      const dir = path.dirname(SETTINGS_FILE);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+
+      const jsonStr = JSON.stringify(this.settings, null, 2);
+
+      // Create backup before overwrite if current file is valid
+      if (fs.existsSync(SETTINGS_FILE)) {
+        try {
+          fs.copyFileSync(SETTINGS_FILE, SETTINGS_FILE + '.bak');
+        } catch (e) {}
+      }
+
+      // Atomic write using temp file and renameSync
+      const tmpFile = `${SETTINGS_FILE}.tmp.${Date.now()}`;
+      fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
+      fs.renameSync(tmpFile, SETTINGS_FILE);
+
+      // Mirror to portable executable folder if running in portable mode
+      if (process.env.PORTABLE_EXECUTABLE_DIR && fs.existsSync(process.env.PORTABLE_EXECUTABLE_DIR)) {
+        try {
+          const portableSettings = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json');
+          fs.writeFileSync(portableSettings, jsonStr, 'utf-8');
+        } catch (pe) {}
+      }
     } catch (err) {
-      console.error('Failed to save settings:', err.message);
+      console.error('[SettingsManager] Failed to save settings:', err.message);
     }
     return this.settings;
   }
 
+  set(newSettings = {}) {
+    return this.save(newSettings);
+  }
+
   get() {
+    return this.settings;
+  }
+
+  getSettingsFilePath() {
+    return SETTINGS_FILE;
+  }
+
+  getSettingsDir() {
+    return getCanonicalSettingsDir();
+  }
+
+  reset() {
+    this.settings = { ...DEFAULT_SETTINGS };
+    this.save({});
     return this.settings;
   }
 }

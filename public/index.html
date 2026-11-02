@@ -3,13 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.4.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.5.8 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Poppins:wght@500;700&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- DYNAMIC AMBIENT EFFECT CANVAS (MATRIX RAIN, AURORA, STARLIGHT, RGB WAVE) -->
+  <canvas id="ambientEffectCanvas" class="ambient-canvas"></canvas>
+
   <!-- TOP HEADER BAR -->
   <header class="topbar">
     <div class="brand">
@@ -20,17 +23,24 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.4.0</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.5.8</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
 
-    <!-- TOPBAR LINKS: OFFENE STREAM- & CHAT-TABS (CHROME / OPERA STYLE) -->
-    <div class="topbar-stream-tabs-bar" id="topbarChatTabsContainer" title="Offene Stream- &amp; Chat-Tabs">
-      <div class="topbar-stream-tabs-scroll" id="topbarChatTabs">
-        <!-- Dynamisch befüllt mit allen offenen Kanälen: 🌟 Alle, #crew_sun79, etc. -->
+    <!-- TOPBAR LINKS: OFFENE STREAM- & CHAT-TABS (OPERA GX BROWSER STYLE) -->
+    <div class="topbar-stream-tabs-bar" id="topbarChatTabsContainer" title="Offene Twitch Stream- &amp; Chat-Tabs">
+      <div class="topbar-opera-brand-icon" title="Twitch Live Tabs">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="#a855f7"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
       </div>
-      <button type="button" class="topbar-tab-add-btn" id="topbarAddChatTabBtn" title="Neuen Kanal / Chat als Tab hinzufügen (+)">
+      <div class="topbar-stream-tabs-scroll" id="topbarChatTabs">
+        <button type="button" class="topbar-tab-pill active" data-tab-channel="crew_sun79" title="crew_sun79 - Twitch">
+          <svg class="tab-twitch-icon" viewBox="0 0 24 24" width="13" height="13" fill="#ffffff"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
+          <span class="tab-text">crew_sun79 - Twitch</span>
+          <span class="topbar-tab-close-x" title="Tab schließen">✕</span>
+        </button>
+      </div>
+      <button type="button" class="topbar-tab-add-btn" id="topbarAddChatTabBtn" title="Neuen Twitch-Kanal als Tab öffnen (+)">
         +
       </button>
     </div>
@@ -58,37 +68,52 @@
   <div class="workspace" id="appWorkspace">
     <!-- LEFT SIDEBAR NAVIGATION -->
     <aside class="sidebar" id="appSidebar">
-      <!-- GRUPPE 1: STREAM & CHAT -->
-      <div class="sidebar-section-divider">STREAM &amp; CHAT</div>
-      <button class="nav-btn active" data-tab="tab-voice">
-        <span class="nav-icon">🗣️</span>
-        <span>Kanal &amp; TTS-Stimme</span>
+      <!-- GRUPPE 1: STREAM & ENTDECKEN -->
+      <div class="sidebar-section-divider">STREAM &amp; ENTDECKEN</div>
+      <button class="nav-btn" data-tab="tab-twitch-player" id="navBtnTwitchPlayer">
+        <span class="nav-icon">🎬</span>
+        <span>Twitch Live</span>
+        <span class="nav-badge-pill" style="background:#9146ff;color:#fff;font-weight:800;">NEU</span>
       </button>
-      <button class="nav-btn" data-tab="tab-activity">
-        <span class="nav-icon">⚡</span>
-        <span>Aktivitäts-Feed</span>
-        <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
+      <button class="nav-btn" data-tab="tab-categories" id="navBtnCategories">
+        <span class="nav-icon">🎮</span>
+        <span>Kategorien</span>
+        <span class="nav-badge-pill" style="background:#00f5d4;color:#042f2e;font-weight:800;">NEU</span>
       </button>
       <button class="nav-btn" data-tab="tab-followed">
         <span class="nav-icon">📺</span>
         <span>Gefolgte Kanäle</span>
         <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
       </button>
+      <button class="nav-btn" data-tab="tab-activity">
+        <span class="nav-icon">⚡</span>
+        <span>Aktivitäts-Feed</span>
+        <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
+      </button>
 
-      <!-- GRUPPE 2: AUDIO & SOUNDS -->
-      <div class="sidebar-section-divider">AUDIO &amp; SOUNDS</div>
+      <!-- GRUPPE 2: TTS & AUDIO -->
+      <div class="sidebar-section-divider">TTS &amp; AUDIO</div>
+      <button class="nav-btn active" data-tab="tab-voice">
+        <span class="nav-icon">🗣️</span>
+        <span>Kanal &amp; TTS-Stimme</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-voicechanger">
+        <span class="nav-icon">🎙️</span>
+        <span>Voice Changer</span>
+        <span class="nav-badge-pill" style="background:#00f5d4;color:#042f2e;font-weight:800;">DSP</span>
+      </button>
       <button class="nav-btn" data-tab="tab-soundboard">
         <span class="nav-icon">🔊</span>
         <span>Soundboard</span>
-        <span class="nav-badge-pill" style="background:var(--accent);color:#042f2e;">75+</span>
+        <span class="nav-badge-pill" style="background:#9146ff;color:#fff;font-weight:800;">100k+</span>
       </button>
       <button class="nav-btn" data-tab="tab-filters">
         <span class="nav-icon">🛡️</span>
         <span>Filter &amp; Sprachen</span>
       </button>
 
-      <!-- GRUPPE 3: OVERLAYS & OBS -->
-      <div class="sidebar-section-divider">OVERLAYS &amp; OBS</div>
+      <!-- GRUPPE 3: STREAMER SUITE -->
+      <div class="sidebar-section-divider">STREAMER SUITE</div>
       <button class="nav-btn" data-tab="tab-overlay">
         <span class="nav-icon">💬</span>
         <span>Chat-Overlay</span>
@@ -97,20 +122,17 @@
         <span class="nav-icon">🔔</span>
         <span>Bildschirm-Popups</span>
       </button>
-      <button class="nav-btn" data-tab="tab-obs">
-        <span class="nav-icon">🎬</span>
-        <span>OBS Studio</span>
+      <button class="nav-btn" data-tab="tab-bot">
+        <span class="nav-icon">🤖</span>
+        <span>Befehle &amp; Timer</span>
       </button>
-
-      <!-- GRUPPE 4: BOT & REGIE -->
-      <div class="sidebar-section-divider">BOT &amp; REGIE</div>
       <button class="nav-btn" data-tab="tab-moderation">
         <span class="nav-icon">🛡️</span>
         <span>Chat-Moderation</span>
       </button>
-      <button class="nav-btn" data-tab="tab-bot">
-        <span class="nav-icon">🤖</span>
-        <span>Befehle &amp; Timer</span>
+      <button class="nav-btn" data-tab="tab-obs">
+        <span class="nav-icon">🎬</span>
+        <span>OBS Studio</span>
       </button>
       <button class="nav-btn" data-tab="tab-streamer">
         <span class="nav-icon">🎛️</span>
@@ -118,15 +140,19 @@
       </button>
       <button class="nav-btn" data-tab="tab-stats">
         <span class="nav-icon">📊</span>
-        <span>Stream-Statistiken</span>
+        <span>Statistiken</span>
       </button>
       <button class="nav-btn" data-tab="tab-hotkeys">
         <span class="nav-icon">⌨️</span>
-        <span>In-Game Hotkeys</span>
+        <span>Hotkeys</span>
       </button>
 
-      <!-- GRUPPE 5: EINSTELLUNGEN -->
+      <!-- GRUPPE 4: EINSTELLUNGEN -->
       <div class="sidebar-section-divider">EINSTELLUNGEN</div>
+      <button class="nav-btn" data-tab="tab-appsettings">
+        <span class="nav-icon">⚙️</span>
+        <span>App &amp; System</span>
+      </button>
       <button class="nav-btn" data-tab="tab-appearance">
         <span class="nav-icon">🎨</span>
         <span>Design &amp; Themes</span>
@@ -135,10 +161,15 @@
         <span class="nav-icon">🔑</span>
         <span>Twitch-Profil</span>
       </button>
+      <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
+        <span class="nav-icon">📜</span>
+        <span>Changelog</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.5.8</span>
+      </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.4.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.5.8</span>
       </button>
 
       <div class="sidebar-footer">
@@ -154,6 +185,130 @@
 
     <!-- CENTER SETTINGS AREA -->
     <main class="settings-area">
+
+      <!-- TAB: TWITCH LIVE (GROSSER STREAM-PLAYER IM THEATER-STIL) -->
+      <section id="tab-twitch-player" class="tab-pane">
+        <!-- STREAMER IDENTITY & LIVE STATUS BAR (AUTHENTISCHES TWITCH-DESIGN) -->
+        <div class="twitch-hero-channel-bar" id="twitchHeroChannelBar">
+          <div class="twitch-streamer-avatar-wrap">
+            <img id="twitchPlayerAvatar" class="twitch-streamer-avatar" src="https://static-cdn.jtvnw.net/user-default-pictures-uv/75305d54-c7cc-40d1-bb60-aa1f23969527-profile_image-70x70.png" alt="Avatar" onerror="this.src='icon.png'">
+            <span class="twitch-streamer-live-dot" id="twitchPlayerLiveIndicator" title="Live"></span>
+          </div>
+          <div class="twitch-streamer-meta">
+            <div class="twitch-streamer-name-row">
+              <span class="twitch-streamer-name" id="twitchPlayerStreamerName">crew_sun79</span>
+              <span class="twitch-verified-badge" title="Verifizierter Twitch-Partner">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="#9146ff"><path fill-rule="evenodd" d="m8 0 2.2 1.8 2.8-.4 1 2.6 2.6 1.1-.5 2.8 1.9 2.1-1.9 2.1.5 2.8-2.6 1.1-1 2.6-2.8-.4L8 16l-2.2-1.8-2.8.4-1-2.6-2.6-1.1.5-2.8L0 8l1.9-2.1-.5-2.8 2.6-1.1 1-2.6 2.8.4L8 0zm2.7 5.3-3.7 3.7-1.7-1.7-1 1 2.7 2.7 4.7-4.7-1-1z"/></svg>
+              </span>
+              <span class="twitch-live-tag-pill" id="twitchPlayerLiveStatusPill">🔴 LIVE</span>
+              <span class="twitch-viewers-count-pill" id="twitchPlayerViewersBadge">👥 <span id="twitchPlayerViewersNum">17.130</span> Zuschauer</span>
+            </div>
+            <div class="twitch-stream-title" id="twitchPlayerStreamTitle">THE CREW: MOTORFEST • Tag 2 • Chill Stream</div>
+            <div class="twitch-stream-tags" id="twitchPlayerStreamTags">
+              <span class="twitch-cat-pill" id="twitchPlayerGameTag">🎮 The Crew: Motorfest</span>
+              <span class="twitch-sub-tag">Deutsch</span>
+              <span class="twitch-sub-tag">Gaming</span>
+            </div>
+          </div>
+          <div class="twitch-channel-quick-actions">
+            <button type="button" id="twitchTabPipBtn" class="btn secondary" title="Stream als schwebendes Fenster (Always-on-Top) öffnen">🪟 In PiP öffnen</button>
+            <button type="button" id="twitchTabReloadBtn" class="btn secondary" title="Stream neu laden falls er puffert">🔄 Stream neu laden</button>
+            <a id="twitchTabExternalLink" href="https://twitch.tv/crew_sun79" target="_blank" class="btn primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
+              Auf Twitch.tv öffnen
+            </a>
+          </div>
+        </div>
+
+        <!-- CHANNEL QUICK SWITCHER BAR -->
+        <div class="twitch-tab-control-bar">
+          <div class="twitch-channel-input-wrap">
+            <span class="twitch-glitch-badge">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="#9146ff"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
+            </span>
+            <input type="text" id="twitchPlayerChannelInput" placeholder="Kanalname eingeben (z.B. crew_sun79, MontanaBlack88)..." value="crew_sun79">
+            <button type="button" id="twitchPlayerLoadBtn" class="btn primary">Stream ansehen</button>
+          </div>
+          <div class="twitch-quick-streamers" id="twitchQuickStreamersBar">
+            <span class="hint" style="font-size:11px;font-weight:700;color:#94a3b8;align-self:center;margin-right:4px;">Beliebt:</span>
+            <button type="button" class="quick-ch-chip" data-channel="crew_sun79">#crew_sun79</button>
+            <button type="button" class="quick-ch-chip" data-channel="montanablack88">#MontanaBlack88</button>
+            <button type="button" class="quick-ch-chip" data-channel="letshugotv">#LetsHugoTV</button>
+            <button type="button" class="quick-ch-chip" data-channel="papaplatte">#Papaplatte</button>
+            <button type="button" class="quick-ch-chip" data-channel="filow">#Filow</button>
+            <button type="button" class="quick-ch-chip" data-channel="bastighg">#BastiGHG</button>
+            <button type="button" class="quick-ch-chip" data-channel="eliasn97">#Eliasn97</button>
+          </div>
+        </div>
+
+        <!-- FULL-STAGE BIG TWITCH STREAM PLAYER (OHNE DOPPELTEN CHAT LINKS) -->
+        <div class="twitch-stage-container" id="twitchStageContainer">
+          <div class="twitch-stage-player-box">
+            <iframe id="twitchTabMainPlayerIframe" allowfullscreen src="about:blank"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: TWITCH KATEGORIEN & ENTDECKEN -->
+      <section id="tab-categories" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🎮 Twitch Kategorien &amp; Entdecken</h2>
+            <p>Durchstöbere alle Twitch-Spiele und Kategorien mit offiziellen Covern, Live-Zuschauerzahlen und Schnell-Filter.</p>
+          </div>
+          <div class="pane-header-actions">
+            <button type="button" id="refreshCategoriesBtn" class="btn secondary">🔄 Aktualisieren</button>
+          </div>
+        </div>
+
+        <!-- SEARCH & GENRE FILTER BAR -->
+        <div class="card" style="margin-bottom:16px;padding:14px 18px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div style="position:relative;flex:1;min-width:260px;">
+              <input type="text" id="categoriesSearchInput" placeholder="🔍 Nach Kategorie oder Spiel suchen (z.B. Minecraft, GTA, Just Chatting)..." style="width:100%;padding:10px 14px 10px 36px;border-radius:10px;background:#131024;border:1px solid rgba(255,255,255,0.1);color:#fff;font-size:13px;">
+              <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:14px;opacity:0.6;">🔎</span>
+            </div>
+            <div class="category-sort-select">
+              <select id="categoriesSortSelect" style="padding:9px 12px;border-radius:8px;background:#18152e;border:1px solid rgba(255,255,255,0.12);color:#cbd5e1;font-size:12.5px;">
+                <option value="popular">🔥 Beliebteste zuerst</option>
+                <option value="viewers">👥 Meiste Zuschauer</option>
+                <option value="alpha">🔤 Alphabetisch (A-Z)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- GENRE CHIPS -->
+          <div class="chips-bar" id="categoriesGenreChips">
+            <button type="button" class="chip-filter active" data-genre="all">🌟 Alle</button>
+            <button type="button" class="chip-filter" data-genre="chat">💬 Just Chatting</button>
+            <button type="button" class="chip-filter" data-genre="shooter">🔫 Shooter &amp; Action</button>
+            <button type="button" class="chip-filter" data-genre="gaming">🎮 Survival &amp; Games</button>
+            <button type="button" class="chip-filter" data-genre="rpg">🏰 RPG &amp; MMO</button>
+            <button type="button" class="chip-filter" data-genre="sport">⚽ Sport</button>
+            <button type="button" class="chip-filter" data-genre="music">🎨 Kreativ &amp; Musik</button>
+          </div>
+        </div>
+
+        <!-- CATEGORIES GRID -->
+        <div class="categories-grid" id="categoriesGridContainer">
+          <div class="empty-hint" style="grid-column:1/-1;text-align:center;padding:40px;">
+            <p style="margin-top:10px;color:#94a3b8;">Lade Twitch-Kategorien...</p>
+          </div>
+        </div>
+
+        <!-- CATEGORY STREAMS MODAL -->
+        <div class="modal-overlay" id="categoryStreamsModal" style="display:none;">
+          <div class="modal-card wide-modal" style="max-width:920px;">
+            <div class="modal-header">
+              <h3 id="categoryModalTitle">📡 Live-Streams in dieser Kategorie</h3>
+              <button type="button" class="modal-close-btn" id="closeCategoryStreamsModalBtn">✕</button>
+            </div>
+            <div class="category-streams-list" id="categoryStreamsList" style="max-height:60vh;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:12px;">
+              <!-- Stream cards -->
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- TAB 1: KANAL, STIMME & AUDIO -->
       <section id="tab-voice" class="tab-pane active">
@@ -232,11 +387,12 @@
             <h3>🔊 Audio-Ausgang &amp; Ansage-Format</h3>
 
             <div class="form-group">
-              <label>Ausgabegerät (Lautsprecher / Headset / Virtual Cable)</label>
+              <label>Ausgabegerät für TTS (🎧 Dein Headset / Kopfhörer – <span style="color:#f59e0b;">NICHT Discord Cable!</span>)</label>
               <div class="row-gap">
                 <select id="audioDeviceSelect">
-                  <option value="default">Standard-Ausgabegerät (Windows)</option>
+                  <option value="default">🔊 Standard-Ausgabegerät (Windows / Headset)</option>
                 </select>
+              <p class="hint" style="color:#94a3b8;font-size:12px;margin-top:4px;">🔒 <strong>Discord-Schutz:</strong> Wähle hier dein Headset. Chat-Nachrichten werden nur privat für dich abgespielt und niemals an Discord gesendet.</p>
                 <button id="refreshAudioBtn" class="btn icon-btn" title="Audiogeräte neu suchen">🔄</button>
               </div>
             </div>
@@ -265,59 +421,33 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top: 14px;">
-          <!-- TRAY & WINDOWS AUTOSTART SETTINGS -->
-          <div class="card highlight-card">
-            <h3>🪟 Windows-Start &amp; Hintergrund-Verhalten (Tray)</h3>
-            <p class="hint">Lege fest, was beim Minimieren und Schließen passiert und ob die App beim PC-Start automatisch mitläuft:</p>
-            <div class="checks-grid">
-              <label>
-                <input type="checkbox" id="closeToTrayToggle" checked>
-                Beim Schließen (X) ins Tray minimieren
-              </label>
-              <label>
-                <input type="checkbox" id="minimizeToTrayToggle">
-                Beim Minimieren ins Tray verstecken
-              </label>
-              <label>
-                <input type="checkbox" id="autoStartWithWindowsToggle">
-                Mit Windows automatisch starten (Autostart)
-              </label>
-              <label>
-                <input type="checkbox" id="startMinimizedToggle">
-                Im Hintergrund minimiert starten
-              </label>
-            </div>
+        <!-- CHAT ADDONS & EMOTES SETTINGS -->
+        <div class="card highlight-card" style="margin-top: 14px;">
+          <h3>😀 Chat-Addons &amp; Emotes (7TV, BTTV, FFZ)</h3>
+          <p class="hint">Aktiviert beliebte Streamer-Emotes im Chat, im Overlay und in den On-Screen Popups:</p>
+          <div class="checks-grid">
+            <label>
+              <input type="checkbox" id="emotes7tvToggle" checked>
+              7TV Emotes anzeigen
+            </label>
+            <label>
+              <input type="checkbox" id="emotesBttvToggle" checked>
+              BetterTTV (BTTV) Emotes anzeigen
+            </label>
+            <label>
+              <input type="checkbox" id="emotesFfzToggle" checked>
+              FrankerFaceZ (FFZ) Emotes anzeigen
+            </label>
+            <label>
+              <input type="checkbox" id="filterEmoteSpamToggle">
+              Reinen Emote-Spam nicht vorlesen
+            </label>
           </div>
-
-          <!-- CHAT ADDONS & EMOTES SETTINGS -->
-          <div class="card highlight-card">
-            <h3>😀 Chat-Addons &amp; Emotes (7TV, BTTV, FFZ)</h3>
-            <p class="hint">Aktiviert beliebte Streamer-Emotes im Chat, im Overlay und in den On-Screen Popups:</p>
-            <div class="checks-grid">
-              <label>
-                <input type="checkbox" id="emotes7tvToggle" checked>
-                7TV Emotes anzeigen
-              </label>
-              <label>
-                <input type="checkbox" id="emotesBttvToggle" checked>
-                BetterTTV (BTTV) Emotes anzeigen
-              </label>
-              <label>
-                <input type="checkbox" id="emotesFfzToggle" checked>
-                FrankerFaceZ (FFZ) Emotes anzeigen
-              </label>
-              <label>
-                <input type="checkbox" id="filterEmoteSpamToggle">
-                Reinen Emote-Spam nicht vorlesen
-              </label>
-            </div>
-            <div class="form-group check-row" style="margin-top: 6px;">
-              <label>
-                <input type="checkbox" id="ttsActiveChannelOnlyToggle">
-                🔊 Nur den aktuell ausgewählten Kanal-Tab vorlesen
-              </label>
-            </div>
+          <div class="form-group check-row" style="margin-top: 6px;">
+            <label>
+              <input type="checkbox" id="ttsActiveChannelOnlyToggle">
+              🔊 Nur den aktuell ausgewählten Kanal-Tab vorlesen
+            </label>
           </div>
         </div>
 
@@ -407,8 +537,8 @@
       <section id="tab-soundboard" class="tab-pane">
         <div class="pane-header">
           <div>
-            <h2>🔊 Soundboard &amp; Chat-Soundeffekte</h2>
-            <p>Große Bibliothek mit 35+ Meme- &amp; Gaming-Sounds, automatische Chat-Triggers &amp; eigene Uploads.</p>
+            <h2>🌐 Online-Soundboard &amp; 100.000+ Internet-Sounds</h2>
+            <p>Riesige Bibliothek mit über 100.000 echten Sounds aus dem Internet – mit 1-Klick-Vorhören, Live-Play in Stream &amp; Discord und Chat-Befehlen.</p>
           </div>
           <div class="header-actions">
             <button type="button" id="btnStopAllSounds" class="btn danger">⏹️ Alle Sounds stoppen</button>
@@ -416,106 +546,413 @@
           </div>
         </div>
 
-        <!-- SOUNDBOARD CONTROLS & MASTER VOLUME -->
-        <div class="card highlight-card">
-          <div class="form-row-3">
-            <div class="form-group">
-              <div class="label-val">
-                <label>Soundboard Master-Lautstärke</label>
-                <span id="soundboardVolumeVal">80%</span>
-              </div>
-              <input type="range" id="soundboardVolumeSlider" min="0" max="100" value="80">
-            </div>
-            <div class="form-group">
-              <label>Globaler Cooldown (Sekunden)</label>
-              <input type="number" id="soundboardCooldownInput" min="1" max="30" value="4">
-            </div>
-            <div class="form-group">
-              <label>Wer darf Sound-Befehle im Chat auslösen?</label>
-              <select id="soundboardRoleSelect">
-                <option value="all" selected>Jeder im Chat</option>
-                <option value="subs_vips_mods">Nur Abonnenten, VIPs &amp; Mods</option>
-                <option value="mods_only">Nur Moderatoren &amp; Broadcaster</option>
-              </select>
-            </div>
-          </div>
-          <div class="checks-grid" style="margin-top: 4px;">
-            <label>
-              <input type="checkbox" id="soundboardChatTriggersToggle" checked>
-              Chat-Wörter lösen automatisch Sounds aus (z.B. !airhorn, !gg, !bruh, !fail, !coin)
-            </label>
-          </div>
+        <!-- SOUNDBOARD SUB-TABS: MEIN SOUNDBOARD VS. 100.000+ ONLINE BIBLIOTHEK -->
+        <div class="soundboard-mode-switcher">
+          <button type="button" class="sb-mode-btn active" id="sbModeOnlineBtn">
+            <span>🌐 100.000+ Online-Bibliothek</span>
+            <span class="sb-mode-count highlight">🔥 Internet-Sounds</span>
+          </button>
+          <button type="button" class="sb-mode-btn" id="sbModeLocalBtn">
+            <span>🔊 Mein lokales Board</span>
+            <span class="sb-mode-count" id="sbMySoundsCountBadge">35+ Tasten</span>
+          </button>
         </div>
 
-        <!-- DISCORD & SPRACHCHAT AUDIO-ROUTING -->
-        <div class="card" style="margin-bottom: 16px;">
-          <div class="card-title-row">
-            <div>
-              <h3>🎙️ Discord &amp; Sprachchat Audio-Routing</h3>
-              <p class="hint">Spiele Sounds gleichzeitig für dich und deine Freunde in Discord, Teamspeak oder OBS ab.</p>
-            </div>
-            <label class="toggle-switch">
-              <input type="checkbox" id="discordAudioRoutingToggle">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          
-          <div id="discordRoutingSettingsGroup" style="display: none; margin-top: 14px;">
-            <div class="form-row">
-              <div class="form-group" style="flex: 2;">
-                <label>Discord-Ausgabegerät (Virtuelles Audiokabel)</label>
-                <select id="discordAudioDeviceSelect">
-                  <option value="">Lade Audiogeräte...</option>
+        <!-- 1. MEIN SOUNDBOARD BEREICH -->
+        <div id="soundboardLocalContainer" style="display: none;">
+          <!-- SOUNDBOARD CONTROLS & MASTER VOLUME -->
+          <div class="card highlight-card">
+            <div class="form-row-3">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Soundboard Master-Lautstärke</label>
+                  <span id="soundboardVolumeVal">80%</span>
+                </div>
+                <input type="range" id="soundboardVolumeSlider" min="0" max="100" value="80">
+              </div>
+              <div class="form-group">
+                <label>Globaler Cooldown (Sekunden)</label>
+                <input type="number" id="soundboardCooldownInput" min="1" max="30" value="4">
+              </div>
+              <div class="form-group">
+                <label>Wer darf Sound-Befehle im Chat auslösen?</label>
+                <select id="soundboardRoleSelect">
+                  <option value="all" selected>Jeder im Chat</option>
+                  <option value="subs_vips_mods">Nur Abonnenten, VIPs &amp; Mods</option>
+                  <option value="mods_only">Nur Moderatoren &amp; Broadcaster</option>
                 </select>
-                <small class="hint">Wähle z.B. <b>CABLE Input (VB-Audio Virtual Cable)</b> oder <b>Voicemeeter VAIO</b>.</small>
               </div>
+            </div>
+            <div class="checks-grid" style="margin-top: 4px;">
+              <label>
+                <input type="checkbox" id="soundboardChatTriggersToggle" checked>
+                Chat-Wörter lösen automatisch Sounds aus (z.B. !airhorn, !gg, !bruh, !fail, !coin)
+              </label>
+            </div>
+          </div>
+
+          <!-- DISCORD & SPRACHCHAT AUDIO-ROUTING & HAUPTAUSGABE -->
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="form-row" style="margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 14px;">
               <div class="form-group" style="flex: 1;">
-                <label>Discord-Lautstärke: <span id="discordVolumeVal" class="val-badge">80%</span></label>
-                <input type="range" id="discordVolumeSlider" min="0" max="150" value="80" class="styled-range">
+                <label>🔊 Soundboard Haupt-Ausgabegerät (Kopfhörer / Lautsprecher)</label>
+                <div class="row-gap">
+                  <select id="soundboardAudioDeviceSelect">
+                    <option value="default">Standard-Ausgabegerät (Windows)</option>
+                  </select>
+                  <button type="button" id="refreshSoundboardAudioBtn" class="btn icon-btn" title="Audiogeräte neu suchen">🔄</button>
+                </div>
+                <small class="hint">Bestimmt, worüber du die Sounds hörst (z.B. dein Headset).</small>
               </div>
+            </div>
+
+            <div class="card-title-row">
+              <div>
+                <h3>🎙️ Discord &amp; Sprachchat Audio-Routing</h3>
+                <p class="hint">Spiele Sounds gleichzeitig für dich und deine Freunde in Discord, Teamspeak oder OBS ab.</p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="discordAudioRoutingToggle">
+                <span class="toggle-slider"></span>
+              </label>
             </div>
             
-            <div style="display: flex; gap: 10px; align-items: center; margin-top: 8px;">
-              <button type="button" id="btnTestDiscordAudio" class="btn secondary">
-                🎵 Test-Sound an Discord senden
-              </button>
-              <button type="button" id="btnRefreshAudioDevices" class="btn ghost" title="Geräteliste neu laden">
-                🔄 Geräte aktualisieren
-              </button>
+            <div id="discordRoutingSettingsGroup" style="display: none; margin-top: 14px;">
+              <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                  <label>Discord-Ausgabegerät (Virtuelles Audiokabel)</label>
+                  <select id="discordAudioDeviceSelect">
+                    <option value="">Lade Audiogeräte...</option>
+                  </select>
+                  <small class="hint">Wähle z.B. <b>CABLE Input (VB-Audio Virtual Cable)</b> oder <b>Voicemeeter VAIO</b>.</small>
+                </div>
+                <div class="form-group" style="flex: 1;">
+                  <label>Discord-Lautstärke: <span id="discordVolumeVal" class="val-badge">80%</span></label>
+                  <input type="range" id="discordVolumeSlider" min="0" max="150" value="80" class="styled-range">
+                </div>
+              </div>
+              
+              <div style="display: flex; gap: 10px; align-items: center; margin-top: 8px;">
+                <button type="button" id="btnTestDiscordAudio" class="btn secondary">
+                  🎵 Test-Sound an Discord senden
+                </button>
+                <button type="button" id="btnRefreshAudioDevices" class="btn ghost" title="Geräteliste neu laden">
+                  🔄 Geräte aktualisieren
+                </button>
+              </div>
+
+              <!-- STEP BY STEP DISCORD GUIDE -->
+              <div class="discord-guide-box" style="margin-top: 14px; background: rgba(88, 101, 242, 0.1); border: 1px solid rgba(88, 101, 242, 0.25); border-radius: 8px; padding: 12px 14px;">
+                <div style="font-weight: 700; color: #5865F2; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                  <span>💬 3-Schritte Anleitung für Discord</span>
+                </div>
+                <ol style="padding-left: 20px; font-size: 12.5px; color: #cbd5e1; line-height: 1.6;">
+                  <li>Wähle oben als Discord-Ausgabegerät <b>CABLE Input (VB-Audio Virtual Cable)</b>.</li>
+                  <li>Öffne <b>Discord</b> &rarr; <b>Benutzereinstellungen</b> &rarr; <b>Sprach- &amp; Videochat</b>.</li>
+                  <li>Stelle dein Eingabegerät in Discord auf <b>CABLE Output</b> (oder route dein Mikrofon + Virtual Cable in Voicemeeter). Deine Freunde im Call hören nun jeden Soundboard-Sound!</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+
+          <!-- SOUNDBOARD FILTER PILLS & SEARCH -->
+          <div class="card">
+            <div class="soundboard-toolbar">
+              <div class="subtab-bar" id="soundboardCategoryBar" style="margin-bottom:0;">
+                <button type="button" class="subtab-btn active" data-sound-cat="all">🌟 Alle (75+)</button>
+                <button type="button" class="subtab-btn" data-sound-cat="meme">🎭 Meme &amp; Viral</button>
+                <button type="button" class="subtab-btn" data-sound-cat="gaming">🎮 Gaming &amp; Retro</button>
+                <button type="button" class="subtab-btn" data-sound-cat="twitch">📺 Twitch Stream</button>
+                <button type="button" class="subtab-btn" data-sound-cat="anime">🌸 Anime &amp; Kawaii</button>
+                <button type="button" class="subtab-btn" data-sound-cat="sfx">✨ Sound-FX</button>
+                <button type="button" class="subtab-btn" data-sound-cat="custom">⭐ Eigene Sounds</button>
+              </div>
+              <input type="text" id="soundboardSearchInput" class="soundboard-search-input" placeholder="🔍 Sound oder Befehl suchen (z.B. !gg, airhorn, coin)...">
             </div>
 
-            <!-- STEP BY STEP DISCORD GUIDE -->
-            <div class="discord-guide-box" style="margin-top: 14px; background: rgba(88, 101, 242, 0.1); border: 1px solid rgba(88, 101, 242, 0.25); border-radius: 8px; padding: 12px 14px;">
-              <div style="font-weight: 700; color: #5865F2; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                <span>💬 3-Schritte Anleitung für Discord</span>
-              </div>
-              <ol style="padding-left: 20px; font-size: 12.5px; color: #cbd5e1; line-height: 1.6;">
-                <li>Wähle oben als Discord-Ausgabegerät <b>CABLE Input (VB-Audio Virtual Cable)</b>.</li>
-                <li>Öffne <b>Discord</b> &rarr; <b>Benutzereinstellungen</b> &rarr; <b>Sprach- &amp; Videochat</b>.</li>
-                <li>Stelle dein Eingabegerät in Discord auf <b>CABLE Output</b> (oder route dein Mikrofon + Virtual Cable in Voicemeeter). Deine Freunde im Call hören nun jeden Soundboard-Sound!</li>
-              </ol>
+            <!-- DYNAMIC SOUNDBOARD GRID -->
+            <div id="soundboardGrid" class="soundboard-grid">
+              <!-- Dynamically populated via JS -->
             </div>
           </div>
         </div>
 
-        <!-- SOUNDBOARD FILTER PILLS & SEARCH -->
-        <div class="card">
-          <div class="soundboard-toolbar">
-            <div class="subtab-bar" id="soundboardCategoryBar" style="margin-bottom:0;">
-              <button type="button" class="subtab-btn active" data-sound-cat="all">🌟 Alle (75+)</button>
-              <button type="button" class="subtab-btn" data-sound-cat="meme">🎭 Meme &amp; Viral</button>
-              <button type="button" class="subtab-btn" data-sound-cat="gaming">🎮 Gaming &amp; Retro</button>
-              <button type="button" class="subtab-btn" data-sound-cat="twitch">📺 Twitch Stream</button>
-              <button type="button" class="subtab-btn" data-sound-cat="anime">🌸 Anime &amp; Kawaii</button>
-              <button type="button" class="subtab-btn" data-sound-cat="sfx">✨ Sound-FX</button>
-              <button type="button" class="subtab-btn" data-sound-cat="custom">⭐ Eigene Sounds</button>
+        <!-- 2. ONLINE SOUND-BIBLIOTHEK (100.000+ SOUNDS AUS DEM INTERNET) -->
+        <div id="soundboardOnlineContainer" style="display: block;">
+          <div class="card highlight-card">
+            <div class="online-sb-header">
+              <div class="online-sb-search-row">
+                <div class="search-input-wrapper" style="flex:1;">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="onlineSoundSearchInput" class="online-search-input" placeholder="Über 100.000 Internet-Sounds durchsuchen (z.B. meme, metal pipe, bastighg, scream, discord, fart, anime, fortnite)...">
+                  <button type="button" id="onlineSearchClearBtn" class="search-clear-btn" style="display:none;" title="Suche leeren">✕</button>
+                </div>
+                <button type="button" id="btnOnlineSearchSubmit" class="btn primary">Suchen</button>
+              </div>
+
+              <!-- TRENDING CATEGORY PILLS -->
+              <div class="online-category-chips" id="onlineCategoryChips">
+                <button type="button" class="online-chip active" data-query="">🔥 Trends &amp; Viral</button>
+                <button type="button" class="online-chip" data-query="meme">😂 Memes</button>
+                <button type="button" class="online-chip" data-query="metal pipe">💥 Metal Pipe</button>
+                <button type="button" class="online-chip" data-query="minecraft">⛏️ Minecraft</button>
+                <button type="button" class="online-chip" data-query="gaming">🎮 Gaming</button>
+                <button type="button" class="online-chip" data-query="discord">💬 Discord</button>
+                <button type="button" class="online-chip" data-query="anime">🌸 Anime</button>
+                <button type="button" class="online-chip" data-query="scream">😱 Screams</button>
+                <button type="button" class="online-chip" data-query="fart">💨 Fart</button>
+                <button type="button" class="online-chip" data-query="basti">🎮 BastiGHG</button>
+              </div>
+
+              <div class="online-sb-status-row">
+                <div id="onlineSearchStatusText" class="online-status-hint">Lade Trending Sounds aus dem Internet...</div>
+                <div id="onlineSearchPageIndicator" class="online-page-indicator">Seite 1</div>
+              </div>
             </div>
-            <input type="text" id="soundboardSearchInput" class="soundboard-search-input" placeholder="🔍 Sound oder Befehl suchen (z.B. !gg, airhorn, coin)...">
           </div>
 
-          <!-- DYNAMIC SOUNDBOARD GRID -->
-          <div id="soundboardGrid" class="soundboard-grid">
-            <!-- Dynamically populated via JS -->
+          <!-- ONLINE SOUNDS GRID -->
+          <div class="card">
+            <div id="onlineSoundGrid" class="online-sound-grid">
+              <div class="loading-channels-hint">🌐 Lade Online-Sounds...</div>
+            </div>
+
+            <!-- PAGINATION CONTROLS -->
+            <div class="online-pagination-bar" id="onlinePaginationBar" style="display:none;">
+              <button type="button" id="btnOnlinePrevPage" class="btn secondary" disabled>⬅️ Vorherige Seite</button>
+              <button type="button" id="btnOnlineLoadMore" class="btn primary">📥 Mehr Sounds laden (+20)</button>
+              <button type="button" id="btnOnlineNextPage" class="btn secondary">Nächste Seite ➡️</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: REAL-TIME VOICE CHANGER & AUDIO-EFFEKTE -->
+      <section id="tab-voicechanger" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>🎙️ Echtzeit Voice Changer &amp; Audio-Effekte</h2>
+            <p>Verändere deine Stimme live mit 50+ Online-Stimmen, Feintuning &amp; Virtual-Cable-Routing für Discord, Teamspeak, In-Game &amp; OBS.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="btnToggleVoiceChangerMaster" class="btn primary voice-master-btn">🔴 Voice Changer: AUS</button>
+            <button type="button" id="btnVoiceTest5Sec" class="btn" style="background:#8b5cf6;color:#fff;font-weight:700;" title="Nimmt 4 Sekunden deine Stimme auf und spielt sie direkt mit dem gewählten Stimm-Effekt ab">🎙️ 5-Sek. Hörprobe (Aufnehmen &amp; Anhören)</button>
+            <button type="button" id="btnVoiceChangerBypass" class="btn secondary">🔇 Mic Stummschalten</button>
+          </div>
+        </div>
+
+        <!-- 1. AUDIO GERÄTE & DISCORD ROUTING BOX -->
+        <div class="card highlight-card">
+          <div class="card-title-row">
+            <div>
+              <h3>🎙️ Mikrofon &amp; Discord / Game Audio-Routing</h3>
+              <p class="hint">Wähle dein Mikrofon und route deine veränderte Stimme an Discord, Teamspeak und Spiele.</p>
+            </div>
+            <span class="stat-chip" id="vcStatusIndicatorChip">Bereit</span>
+          </div>
+
+          <!-- LIVE VU-METER PEGELE-ANZEIGE -->
+          <div class="vc-level-meter-wrap" id="vcLevelMeterWrap" style="margin-top: 14px; padding: 10px 14px; background: rgba(0,0,0,0.35); border-radius: 9px; border: 1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 5px; font-size: 11.5px;">
+              <span style="font-weight:700; color:#cbd5e1; display:flex; align-items:center; gap:6px;">
+                <span class="live-dot" id="vcMeterDot" style="width:7px;height:7px;background:#94a3b8;border-radius:50%;display:inline-block;"></span>
+                <span>🎙️ Mikrofon-Signal (Live):</span>
+              </span>
+              <span id="vcLevelMeterDb" style="color:#00f5d4; font-family:monospace; font-weight:700;">Bereit</span>
+            </div>
+            <div style="width:100%; height:7px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden;">
+              <div id="vcLevelMeterBar" style="width:0%; height:100%; background:linear-gradient(90deg, #10b981 0%, #00f5d4 60%, #f59e0b 85%, #ef4444 100%); transition:width 0.04s ease;"></div>
+            </div>
+          </div>
+
+          <div class="form-row-3" style="margin-top: 14px;">
+            <div class="form-group">
+              <label>🎤 Dein Mikrofon (Eingang)</label>
+              <select id="vcInputDeviceSelect">
+                <option value="default">Standard-Mikrofon (Windows)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>💬 Discord &amp; VoIP Ausgang (Virtuelles Kabel)</label>
+              <select id="vcOutputDeviceSelect">
+                <option value="">Lade Geräte...</option>
+              </select>
+              <small class="hint">Wähle <b>CABLE Input (VB-Audio Virtual Cable)</b>.</small>
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>🎧 Eigene Stimme abhören (Monitor)</label>
+                <label class="toggle-switch small">
+                  <input type="checkbox" id="vcMonitorToggle">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <select id="vcMonitorDeviceSelect">
+                <option value="default">Kopfhörer (Standard)</option>
+              </select>
+              <div class="row-gap" style="margin-top: 6px;">
+                <input type="range" id="vcMonitorVolSlider" min="0" max="150" value="80" class="styled-range">
+                <span id="vcMonitorVolVal" class="val-badge">80%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- DISCORD 3-STEP GUIDE -->
+          <div class="discord-guide-box" style="margin-top: 14px; background: rgba(88, 101, 242, 0.1); border: 1px solid rgba(88, 101, 242, 0.25); border-radius: 8px; padding: 12px 14px;">
+            <div style="font-weight: 700; color: #5865F2; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+              <span>💬 In 3 Schritten in Discord &amp; Spielen nutzen:</span>
+            </div>
+            <ol style="padding-left: 20px; font-size: 12.5px; color: #cbd5e1; line-height: 1.6;">
+              <li>Wähle oben als <b>Discord &amp; VoIP Ausgang</b> dein <b>CABLE Input (VB-Audio Virtual Cable)</b>.</li>
+              <li>Öffne <b>Discord</b> &rarr; <b>Einstellungen</b> &rarr; <b>Sprach- &amp; Videochat</b>.</li>
+              <li>Stelle dort dein <b>Eingabegerät (Mikrofon)</b> auf <b>CABLE Output</b>. Deine Freunde im Call hören sofort deine veränderte Stimme!</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- 2. SUB-TABS: PRESETS VS. ONLINE-BIBLIOTHEK VS. CUSTOM FX -->
+        <div class="soundboard-mode-switcher" style="margin-top: 16px;">
+          <button type="button" class="sb-mode-btn active" id="vcModePresetsBtn">
+            <span>⚡ Schnellauswahl (50+ Stimmen)</span>
+            <span class="sb-mode-count highlight">Alle Kategorien</span>
+          </button>
+          <button type="button" class="sb-mode-btn" id="vcModeOnlineBtn">
+            <span>🌐 Online-Bibliothek</span>
+            <span class="sb-mode-count highlight">Internet-Voices</span>
+          </button>
+          <button type="button" class="sb-mode-btn" id="vcModeCustomBtn">
+            <span>🎛️ Eigene Stimme basteln (Custom FX)</span>
+            <span class="sb-mode-count">Live-Regler</span>
+          </button>
+        </div>
+
+        <!-- VIEW 1: PRESETS & VOICES LIST -->
+        <div id="vcPresetsView">
+          <div class="card">
+            <!-- CATEGORY CHIPS -->
+            <div class="online-category-chips" id="vcCategoryChips" style="margin-bottom: 12px;">
+              <button type="button" class="online-chip active" data-cat="all">🔥 Alle Stimmen</button>
+              <button type="button" class="online-chip" data-cat="gaming">🎮 Gaming &amp; Streamer</button>
+              <button type="button" class="online-chip" data-cat="memes">😂 Memes &amp; Fun</button>
+              <button type="button" class="online-chip" data-cat="monsters">👹 Monster &amp; Scary</button>
+              <button type="button" class="online-chip" data-cat="scifi">🤖 Sci-Fi &amp; Cyborg</button>
+              <button type="button" class="online-chip" data-cat="anime">🌸 Anime &amp; Kawaii</button>
+              <button type="button" class="online-chip" data-cat="music">🎵 Autotune &amp; Radio</button>
+            </div>
+
+            <!-- SEARCH -->
+            <div class="online-sb-search-row" style="margin-bottom: 14px;">
+              <div class="search-input-wrapper" style="flex:1;">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="vcSearchInput" class="online-search-input" placeholder="Stimme suchen (z. B. BastiGHG, Chipmunk, Demon, Terminator, Autotune, Radio)...">
+              </div>
+            </div>
+
+            <!-- GRID -->
+            <div class="voice-changer-grid" id="vcPresetsGrid">
+              <div class="loading-channels-hint">Lade Stimmen...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 2: CUSTOM FX TUNER -->
+        <div id="vcCustomView" style="display: none;">
+          <div class="card">
+            <div class="card-title-row">
+              <div>
+                <h3>🎛️ Live-Stimmen-Labor (DSP Audio-Prozessor)</h3>
+                <p class="hint">Passe Pitch, Formanten, Vocoder, Verzerrung, Hall und EQ frei in Echtzeit an.</p>
+              </div>
+              <button type="button" id="btnSaveCustomVoicePreset" class="btn primary">💾 Als eigenes Preset speichern</button>
+            </div>
+
+            <div class="custom-fx-grid" style="margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;">
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🎵 Tonhöhe (Pitch Shift)</label>
+                  <span id="vcValPitch" class="val-badge">0 Halbtöne</span>
+                </div>
+                <input type="range" id="vcSliderPitch" min="-12" max="12" step="0.5" value="0" class="styled-range">
+                <small class="hint">-12 = Tiefer Dämon / Monster | +12 = Helium / Chipmunk</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🗣️ Formant / Vokaltrakt-Resonanz</label>
+                  <span id="vcValFormant" class="val-badge">0%</span>
+                </div>
+                <input type="range" id="vcSliderFormant" min="-100" max="100" step="5" value="0" class="styled-range">
+                <small class="hint">Minus = Tiefe Brustresonanz | Plus = Anime Girl Kehlkopf</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🤖 Roboter / Vocoder (Ring-Modulator)</label>
+                  <span id="vcValRobot" class="val-badge">0%</span>
+                </div>
+                <input type="range" id="vcSliderRobot" min="0" max="100" step="1" value="0" class="styled-range">
+                <small class="hint">Cyborg-, Dalek- und Transformers-Metallschwingung.</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🔥 Verzerrung / Overdrive</label>
+                  <span id="vcValDistortion" class="val-badge">0%</span>
+                </div>
+                <input type="range" id="vcSliderDistortion" min="0" max="100" step="1" value="0" class="styled-range">
+                <small class="hint">Megaphon, Rock-Röhrenverstärker &amp; Funk-Kratzen.</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🏰 Hall (Reverb)</label>
+                  <span id="vcValReverb" class="val-badge">0%</span>
+                </div>
+                <input type="range" id="vcSliderReverb" min="0" max="100" step="1" value="0" class="styled-range">
+                <small class="hint">Kathedrale, Höhle, Arena &amp; Geister-Echo.</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>📢 Echo / Delay</label>
+                  <span id="vcValEcho" class="val-badge">0%</span>
+                </div>
+                <input type="range" id="vcSliderEcho" min="0" max="100" step="1" value="0" class="styled-range">
+                <small class="hint">Wiederholendes Echo mit Tempofilter.</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🛡️ Rauschfilter (Noise Gate)</label>
+                  <span id="vcValNoiseGate" class="val-badge">-45 dB</span>
+                </div>
+                <input type="range" id="vcSliderNoiseGate" min="-65" max="-20" step="1" value="-45" class="styled-range">
+                <small class="hint">Schneidet Hintergrundrauschen und Atmen stumm.</small>
+              </div>
+
+              <div class="form-group">
+                <div class="label-val">
+                  <label>🎚️ 3-Band Equalizer</label>
+                  <span id="vcValEq" class="val-badge">0 / 0 / 0 dB</span>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <div style="flex:1;">
+                    <small>Bass</small>
+                    <input type="range" id="vcSliderEqBass" min="-12" max="12" step="1" value="0" class="styled-range">
+                  </div>
+                  <div style="flex:1;">
+                    <small>Mitten</small>
+                    <input type="range" id="vcSliderEqMid" min="-12" max="12" step="1" value="0" class="styled-range">
+                  </div>
+                  <div style="flex:1;">
+                    <small>Höhen</small>
+                    <input type="range" id="vcSliderEqTreble" min="-12" max="12" step="1" value="0" class="styled-range">
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1194,10 +1631,16 @@
         <div id="botSubtabCommands" class="bot-subtab-pane">
           <div class="card">
             <div class="card-title-row">
-              <h3>💬 Eigene Chat-Befehle</h3>
-              <span class="hint">Variablen: <code>{user}</code>, <code>{channel}</code>, <code>{uptime}</code>, <code>{game}</code>, <code>{title}</code></span>
+              <div>
+                <h3>💬 Eigene Chat-Befehle</h3>
+                <p class="hint">Antwortet automatisch im Twitch-Chat &amp; liest optional per TTS vor. Variablen: <code>{user}</code>, <code>{channel}</code>, <code>{uptime}</code>, <code>{game}</code>, <code>{title}</code></p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="botCommandSearchInput" placeholder="🔍 Befehle filtern..." style="padding:6px 12px;border-radius:8px;background:#131024;border:1px solid rgba(255,255,255,0.1);color:#fff;font-size:12px;width:180px;">
+                <button type="button" id="btnAddBotCommandQuickBtn" class="btn primary btn-sm">➕ Neuer Befehl</button>
+              </div>
             </div>
-            <div id="botCommandsList" class="leaderboard-list">
+            <div id="botCommandsList" class="bot-cards-grid">
               <!-- Dynamically rendered -->
             </div>
           </div>
@@ -1207,10 +1650,15 @@
         <div id="botSubtabTimers" class="bot-subtab-pane" style="display:none;">
           <div class="card">
             <div class="card-title-row">
-              <h3>⏱️ Automatische Intervall-Nachrichten</h3>
-              <p class="hint">Postet automatisch z.B. alle 15 oder 30 Minuten, falls der Chat aktiv ist.</p>
+              <div>
+                <h3>⏱️ Automatische Intervall-Nachrichten</h3>
+                <p class="hint">Sendet regelmäßige Erinnerungen (z.B. alle 15 oder 30 Min.) an den Chat, wenn genügend Nachrichten geschrieben wurden.</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="btnAddBotTimerQuickBtn" class="btn primary btn-sm">⏱️ Neuer Timer</button>
+              </div>
             </div>
-            <div id="botTimersList" class="leaderboard-list">
+            <div id="botTimersList" class="bot-cards-grid">
               <!-- Dynamically rendered -->
             </div>
           </div>
@@ -1828,6 +2276,133 @@
         </div>
       </section>
 
+      <!-- TAB: PROGRAMM- & SYSTEM-EINSTELLUNGEN -->
+      <section id="tab-appsettings" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>⚙️ Programm- &amp; System-Einstellungen</h2>
+            <p>Windows-Start, Tray-Verhalten, Backup &amp; Migration deiner Einstellungen, Fenster-Layout und automatische Updates.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="btnAppResetDefaults" class="btn danger">🔄 Auf Werkseinstellungen zurücksetzen</button>
+          </div>
+        </div>
+
+        <!-- 1. WINDOWS-START & TRAY-VERHALTEN -->
+        <div class="card highlight-card">
+          <div class="card-title-row">
+            <div>
+              <h3>🪟 Windows-Start &amp; Hintergrund-Verhalten (Tray)</h3>
+              <p class="hint">Lege fest, was beim Minimieren und Schließen passiert und ob die App beim PC-Start automatisch mitläuft:</p>
+            </div>
+            <span class="stat-chip" style="background:rgba(88,101,242,0.15);color:#818cf8;border-color:rgba(88,101,242,0.3);">Windows Integration</span>
+          </div>
+
+          <div class="checks-grid" style="margin-top: 14px;">
+            <label>
+              <input type="checkbox" id="closeToTrayToggle" checked>
+              Beim Schließen (X) ins Tray minimieren
+            </label>
+            <label>
+              <input type="checkbox" id="minimizeToTrayToggle">
+              Beim Minimieren ins Tray verstecken
+            </label>
+            <label>
+              <input type="checkbox" id="autoStartWithWindowsToggle">
+              Mit Windows automatisch starten (Autostart)
+            </label>
+            <label>
+              <input type="checkbox" id="startMinimizedToggle">
+              Im Hintergrund minimiert starten
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 14px;">
+          <!-- 2. EINSTELLUNGEN-SPEICHERORT, MIGRATION & BACKUP -->
+          <div class="card highlight-card">
+            <h3>💾 Einstellungen-Speicherort &amp; Backup</h3>
+            <p class="hint">Deine Einstellungen werden dauerhaft in deinem Windows-Benutzerprofil gespeichert und bei jedem Update automatisch übernommen.</p>
+
+            <div style="background: rgba(10, 13, 22, 0.7); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; margin: 12px 0; font-family: monospace; font-size: 11.5px; word-break: break-all; color: #a5b4fc;" id="appSettingsPathDisplay">
+              %APPDATA%\StreamPulse Studio\settings.json
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <button type="button" id="btnOpenSettingsFolder" class="btn secondary" style="width: 100%;">
+                📂 Einstellungen-Ordner im Windows Explorer öffnen
+              </button>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" id="btnExportSettingsBackup" class="btn ghost" style="flex: 1;">
+                  💾 Backup exportieren (JSON)
+                </button>
+                <button type="button" id="btnImportSettingsBackup" class="btn ghost" style="flex: 1;">
+                  📥 Backup importieren
+                </button>
+              </div>
+              <input type="file" id="settingsBackupFileInput" accept=".json" style="display: none;">
+            </div>
+          </div>
+
+          <!-- 3. AUTOMATISCHE UPDATES & VERSION -->
+          <div class="card highlight-card">
+            <div class="card-title-row">
+              <div>
+                <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
+                <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
+              </div>
+              <span class="v-badge" style="cursor:default;">v3.5.8</span>
+            </div>
+
+            <div class="form-group check-row" style="margin-top: 14px;">
+              <label>
+                <input type="checkbox" id="autoCheckUpdatesToggle" checked>
+                Automatisch beim Programmstart nach Updates suchen
+              </label>
+            </div>
+
+            <div style="margin-top: 14px; display: flex; gap: 10px; align-items: center;">
+              <button type="button" id="btnCheckAppUpdateNow" class="btn primary">
+                🔍 Jetzt nach Updates suchen
+              </button>
+              <button type="button" id="btnOpenUpdateWizard" class="btn secondary">
+                🚀 Update-Fenster öffnen
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. BENUTZEROBERFLÄCHE & LAYOUT-GRÖSSEN -->
+        <div class="card" style="margin-top: 14px;">
+          <h3>📐 Benutzeroberfläche &amp; Fenster-Layout</h3>
+          <p class="hint">Passe die Standard-Breiten der Seitenleiste und des Chat-Panels an oder setze sie mit einem Klick zurück.</p>
+
+          <div class="form-row-2" style="margin-top: 14px;">
+            <div class="form-group">
+              <div class="label-val">
+                <label>Seitenleisten-Breite</label>
+                <span id="appSidebarWidthVal" class="val-badge">235 px</span>
+              </div>
+              <input type="range" id="appSidebarWidthSlider" min="170" max="360" value="235" class="styled-range">
+              <button type="button" id="btnResetSidebarWidth" class="btn ghost small" style="margin-top: 6px;">
+                ↺ Standard (235 px)
+              </button>
+            </div>
+
+            <div class="form-group">
+              <div class="label-val">
+                <label>Live-Chat-Panel-Breite</label>
+                <span id="appChatWidthVal" class="val-badge">380 px</span>
+              </div>
+              <input type="range" id="appChatWidthSlider" min="280" max="620" value="380" class="styled-range">
+              <button type="button" id="btnResetChatWidth" class="btn ghost small" style="margin-top: 6px;">
+                ↺ Standard (380 px)
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 6: APP-DESIGN & THEMES STUDIO -->
       <section id="tab-appearance" class="tab-pane">
         <div class="pane-header">
@@ -1908,6 +2483,38 @@
               <div class="theme-info">
                 <strong>80s Synthwave</strong>
                 <span>Retro Neon Magenta &amp; Sonnengelb</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="crimson_demon">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #0a0406 40%, #ef4444 40%, #ef4444 70%, #ff0055 70%);"></div>
+              <div class="theme-info">
+                <strong>Crimson Demon</strong>
+                <span>Obsidian-Carbon &amp; Blutrot</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="matrix_hacker">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #020904 40%, #00ff66 40%, #00ff66 70%, #00ffcc 70%);"></div>
+              <div class="theme-info">
+                <strong>Matrix Terminal</strong>
+                <span>Hacker Phosphor-Grün &amp; Cyber-Code</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="galaxy_nebula">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #080614 40%, #a855f7 40%, #a855f7 70%, #38bdf8 70%);"></div>
+              <div class="theme-info">
+                <strong>Galaxy Nebula</strong>
+                <span>Deep Cosmos Violett &amp; Sternenstaub</span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme-id="gameboy_nostalgia">
+              <div class="theme-color-preview" style="background: linear-gradient(135deg, #0f380f 40%, #8bac0f 40%, #8bac0f 70%, #9bbc0f 70%);"></div>
+              <div class="theme-info">
+                <strong>GameBoy 90s</strong>
+                <span>Klassisches Pixel Retro-Grün</span>
               </div>
             </button>
           </div>
@@ -2000,13 +2607,36 @@
                 </select>
               </div>
               <div class="form-group">
-                <label>Hintergrund-Muster (Wallpaper)</label>
+                <label>Hintergrund-Muster &amp; Live-Animationen</label>
                 <select id="appBgPatternSelect">
                   <option value="mesh">🌈 Aurora Mesh-Glow (Sanfte Farbverläufe)</option>
-                  <option value="grid">⚡ Cyber Grid (High-Tech Gitter)</option>
-                  <option value="dots">⏺ Subtle Dots (Punkte-Muster)</option>
-                  <option value="solid">⬛ Clean Solid (Einfarbig ohne Muster)</option>
+                  <option value="matrix_rain">🟢 Cyber Matrix Code-Regen (Animierter Live-Code)</option>
+                  <option value="cyber_aurora">🌌 Breathing Neon Aurora (Pulsierender Farbnebel)</option>
+                  <option value="starlight_particles">✨ Twitch Galaxy Stardust (Schwebende Sterne)</option>
+                  <option value="rgb_gaming_pulse">🌈 RGB Gaming Wave (Pulsierende Regenbogen-Welle)</option>
+                  <option value="grid">⚡ Cyber Grid (High-Tech 3D Gitter)</option>
+                  <option value="dots">⏺ Subtle Modern Dots (Punkte-Muster)</option>
+                  <option value="solid">⬛ Clean Solid (Einfarbig für max. FPS)</option>
                 </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Animations-Geschwindigkeit &amp; Physics</label>
+                <select id="appAnimSpeedSelect">
+                  <option value="ultra_smooth" selected>⚡ Ultra-Smooth (144Hz Butterweich)</option>
+                  <option value="cyber_snappy">🚀 Cyber-Snappy (Knackig &amp; Zackig)</option>
+                  <option value="minimal">🍃 Minimal (Dezent &amp; Ruhig)</option>
+                  <option value="off">🚫 Deaktiviert (Sofortiger Wechsel für Low-End)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <div class="label-val">
+                  <label>Frosted Glass Blur-Stärke</label>
+                  <span id="appGlassBlurVal">16 px</span>
+                </div>
+                <input type="range" id="appGlassBlurSlider" min="0" max="30" value="16">
               </div>
             </div>
 
@@ -2020,10 +2650,10 @@
               </div>
               <div class="form-group">
                 <div class="label-val">
-                  <label>Neon-Glow / Lichteffekte</label>
+                  <label>Neon-Glow / Lichteffekt-Stärke</label>
                   <span id="appGlowStrengthVal">16 px</span>
                 </div>
-                <input type="range" id="appGlowStrengthSlider" min="0" max="32" value="16">
+                <input type="range" id="appGlowStrengthSlider" min="0" max="40" value="16">
               </div>
             </div>
 
@@ -2036,10 +2666,18 @@
                   <option value="relaxed">Großzügig (Größere Schaltflächen)</option>
                 </select>
               </div>
-              <div class="form-group check-row" style="margin-top:22px;">
-                <label>
+              <div class="form-group" style="display:flex;flex-direction:column;gap:10px;justify-content:center;">
+                <label class="check-row" style="margin:0;">
                   <input type="checkbox" id="appGlassEffectToggle" checked>
                   Glassmorphism / Frost-Effekt aktivieren
+                </label>
+                <label class="check-row" style="margin:0;">
+                  <input type="checkbox" id="appUiSoundsToggle" checked>
+                  🔊 UI-Sounds &amp; Cyber-Klicks aktivieren
+                </label>
+                <label class="check-row" style="margin:0;">
+                  <input type="checkbox" id="appRgbBorderToggle">
+                  🌈 RGB Rainbow Edge Glow (Rotierende Gaming-Lichtkanten)
                 </label>
               </div>
             </div>
@@ -2074,10 +2712,91 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.4.0 -->
+          <!-- RELEASE v3.5.8 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.4.0 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.5.8 (Aktuell)</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🎬 Twitch Live Grand Theater, Authentischer Twitch-Chat &amp; Next-Gen Design &amp; Ambient Effekte</h3>
+            <ul class="changelog-list">
+              <li>🎬 <strong>Twitch Live Theater-Bühne:</strong> Doppelter Chat links komplett entfernt – der Videoplayer nutzt jetzt die volle Bühne mit authentischem Streamer-Header, Live-Dot, Partner-Verifizierung und Live-Zuschaueranzeige.</li>
+              <li>💬 <strong>Authentischer Twitch-Chat:</strong> Unser nativer Chat rechts wurde komplett im echten Twitch-Design neu aufgebaut – inline Nachrichtenfluss, Streamer- &amp; Mod-Badges (⚔️, 💎, ⭐, 👑), farbige Usernamen mit Klick-Erwähnung (@user), schwebende Mod-Leiste und "Chat pausiert"-Hinweis beim Scrollen.</li>
+              <li>😀 <strong>Twitch Emote-Picker Popover:</strong> Schneller Emote-Wähler direkt über der Eingabezeile für beliebte Twitch- &amp; BTTV-Emotes (PogChamp, KEKW, Kappa, PepeLaugh, MonkaW etc.).</li>
+              <li>🎨 <strong>4 Neue Themes:</strong> Crimson Demon (Obsidian &amp; Blutrot), Matrix Terminal (Phosphor-Grün), Galaxy Nebula (Cosmic Violett) und GameBoy 90s (Pixel-Grün).</li>
+              <li>✨ <strong>Live-Hintergrundanimationen ("Cooles Zeug"):</strong> Matrix Code-Rain, Breathing Neon Aurora, Twitch Galaxy Stardust und RGB Gaming Pulse direkt im Hintergrund.</li>
+              <li>🔊 <strong>Cyber UI-Audio:</strong> Dezente high-tech Klick- &amp; Feedback-Sounds für Klicks, Tab-Wechsel und Chat-Aktionen.</li>
+              <li>🎙️ <strong>Doppler Voice Changer Engine 2.0:</strong> Glasklare Tonhöhenmodulation ohne Störgeräusche dank echtem Doppler-Crossfade und 150ms-Studio Noise Gate gegen jegliches Mikrofon-Rauschen.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.7 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.7</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🎬 Twitch Live Theater-Player, Kategorien &amp; Entdecken, Bot &amp; Timer 2.0 &amp; Custom Silent-Setup</h3>
+            <ul class="changelog-list">
+              <li>🎬 <strong>Neuer Tab "Twitch Live":</strong> Vollwertiges Twitch-Streaming mit großem Player in der Mitte und integriertem Chat links (oder Vollbild-Theater-Modus).</li>
+              <li>🎮 <strong>Neuer Tab "Kategorien &amp; Entdecken":</strong> Durchstöbere alle Twitch-Spiele mit originalen Cover-Arts, Live-Zuschauern, Suchleiste und Genre-Filtern.</li>
+              <li>🤖 <strong>Bot-Befehle &amp; Auto-Timer 2.0:</strong> Moderne Kartenansicht, An/Aus-Schalter pro Befehl, Sofort-Testfunktion (▶ Testen / ▶ Senden) und Bearbeiten-Modals.</li>
+              <li>🌐 <strong>Opera GX Topbar-Tabs:</strong> Echtes Browser-Tab-Design mit Twitch-Glitch-Icon, Schließen-Kreuz und Wegfall von störenden "Alle Chats".</li>
+              <li>📦 <strong>Custom One-Click Installer:</strong> Kein veraltetes Windows-Installationsdialogfeld mehr – Updates installieren sich per Klick lautlos im Hintergrund.</li>
+              <li>🎙️ <strong>Voice Changer DSP Polish:</strong> Peak-Detection Noise Gate gegen jegliches Mikrofon-Rauschen und kristallklare Gaming-Stimmprofile (BastiGHG, Micky Maus, Roboter).</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.6 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.6</div>
+              <span class="changelog-date">2. November 2026</span>
+            </div>
+            <h3>🎙️ Voice Changer V3 (Auto-Monitor, VU-Meter &amp; 5s Test), In-App Stream über Chat &amp; 1-Klick Radar Tabs</h3>
+            <ul class="changelog-list">
+              <li>🎙️ <strong>Voice Changer V3 Engine:</strong> Automatisches Abhören (Headphone-Monitoring) beim Aktivieren von Stimmen oder Starten des Masters, Vorverstärker-Stufe für kristallklare Lautstärke, Live-VU-Meter mit Dezibel-Anzeige und 5-Sekunden Testaufnahme (Aufnehmen &amp; direkt mit Stimmeffekt anhören).</li>
+              <li>📺 <strong>In-App Twitch-Stream über dem Live-Chat:</strong> Beim Wechseln in einen Kanal-Tab öffnet sich der Stream-Player automatisch direkt über dem Chat mit Schnellzugriff auf 🪟 PiP (schwebendes Fenster), 🔇 Mute, 🔄 Reload und ✕ Schließen.</li>
+              <li>⚡ <strong>Radar 1-Klick Tab-Öffnung:</strong> Klick auf einen Streamer in den Gefolgten Kanälen öffnet sofort einen neuen Chat-Tab und startet dessen Stream direkt in der App.</li>
+              <li>🛡️ <strong>Robuste Electron-Permissions:</strong> Zuverlässige Mikrofon-Freigabe auch bei persister Partition ('persist:twitch_user').</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.5 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.5</div>
+              <span class="changelog-date">1. November 2026</span>
+            </div>
+            <h3>🎛️ Ultra-Low-Latency DSP Pitch Engine 2.1, Live Device-Switch &amp; Radar 1-Klick-Chat</h3>
+            <ul class="changelog-list">
+              <li>💎 <strong>Sub-Sample Granular Pitch Engine 2.1:</strong> Lineare Sub-Sample-Interpolation eliminiert jegliches metallisches Rascheln und Klirren bei extremen Halbtönen (-12 bis +12). Puffergröße auf 1024 Blöcke optimiert (~21ms Reaktionszeit) für absolut latenzfreies, natürliches Sprechen.</li>
+              <li>⚡ <strong>Live-Audiogeräte-Umschaltung:</strong> Mikrofon- und Monitor-Ausgänge wechseln nun sofort im laufenden Betrieb, ohne Neustart des Voice Changers.</li>
+              <li>💬 <strong>Radar 1-Klick-Chat-Verbindung:</strong> Klick auf "Verbinden" in den Streamer-Karten verknüpft sofort den Chat und fokussiert den Reiter.</li>
+              <li>⏹️ <strong>Soundboard Stopp-Perfektion:</strong> Reibungslose visuelle Rückmeldung bei manuellem Stopp oder Notfall-Stopp (F8).</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.5.4 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.5.4</div>
+              <span class="changelog-date">31. Oktober 2026</span>
+            </div>
+            <h3>🛡️ Discord-Leak-Schutz, Voice Changer DSP 2.0 (Granular Pitch Shift) &amp; Soundboard Stopp</h3>
+            <ul class="changelog-list">
+              <li>🔒 <strong>Discord-Leak-Schutz:</strong> Chat-TTS wird niemals mehr über das Discord-Kabel übertragen. Selbst bei versehentlich identischer Geräteauswahl schützt ein automatischer Interceptor davor, dass Freunde im Discord-Call Twitch-Nachrichten hören.</li>
+              <li>🎙️ <strong>Voice Changer 2.0 &amp; Feedback-Schutz:</strong> Echter Granular Pitch Shifter (-12 bis +12 Halbtöne), getrenntes Abhören ohne Latenz und Feedback-Schutz verhindern das Aufschaukeln ("immer lauter werden"). Alle 50+ Stimmen laden sofort und ohne leere Zustände.</li>
+              <li>⏹️ <strong>Soundboard 1-Klick-Stopp:</strong> Laufende Sounds können jederzeit durch erneutes Anklicken der Sound-Karte oder über den F8 Notfall-Stopp gestoppt werden.</li>
+              <li>📑 <strong>Tabs &amp; Multi-Channel Stabilität:</strong> Zuverlässiges Öffnen und Wechseln zwischen Kanälen und Sidebar-Tabs.</li>
+              <li>📜 <strong>Changelog-Tab:</strong> Vollständige Update-Historie nun direkt im Hauptmenü erreichbar.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.4.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.4.0</div>
               <span class="changelog-date">31. Oktober 2026</span>
             </div>
             <h3>🚀 Neues Custom Update-Center, Auto-Installer Fix, Topbar Stream-Tabs &amp; Discord Soundboard</h3>
@@ -2211,12 +2930,12 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.4.0</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.5.8</span>
               </div>
-              <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 75+ Soundboard &amp; Live-Regie.</p>
+              <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
                 <span class="info-tag-pill" id="infoAppStatusBadge">✅ Auf dem neuesten Stand</span>
-                <span class="info-tag-pill">🔊 75+ Real Soundboard</span>
+                <span class="info-tag-pill">🌐 100.000+ Online-Sounds</span>
                 <span class="info-tag-pill">🎙️ Discord Audio-Routing</span>
                 <span class="info-tag-pill">⚡ Edge Neural TTS</span>
                 <span class="info-tag-pill">🤖 Chat-Bot &amp; Timer</span>
@@ -2307,7 +3026,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.4.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.5.8</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -2327,6 +3046,114 @@
                 <strong>Microsoft Edge Neural TTS</strong>
                 <p>Kristallklare deutsche &amp; internationale Stimmen mit Geschwindigkeits- &amp; Pitch-Regler.</p>
               </div>
+            </div>
+            <div class="studio-module-item">
+              <span class="mod-ico">🌐</span>
+              <div>
+                <strong>100.000+ Online-Soundboard</strong>
+                <p>Direkter Zugriff auf Internet-Sounds, Memes, BastiGHG &amp; Live-Streaming mit Discord-Routing.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CHANGELOG HISTORY -->
+        <div class="card" style="margin-top: 16px;">
+          <h3>📜 Versionen &amp; Update-Verlauf</h3>
+          <div class="changelog-list">
+            <!-- RELEASE v3.5.8 -->
+            <div class="changelog-item latest">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge current">v3.5.8 (Aktuell)</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🎬 Twitch Live Grand Theater, Authentischer Twitch-Chat &amp; Next-Gen Design &amp; Ambient Effekte</h4>
+              <ul class="changelog-points">
+                <li><strong>🎬 Twitch Live Theater:</strong> Doppelter Chat links entfernt – voller Fokus auf die Stream-Bühne mit Live-Status und schnellem Kanalwechsel.</li>
+                <li><strong>💬 Twitch-Chat Reborn:</strong> Rechter nativer Chat im echten Twitch-Design mit Inline-Nachrichtenfluss, Badges, farbigen Namen und Emotes.</li>
+                <li><strong>😀 Emote-Picker Popover:</strong> Beliebte Twitch- &amp; BTTV-Emotes per Klick direkt in den Chat einfügen.</li>
+                <li><strong>🎨 4 Neue Themes &amp; Live-Hintergründe:</strong> Crimson Demon, Matrix Terminal, Galaxy Nebula und GameBoy 90s sowie animierter Code-Rain &amp; Neon-Aurora.</li>
+                <li><strong>🔊 Cyber UI-Audio:</strong> Taktile Soundeffekte bei Klicks und Chat-Nachrichten.</li>
+                <li><strong>🎙️ Doppler Voice Changer 2.0:</strong> Glasklar ohne Rauschen dank Hold-Gate und kontinuierlichem Doppler-Shift.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.7 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.7</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🎬 Twitch Live Theater-Player, Kategorien &amp; Entdecken, Bot 2.0 &amp; Custom Silent-Setup</h4>
+              <ul class="changelog-points">
+                <li><strong>🎬 Neuer Tab "Twitch Live":</strong> Vollwertiges Twitch-Streaming mit großem Player in der Mitte und integriertem Chat links (oder Vollbild-Theater-Modus).</li>
+                <li><strong>🎮 Neuer Tab "Kategorien &amp; Entdecken":</strong> Durchstöbere alle Twitch-Spiele mit originalen Cover-Arts, Live-Zuschauern, Suchleiste und Genre-Filtern.</li>
+                <li><strong>🤖 Bot-Befehle &amp; Auto-Timer 2.0:</strong> Moderne Kartenansicht, An/Aus-Schalter pro Befehl, Sofort-Testfunktion (▶ Testen / ▶ Senden) und Bearbeiten-Modals.</li>
+                <li><strong>🌐 Opera GX Topbar-Tabs:</strong> Echtes Browser-Tab-Design mit Twitch-Glitch-Icon, Schließen-Kreuz und Wegfall von störenden "Alle Chats".</li>
+                <li><strong>📦 Custom One-Click Installer:</strong> Kein veraltetes Windows-Installationsdialogfeld mehr – Updates installieren sich per Klick lautlos im Hintergrund.</li>
+                <li><strong>🎙️ Voice Changer DSP Polish:</strong> Peak-Detection Noise Gate gegen jegliches Mikrofon-Rauschen und kristallklare Gaming-Stimmprofile (BastiGHG, Micky Maus, Roboter).</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.6 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.6</div>
+                <div class="changelog-date">2. November 2026</div>
+              </div>
+              <h4>🎙️ Voice Changer V3 (Auto-Monitor, VU-Meter &amp; 5s Test), In-App Stream über Chat &amp; 1-Klick Radar Tabs</h4>
+              <ul class="changelog-points">
+                <li><strong>🎙️ Voice Changer V3 Engine:</strong> Automatisches Abhören (Headphone-Monitoring) beim Aktivieren von Stimmen oder Starten des Masters, Vorverstärker-Stufe für kristallklare Lautstärke, Live-VU-Meter mit Dezibel-Anzeige und 5-Sekunden Testaufnahme.</li>
+                <li><strong>📺 In-App Twitch-Stream über dem Live-Chat:</strong> Beim Wechseln in einen Kanal-Tab öffnet sich der Stream-Player automatisch direkt über dem Chat mit Schnellzugriff auf 🪟 PiP, 🔇 Mute, 🔄 Reload und ✕ Schließen.</li>
+                <li><strong>⚡ Radar 1-Klick Tab-Öffnung:</strong> Klick auf einen Streamer in den Gefolgten Kanälen öffnet sofort einen neuen Chat-Tab und startet dessen Stream direkt in der App.</li>
+                <li><strong>🛡️ Robuste Electron-Permissions:</strong> Zuverlässige Mikrofon-Freigabe auch bei persister Partition ('persist:twitch_user').</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.5 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.5</div>
+                <div class="changelog-date">1. November 2026</div>
+              </div>
+              <h4>🎛️ Ultra-Low-Latency DSP Pitch Engine 2.1 &amp; Live Device-Switch</h4>
+              <ul class="changelog-points">
+                <li><strong>💎 Sub-Sample Granular Pitch Engine 2.1:</strong> Lineare Sub-Sample-Interpolation eliminiert jegliches metallisches Rascheln bei extremen Halbtönen. Puffergröße auf 1024 Blöcke (~21ms) optimiert für latenzfreies Sprechen.</li>
+                <li><strong>⚡ Live-Audiogeräte-Umschaltung:</strong> Sofortiger Gerätewechsel im laufenden Betrieb ohne Neustart.</li>
+                <li><strong>💬 Radar 1-Klick-Chat:</strong> Direkte Tab-Fokussierung und Kanalverbindung.</li>
+                <li><strong>⏹️ Soundboard Stopp-Perfektion:</strong> Reibungslose visuelle Rückmeldung bei manuellem Stopp oder F8.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.4 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.4</div>
+                <div class="changelog-date">31. Oktober 2026</div>
+              </div>
+              <h4>🛡️ Discord-Leak-Schutz, Voice Changer DSP 2.0 &amp; Soundboard Stopp</h4>
+              <ul class="changelog-points">
+                <li><strong>🔒 Discord-Leak-Schutz:</strong> Chat-TTS wird niemals mehr über das Discord-Kabel übertragen (automatischer Headset-Interceptor).</li>
+                <li><strong>🎙️ Voice Changer 2.0:</strong> Echter Granular Pitch Shifter (-12 bis +12 Halbtöne), getrenntes Abhören ohne Latenz und Feedback-Schutz. Alle 50+ Stimmen laden sofort.</li>
+                <li><strong>⏹️ Soundboard 1-Klick-Stopp:</strong> Sounds per Klick auf die Karte oder F8 sofort stoppen.</li>
+                <li><strong>📑 Tabs &amp; Multi-Channel Stabilität:</strong> Zuverlässiges Öffnen und Verwalten offener Kanäle.</li>
+                <li><strong>📜 Changelog-Tab:</strong> Vollständige Update-Historie direkt im Menü.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.5.3 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.5.3</div>
+                <div class="changelog-date">31. Oktober 2026</div>
+              </div>
+              <h4>🔥 100.000+ Online-Soundboard &amp; Strikter Multi-Tab-Fokus</h4>
+              <ul class="changelog-points">
+                <li><strong>🌐 100.000+ echte Internet-Sounds:</strong> Online-Bibliothek mit Trending-Sounds, Sofortsuche (z.B. meme, minecraft, metal pipe, bastighg), Vorhören, Live-Play in Stream &amp; Discord und 1-Klick-Übernahme ins eigene Board.</li>
+                <li><strong>🎯 Strikter Tab-Fokus:</strong> TTS-Vorlesen, Popups und Overlay zeigen und lesen ab sofort ausnahmslos <em>nur</em> noch Nachrichten aus dem aktiv geöffneten Kanal-Tab.</li>
+                <li><strong>🎧 Duales Audio-Routing:</strong> Haupt-Ausgabegerät (Headset) nun direkt im Soundboard-Tab wählbar; saubere Discord-Virtual-Cable-Trennung ohne Echo.</li>
+                <li><strong>🟢 Robuste Kanalverwaltung:</strong> Kein Steckenbleiben geschlossener Kanäle (z. B. bastighg) mehr im Verbindungsstatus.</li>
+              </ul>
             </div>
             <div class="studio-module-item">
               <span class="mod-ico">🔊</span>
@@ -2376,11 +3203,19 @@
 
     <!-- RIGHT PERSISTENT LIVE CHAT & TTS QUEUE PANEL -->
     <aside class="live-panel" id="appLivePanel">
-      <!-- IN-APP TWITCH STREAM PLAYER (COLLAPSIBLE) -->
+      <!-- IN-APP TWITCH STREAM PLAYER (GANZ OBEN IM RECHTEN PANEL) -->
       <div id="inAppStreamContainer" class="in-app-stream-wrap" style="display:none;">
         <div class="stream-header-bar">
-          <span id="inAppStreamTitle">📺 Live Stream (#crew_sun79)</span>
-          <button type="button" id="closeInAppStreamBtn" class="stream-close-mini" title="Stream-Player schließen">✕</button>
+          <div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+            <span class="live-dot" style="width:7px;height:7px;background:#ef4444;border-radius:50%;display:inline-block;flex-shrink:0;"></span>
+            <span id="inAppStreamTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📺 Live Stream (#crew_sun79)</span>
+          </div>
+          <div class="stream-header-actions">
+            <button type="button" id="inAppStreamPipBtn" class="stream-mini-btn pip-popout" title="In schwebendem PiP-Fenster öffnen">🪟 PiP</button>
+            <button type="button" id="inAppStreamMuteBtn" class="stream-mini-btn" title="Ton stummschalten / aktivieren">🔇 Mute</button>
+            <button type="button" id="inAppStreamReloadBtn" class="stream-mini-btn" title="Stream neu laden">🔄</button>
+            <button type="button" id="closeInAppStreamBtn" class="stream-mini-btn danger" title="Stream-Player schließen">✕</button>
+          </div>
         </div>
         <div class="stream-player-box">
           <iframe id="mainStreamIframe" allowfullscreen></iframe>
@@ -2388,7 +3223,7 @@
       </div>
 
       <!-- TTS QUEUE BOX -->
-      <div class="queue-box">
+      <div class="queue-box" id="ttsQueueBox">
         <div class="queue-header">
           <div>
             <strong>🔊 Sprach-Warteschlange</strong>
@@ -2398,31 +3233,58 @@
             <button id="pauseTtsBtn" class="q-btn" title="Pausieren / Fortsetzen">⏸️</button>
             <button id="skipTtsBtn" class="q-btn" title="Aktuelle Nachricht überspringen">⏭️</button>
             <button id="clearTtsBtn" class="q-btn danger" title="Warteschlange leeren">🗑️</button>
+            <button type="button" id="toggleQueueBoxBtn" class="q-btn" title="Warteschlange minimieren / ausklappen">▾</button>
           </div>
         </div>
         <div id="nowSpeakingBar" class="now-speaking-bar">Bereit für Sprachausgabe...</div>
       </div>
 
-      <!-- LIVE CHAT BOX -->
-      <div class="chat-box">
+      <!-- LIVE CHAT BOX (TWITCH AUTHENTIC DESIGN) -->
+      <div class="chat-box twitch-chat-theme">
         <div class="chat-header">
           <div class="chat-title-row">
             <div class="chat-title-left">
-              <strong>💬 Live-Chat</strong>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="#9146ff"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
+              <strong>STREAM-CHAT</strong>
               <span id="chatChannelBadge" class="channel-tag" style="display:none;">#crew_sun79</span>
             </div>
             <div class="chat-size-quick-btns">
               <button type="button" class="mini-tag-btn" id="btnAiSummarizeChat" title="Fasst die letzten 15 Minuten Chat zusammen">🧠 Zusammenfassung</button>
               <button type="button" class="mini-tag-btn" id="quickChatNormalBtn" title="Chat-Breite auf Standard (380px) setzen">Normal</button>
               <button type="button" class="mini-tag-btn" id="quickChatWideBtn" title="Chat-Breite auf Breit (540px) vergrößern">Breit</button>
+              <button type="button" class="mini-tag-btn" id="chatSettingsToggleBtn" title="Chat-Einstellungen (Zeitstempel, Badges, Schriftgröße)">⚙️</button>
+            </div>
+          </div>
+
+          <!-- CHAT SETTINGS QUICK DROPDOWN MENU -->
+          <div class="chat-settings-dropdown" id="chatSettingsDropdown" style="display:none;">
+            <div class="chat-settings-dropdown-header">
+              <span>⚙️ Chat-Einstellungen</span>
+              <button type="button" id="closeChatSettingsBtn" class="mini-tag-btn">✕</button>
+            </div>
+            <div class="chat-setting-item">
+              <label><input type="checkbox" id="chatToggleTimestamps" checked> Zeitstempel anzeigen [18:42]</label>
+            </div>
+            <div class="chat-setting-item">
+              <label><input type="checkbox" id="chatToggleBadges" checked> Twitch-Badges (Mod, Sub, VIP, Prime)</label>
+            </div>
+            <div class="chat-setting-item">
+              <label><input type="checkbox" id="chatToggleRichEmotes" checked> Rich Emotes animieren (PogChamp etc.)</label>
+            </div>
+            <div class="chat-setting-item slider-row">
+              <div class="label-val">
+                <span>Schriftgröße:</span>
+                <span id="chatFontSizeVal">13 px</span>
+              </div>
+              <input type="range" id="chatFontSizeSlider" min="11" max="18" value="13">
             </div>
           </div>
 
           <!-- MULTI-CHANNEL TABS BAR (BROWSER TAB STYLE) -->
           <div class="channel-tabs-bar" id="chatTabsBar" title="Offene Kanäle">
-            <button type="button" class="channel-tab-pill active" data-tab-channel="all">
-              <span class="tab-favicon">🌟</span>
-              <span class="tab-text">Alle</span>
+            <button type="button" class="channel-tab-pill active" data-tab-channel="crew_sun79">
+              <span class="tab-favicon">💬</span>
+              <span class="tab-text">#crew_sun79</span>
             </button>
             <button type="button" class="add-tab-btn" id="addChatTabBtn" title="Weiteren Kanal als Tab hinzufügen (+)">+</button>
           </div>
@@ -2430,15 +3292,39 @@
           <input type="text" id="chatSearchInput" class="chat-filter-input" placeholder="🔍 Nach User oder Text filtern...">
         </div>
 
-        <div id="liveChatList" class="chat-list">
-          <div class="empty-chat-hint">Verbinde dich mit einem Kanal – eingehende Nachrichten erscheinen sofort hier!</div>
+        <!-- CHAT MESSAGES LIST CONTAINER WITH PAUSE NOTIFIER -->
+        <div class="chat-list-wrapper" id="chatListWrapper">
+          <div id="liveChatList" class="chat-list twitch-flow-list">
+            <div class="empty-chat-hint">Verbinde dich mit einem Kanal – eingehende Nachrichten erscheinen sofort hier!</div>
+          </div>
+          <button type="button" id="chatScrollBottomBtn" class="chat-scroll-bottom-pill" style="display:none;">
+            <span>↓ Chat pausiert – Neueste Nachrichten</span>
+            <span class="chat-unread-count" id="chatUnreadCountBadge">1</span>
+          </button>
         </div>
 
-        <!-- SEND MESSAGE BAR -->
-        <form id="sendChatForm" class="chat-send-bar">
-          <input type="text" id="sendChatInput" placeholder="Nachricht in den Twitch-Chat schreiben...">
-          <button type="submit" class="btn primary">Senden</button>
-        </form>
+        <!-- SEND MESSAGE BAR (TWITCH AUTHENTIC STYLE) -->
+        <div class="twitch-chat-composer-wrap">
+          <!-- EMOTE PICKER POPUP -->
+          <div class="twitch-emote-picker-popover" id="twitchEmotePickerPopover" style="display:none;">
+            <div class="emote-picker-header">
+              <span>😀 Beliebte Twitch- &amp; BTTV-Emotes</span>
+              <button type="button" id="closeEmotePickerBtn" class="mini-tag-btn">✕</button>
+            </div>
+            <div class="emote-picker-grid" id="emotePickerGrid">
+              <!-- Grid populated in JS -->
+            </div>
+          </div>
+
+          <form id="sendChatForm" class="chat-send-bar twitch-style-composer">
+            <button type="button" class="emote-picker-trigger" id="btnChatEmotePicker" title="Twitch-Emote einfügen">😀</button>
+            <input type="text" id="sendChatInput" placeholder="Nachricht an den Twitch-Chat senden..." maxlength="500" autocomplete="off">
+            <div class="chat-composer-right">
+              <span class="char-counter" id="chatCharCounter">0/500</span>
+              <button type="submit" class="btn primary twitch-send-btn" id="sendChatSubmitBtn">Chatten</button>
+            </div>
+          </form>
+        </div>
       </div>
     </aside>
   </div>
@@ -2469,9 +3355,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.4.0</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.5.8</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.4.0</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.5.8</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>
@@ -2587,11 +3473,87 @@
     </div>
   </div>
 
+  <!-- MODAL: BOT BEFEHL ERSTELLEN / BEARBEITEN -->
+  <div id="botCommandModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box" style="max-width:540px;">
+      <h3 id="botCommandModalTitle">➕ Chat-Befehl erstellen</h3>
+      <p class="hint">Lege den Befehlsauslöser und die automatische Chat-Antwort fest.</p>
+      <input type="hidden" id="modalCmdId" value="">
+      <div class="form-group" style="margin-top:12px;">
+        <label>Befehlsauslöser (z.B. !discord oder !socials)</label>
+        <input type="text" id="modalCmdTrigger" placeholder="!befehl" class="modal-input" style="font-family:'JetBrains Mono', monospace; font-weight:700;">
+      </div>
+      <div class="form-group" style="margin-top:10px;">
+        <label>Antwort-Nachricht</label>
+        <textarea id="modalCmdResponse" rows="3" placeholder="Antworttext hier eingeben... Nutze {user}, {channel}, {uptime}, {game}, {title}" class="modal-input" style="resize:vertical;"></textarea>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+        <span class="hint" style="align-self:center;font-size:11px;">Klickbare Variablen:</span>
+        <button type="button" class="mini-tag-btn insert-var-btn" data-var="{user}">{user}</button>
+        <button type="button" class="mini-tag-btn insert-var-btn" data-var="{channel}">{channel}</button>
+        <button type="button" class="mini-tag-btn insert-var-btn" data-var="{uptime}">{uptime}</button>
+        <button type="button" class="mini-tag-btn insert-var-btn" data-var="{game}">{game}</button>
+        <button type="button" class="mini-tag-btn insert-var-btn" data-var="{title}">{title}</button>
+      </div>
+      <div class="form-row-2" style="margin-top:10px;">
+        <div class="form-group">
+          <label>Cooldown (Sekunden)</label>
+          <input type="number" id="modalCmdCooldown" min="1" max="300" value="10" class="modal-input">
+        </div>
+        <div class="form-group">
+          <label>Mindest-Rolle</label>
+          <select id="modalCmdRole" class="modal-input">
+            <option value="everyone">Jeder Zuschauer</option>
+            <option value="subscriber">Nur Subs &amp; VIPs</option>
+            <option value="moderator">Nur Moderatoren</option>
+            <option value="broadcaster">Nur Streamer</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button type="button" id="cancelBotCmdBtn" class="btn secondary">Abbrechen</button>
+        <button type="button" id="saveBotCmdBtn" class="btn primary">Befehl speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AUTO-TIMER ERSTELLEN / BEARBEITEN -->
+  <div id="botTimerModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box" style="max-width:540px;">
+      <h3 id="botTimerModalTitle">⏱️ Automatischen Timer erstellen</h3>
+      <p class="hint">Regelmäßige Chat-Nachrichten für Socials, Discord, Regeln oder Sponsoren.</p>
+      <input type="hidden" id="modalTimerId" value="">
+      <div class="form-group" style="margin-top:12px;">
+        <label>Name des Timers</label>
+        <input type="text" id="modalTimerName" placeholder="z.B. Discord Reminder" class="modal-input">
+      </div>
+      <div class="form-group" style="margin-top:10px;">
+        <label>Nachrichtentext</label>
+        <textarea id="modalTimerMessage" rows="3" placeholder="Nachricht hier eingeben... Nutze {channel}, {uptime}, {game}, {title}" class="modal-input" style="resize:vertical;"></textarea>
+      </div>
+      <div class="form-row-2" style="margin-top:10px;">
+        <div class="form-group">
+          <label>Intervall (Minuten)</label>
+          <input type="number" id="modalTimerInterval" min="1" max="180" value="15" class="modal-input">
+        </div>
+        <div class="form-group">
+          <label>Min. Chat-Zeilen (verhindert Spam in totem Chat)</label>
+          <input type="number" id="modalTimerLines" min="0" max="50" value="2" class="modal-input">
+        </div>
+      </div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button type="button" id="cancelBotTimerBtn" class="btn secondary">Abbrechen</button>
+        <button type="button" id="saveBotTimerBtn" class="btn primary">Timer speichern</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="default-sounds.js"></script>
   <script src="sound-engine.js"></script>
+  <script src="voice-changer.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
