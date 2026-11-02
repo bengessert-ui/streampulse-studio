@@ -421,6 +421,19 @@ class UpdateManager extends EventEmitter {
       throw new Error('Keine heruntergeladene Installationsdatei gefunden.');
     }
 
+    // Flush and backup all settings synchronously before update kills current process
+    try {
+      settingsManager.save();
+      const setPath = settingsManager.getSettingsFilePath();
+      if (setPath && fs.existsSync(setPath)) {
+        const preUpdateBackup = path.join(path.dirname(setPath), 'settings.pre-update.json');
+        fs.copyFileSync(setPath, preUpdateBackup);
+        console.log('[UpdateManager] Settings gesichert vor Update:', preUpdateBackup);
+      }
+    } catch (saveErr) {
+      console.warn('[UpdateManager] Konnte Settings vor Update nicht sichern:', saveErr.message);
+    }
+
     try {
       if (process.platform === 'win32') {
         const batPath = path.join(os.tmpdir(), `streampulse-updater-${Date.now()}.bat`);

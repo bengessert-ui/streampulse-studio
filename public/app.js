@@ -120,9 +120,11 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
 });
 
 // SAVE SETTINGS HELPER
+let pendingSettingsPatch = {};
 let saveTimeout = null;
 function saveSettingsPatch(patch, immediate = false) {
   settings = { ...settings, ...patch };
+  pendingSettingsPatch = { ...pendingSettingsPatch, ...patch };
   applyAppAppearance(settings);
   renderAppDesignPreview();
   renderLivePopupPreview();
@@ -130,11 +132,13 @@ function saveSettingsPatch(patch, immediate = false) {
   updateTopQuickButtons();
 
   const sendNow = async () => {
+    const toSend = { ...pendingSettingsPatch };
+    pendingSettingsPatch = {};
     try {
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
+        body: JSON.stringify(toSend)
       });
     } catch (e) {
       console.error('Save settings error:', e);
@@ -142,12 +146,39 @@ function saveSettingsPatch(patch, immediate = false) {
   };
 
   if (immediate) {
+    clearTimeout(saveTimeout);
     sendNow();
   } else {
     clearTimeout(saveTimeout);
     saveTimeout = setTimeout(sendNow, 180);
   }
 }
+
+// Flush pending settings before window unloads
+window.addEventListener('beforeunload', () => {
+  if (Object.keys(pendingSettingsPatch).length > 0) {
+    try {
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pendingSettingsPatch),
+        keepalive: true
+      });
+    } catch (e) {}
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (Object.keys(pendingSettingsPatch).length > 0) {
+    try {
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pendingSettingsPatch),
+        keepalive: true
+      });
+    } catch (e) {}
+  }
+});
 
 const APP_THEMES = {
   twitch_violet: {
@@ -976,6 +1007,7 @@ function populateSettingsUI(s) {
   applySidebarWidth(s.sidebarWidth ?? 235, false);
 
   renderFavorites(s.favoriteChannels || []);
+  renderQuickStreamersBar();
   renderLivePopupPreview();
   renderLiveOverlayPreview();
   updateTopQuickButtons();
@@ -1034,24 +1066,32 @@ function renderChatTabs(channels, activeTab = 'all') {
     }
   };
 
+  // 1. RENDER CHAT TABS ABOVE CHAT (#chatTabsBar)
   if (bar) {
     bar.innerHTML = '';
 
-    // Individual Channel Tabs (No "Alle" tab!)
-    chList.forEach((ch) => {
+    chList.forEach((ch, idx) => {
       const clean = cleanChannelInput(ch);
       if (!clean) return;
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
       tab.dataset.tabChannel = clean;
-      tab.title = `Kanal #${clean}`;
+      tab.draggable = true;
+      tab.title = `Kanal #${clean} (Ziehen oder ‹ › zum Tauschen/Sortieren)`;
 
       const isLive = checkIsLive(clean);
 
       const iconHtml = isLive
         ? '<span class="tab-live-pulse" title="🔴 LIVE"></span>'
         : '<span class="tab-favicon">💬</span>';
+
+      const reorderHtml = chList.length > 1
+        ? `<span class="tab-reorder-nav" title="Reihenfolge anpassen">
+            <span class="tab-nav-btn tab-nav-left" title="Nach links verschieben">‹</span>
+            <span class="tab-nav-btn tab-nav-right" title="Nach rechts verschieben">›</span>
+          </span>`
+        : '';
 
       const closeHtml = chList.length > 1
         ? '<span class="close-tab-x" title="Kanal verlassen">✕</span>'
@@ -1060,8 +1100,52 @@ function renderChatTabs(channels, activeTab = 'all') {
       tab.innerHTML = `
         ${iconHtml}
         <span class="tab-text">#${clean}</span>
+        ${reorderHtml}
         ${closeHtml}
       `;
+
+      // Reorder buttons (left / right)
+      const moveLeft = tab.querySelector('.tab-nav-left');
+      if (moveLeft) {
+        moveLeft.addEventListener('click', (e) => {
+          e.stopPropagation();
+          swapJoinedChannelLeft(clean);
+        });
+      }
+      const moveRight = tab.querySelector('.tab-nav-right');
+      if (moveRight) {
+        moveRight.addEventListener('click', (e) => {
+          e.stopPropagation();
+          swapJoinedChannelRight(clean);
+        });
+      }
+
+      // Drag and Drop
+      tab.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', clean);
+        e.dataTransfer.effectAllowed = 'move';
+        tab.classList.add('is-dragging');
+      });
+      tab.addEventListener('dragend', () => {
+        tab.classList.remove('is-dragging');
+        document.querySelectorAll('#chatTabsBar .channel-tab-pill').forEach((el) => el.classList.remove('drag-over-target'));
+      });
+      tab.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        tab.classList.add('drag-over-target');
+      });
+      tab.addEventListener('dragleave', () => {
+        tab.classList.remove('drag-over-target');
+      });
+      tab.addEventListener('drop', (e) => {
+        e.preventDefault();
+        tab.classList.remove('drag-over-target');
+        const source = e.dataTransfer.getData('text/plain');
+        if (source && source.toLowerCase() !== clean.toLowerCase()) {
+          moveJoinedChannelTab(source, clean);
+        }
+      });
 
       const closeSpan = tab.querySelector('.close-tab-x');
       if (closeSpan) {
@@ -1096,14 +1180,13 @@ function renderChatTabs(channels, activeTab = 'all') {
     bar.appendChild(addBtn);
   }
 
-  // Also render topbar tabs (Opera GX Browser Style)
+  // 2. RENDER TOPBAR TABS (#topbarChatTabs - Opera GX Style)
   if (topbar) {
     topbar.innerHTML = '';
 
-    // No "Alle Chats" in topbar - only clean Opera GX channel tabs!
     const activeCh = (activeTab && activeTab !== 'all') ? activeTab : (chList[0] || settings.channel || 'crew_sun79');
 
-    chList.forEach((ch) => {
+    chList.forEach((ch, idx) => {
       const clean = cleanChannelInput(ch);
       if (!clean) return;
       const topTab = document.createElement('button');
@@ -1111,7 +1194,8 @@ function renderChatTabs(channels, activeTab = 'all') {
       const isAct = (activeCh.toLowerCase() === clean.toLowerCase());
       topTab.className = `topbar-tab-pill ${isAct ? 'active' : ''}`;
       topTab.dataset.tabChannel = clean;
-      topTab.title = `${clean} - Twitch Live`;
+      topTab.draggable = true;
+      topTab.title = `${clean} - Twitch Live (Ziehen oder ‹ › zum Tauschen/Sortieren)`;
 
       const isLive = checkIsLive(clean);
 
@@ -1119,6 +1203,13 @@ function renderChatTabs(channels, activeTab = 'all') {
 
       const liveDot = isLive
         ? '<span class="tab-live-pulse" title="🔴 LIVE" style="margin-right:2px;"></span>'
+        : '';
+
+      const reorderHtml = chList.length > 1
+        ? `<span class="tab-reorder-nav" title="Reihenfolge anpassen">
+            <span class="tab-nav-btn tab-nav-left" title="Nach links verschieben">‹</span>
+            <span class="tab-nav-btn tab-nav-right" title="Nach rechts verschieben">›</span>
+          </span>`
         : '';
 
       const closeHtml = chList.length > 1
@@ -1129,8 +1220,52 @@ function renderChatTabs(channels, activeTab = 'all') {
         ${liveDot}
         ${twitchIcon}
         <span class="tab-text">${clean} - Twitch</span>
+        ${reorderHtml}
         ${closeHtml}
       `;
+
+      // Reorder buttons (left / right)
+      const moveLeft = topTab.querySelector('.tab-nav-left');
+      if (moveLeft) {
+        moveLeft.addEventListener('click', (e) => {
+          e.stopPropagation();
+          swapJoinedChannelLeft(clean);
+        });
+      }
+      const moveRight = topTab.querySelector('.tab-nav-right');
+      if (moveRight) {
+        moveRight.addEventListener('click', (e) => {
+          e.stopPropagation();
+          swapJoinedChannelRight(clean);
+        });
+      }
+
+      // Drag and Drop
+      topTab.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', clean);
+        e.dataTransfer.effectAllowed = 'move';
+        topTab.classList.add('is-dragging');
+      });
+      topTab.addEventListener('dragend', () => {
+        topTab.classList.remove('is-dragging');
+        document.querySelectorAll('#topbarChatTabs .topbar-tab-pill').forEach((el) => el.classList.remove('drag-over-target'));
+      });
+      topTab.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        topTab.classList.add('drag-over-target');
+      });
+      topTab.addEventListener('dragleave', () => {
+        topTab.classList.remove('drag-over-target');
+      });
+      topTab.addEventListener('drop', (e) => {
+        e.preventDefault();
+        topTab.classList.remove('drag-over-target');
+        const source = e.dataTransfer.getData('text/plain');
+        if (source && source.toLowerCase() !== clean.toLowerCase()) {
+          moveJoinedChannelTab(source, clean);
+        }
+      });
 
       const closeX = topTab.querySelector('.topbar-tab-close-x');
       if (closeX) {
@@ -1162,6 +1297,226 @@ function renderChatTabs(channels, activeTab = 'all') {
       }
     });
     topbar.appendChild(topAddBtn);
+  }
+}
+
+function swapJoinedChannelLeft(channel) {
+  const chs = [...(settings.joinedChannels || [])];
+  const idx = chs.findIndex((c) => c.toLowerCase() === channel.toLowerCase());
+  if (idx > 0) {
+    const tmp = chs[idx];
+    chs[idx] = chs[idx - 1];
+    chs[idx - 1] = tmp;
+    settings.joinedChannels = chs;
+    renderChatTabs(chs, settings.activeChatTab);
+    saveSettingsPatch({ joinedChannels: chs }, true);
+    fetch('/api/channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: chs })
+    }).catch(() => {});
+    showToast(`Tab #${channel} nach links verschoben`, '#9146ff');
+  }
+}
+
+function swapJoinedChannelRight(channel) {
+  const chs = [...(settings.joinedChannels || [])];
+  const idx = chs.findIndex((c) => c.toLowerCase() === channel.toLowerCase());
+  if (idx >= 0 && idx < chs.length - 1) {
+    const tmp = chs[idx];
+    chs[idx] = chs[idx + 1];
+    chs[idx + 1] = tmp;
+    settings.joinedChannels = chs;
+    renderChatTabs(chs, settings.activeChatTab);
+    saveSettingsPatch({ joinedChannels: chs }, true);
+    fetch('/api/channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: chs })
+    }).catch(() => {});
+    showToast(`Tab #${channel} nach rechts verschoben`, '#9146ff');
+  }
+}
+
+function moveJoinedChannelTab(source, target) {
+  const chs = [...(settings.joinedChannels || [])];
+  const srcIdx = chs.findIndex((c) => c.toLowerCase() === source.toLowerCase());
+  const tgtIdx = chs.findIndex((c) => c.toLowerCase() === target.toLowerCase());
+  if (srcIdx >= 0 && tgtIdx >= 0 && srcIdx !== tgtIdx) {
+    const [item] = chs.splice(srcIdx, 1);
+    chs.splice(tgtIdx, 0, item);
+    settings.joinedChannels = chs;
+    renderChatTabs(chs, settings.activeChatTab);
+    saveSettingsPatch({ joinedChannels: chs }, true);
+    fetch('/api/channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: chs })
+    }).catch(() => {});
+    showToast(`Tab #${source} verschoben`, '#10b981');
+  }
+}
+
+// STREAM QUICK CHANNELS (OBEN IM TWITCH LIVE TAB)
+function renderQuickStreamersBar() {
+  const bar = document.getElementById('twitchQuickStreamersBar');
+  if (!bar) return;
+  const quickList = Array.isArray(settings.streamQuickChannels) && settings.streamQuickChannels.length > 0
+    ? settings.streamQuickChannels
+    : ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'];
+
+  bar.innerHTML = '';
+  const hint = document.createElement('span');
+  hint.className = 'hint';
+  hint.style.cssText = 'font-size:11px;font-weight:700;color:#94a3b8;align-self:center;margin-right:4px;';
+  hint.textContent = 'Schnellzugriff:';
+  bar.appendChild(hint);
+
+  quickList.forEach((ch, idx) => {
+    const clean = cleanChannelInput(ch);
+    if (!clean) return;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `quick-ch-chip ${currentTwitchPlayerChannel === clean ? 'active' : ''}`;
+    chip.dataset.channel = clean;
+    chip.draggable = true;
+    chip.title = `Stream #${clean} laden (Ziehen oder ‹ › zum Tauschen/Sortieren)`;
+
+    chip.innerHTML = `
+      <span class="quick-ch-move quick-ch-left" title="Nach links verschieben">‹</span>
+      <span class="quick-ch-name">#${clean}</span>
+      <span class="quick-ch-move quick-ch-right" title="Nach rechts verschieben">›</span>
+      <span class="quick-ch-del" title="Entfernen">✕</span>
+    `;
+
+    chip.querySelector('.quick-ch-left').addEventListener('click', (e) => {
+      e.stopPropagation();
+      swapQuickStreamer(idx, idx - 1);
+    });
+    chip.querySelector('.quick-ch-right').addEventListener('click', (e) => {
+      e.stopPropagation();
+      swapQuickStreamer(idx, idx + 1);
+    });
+    chip.querySelector('.quick-ch-del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeQuickStreamer(clean);
+    });
+
+    chip.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', clean);
+      e.dataTransfer.effectAllowed = 'move';
+      chip.classList.add('is-dragging');
+    });
+    chip.addEventListener('dragend', () => {
+      chip.classList.remove('is-dragging');
+      document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((c) => c.classList.remove('drag-over-target'));
+    });
+    chip.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      chip.classList.add('drag-over-target');
+    });
+    chip.addEventListener('dragleave', () => {
+      chip.classList.remove('drag-over-target');
+    });
+    chip.addEventListener('drop', (e) => {
+      e.preventDefault();
+      chip.classList.remove('drag-over-target');
+      const source = e.dataTransfer.getData('text/plain');
+      if (source && source.toLowerCase() !== clean.toLowerCase()) {
+        moveQuickStreamer(source, clean);
+      }
+    });
+
+    chip.addEventListener('click', () => {
+      loadTwitchPlayerChannel(clean);
+      document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+    });
+
+    bar.appendChild(chip);
+  });
+
+  // Add button for new quick streamer
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'quick-ch-add-btn';
+  addBtn.title = 'Streamer zum Schnellzugriff oben hinzufügen (+)';
+  addBtn.innerHTML = '+ Kanal';
+  addBtn.addEventListener('click', () => {
+    const input = prompt('Twitch-Kanal zum Schnellzugriff oben hinzufügen:');
+    if (input) {
+      addQuickStreamer(input);
+    }
+  });
+  bar.appendChild(addBtn);
+}
+
+function swapQuickStreamer(fromIdx, toIdx) {
+  const list = [...(settings.streamQuickChannels || ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'])];
+  if (toIdx >= 0 && toIdx < list.length) {
+    const tmp = list[fromIdx];
+    list[fromIdx] = list[toIdx];
+    list[toIdx] = tmp;
+    settings.streamQuickChannels = list;
+    saveSettingsPatch({ streamQuickChannels: list }, true);
+    fetch('/api/stream-quick-channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: list })
+    }).catch(() => {});
+    renderQuickStreamersBar();
+  }
+}
+
+function moveQuickStreamer(source, target) {
+  const list = [...(settings.streamQuickChannels || ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'])];
+  const srcIdx = list.findIndex((c) => c.toLowerCase() === source.toLowerCase());
+  const tgtIdx = list.findIndex((c) => c.toLowerCase() === target.toLowerCase());
+  if (srcIdx >= 0 && tgtIdx >= 0 && srcIdx !== tgtIdx) {
+    const [item] = list.splice(srcIdx, 1);
+    list.splice(tgtIdx, 0, item);
+    settings.streamQuickChannels = list;
+    saveSettingsPatch({ streamQuickChannels: list }, true);
+    fetch('/api/stream-quick-channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: list })
+    }).catch(() => {});
+    renderQuickStreamersBar();
+    showToast(`Schnellzugriff #${source} verschoben`, '#10b981');
+  }
+}
+
+function removeQuickStreamer(chName) {
+  const clean = cleanChannelInput(chName);
+  const list = (settings.streamQuickChannels || []).filter((c) => c.toLowerCase() !== clean.toLowerCase());
+  settings.streamQuickChannels = list;
+  saveSettingsPatch({ streamQuickChannels: list }, true);
+  fetch('/api/stream-quick-channels/reorder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channels: list })
+  }).catch(() => {});
+  renderQuickStreamersBar();
+  showToast(`#${clean} aus Schnellzugriff entfernt`, '#f59e0b');
+}
+
+function addQuickStreamer(chName) {
+  const clean = cleanChannelInput(chName);
+  if (!clean) return;
+  const list = [...(settings.streamQuickChannels || [])];
+  if (!list.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+    list.push(clean);
+    settings.streamQuickChannels = list;
+    saveSettingsPatch({ streamQuickChannels: list }, true);
+    fetch('/api/stream-quick-channels/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channels: list })
+    }).catch(() => {});
+    renderQuickStreamersBar();
+    showToast(`✅ #${clean} zum Schnellzugriff hinzugefügt!`, '#10b981');
   }
 }
 
@@ -2297,7 +2652,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.6.3';
+let currentAppVersion = '3.6.4';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -8054,6 +8409,7 @@ let currentTwitchPlayerChannel = '';
 let isTwitchTheaterMode = false;
 
 function initTwitchPlayerTab() {
+  renderQuickStreamersBar();
   const ch = cleanChannelInput(
     (document.getElementById('twitchPlayerChannelInput') && document.getElementById('twitchPlayerChannelInput').value) ||
     settings.activeChatTab ||
@@ -8357,11 +8713,7 @@ function bindV357UIEvents() {
     });
   }
 
-  document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      loadTwitchPlayerChannel(chip.dataset.channel);
-    });
-  });
+  renderQuickStreamersBar();
 
   const theaterBtn = document.getElementById('twitchTabTheaterBtn');
   if (theaterBtn) {

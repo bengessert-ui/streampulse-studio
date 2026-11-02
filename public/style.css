@@ -5098,7 +5098,10 @@ input:checked + .slider:before {
 }
 
 .quick-ch-chip {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -5107,6 +5110,7 @@ input:checked + .slider:before {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  user-select: none;
 }
 
 .quick-ch-chip:hover {
@@ -5120,6 +5124,126 @@ input:checked + .slider:before {
   background: #9146ff;
   color: #ffffff;
   border-color: #a855f7;
+}
+
+.quick-ch-chip .quick-ch-move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 10px;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.quick-ch-chip:hover .quick-ch-move,
+.quick-ch-chip:hover .quick-ch-del {
+  opacity: 0.85;
+}
+
+.quick-ch-chip .quick-ch-move:hover {
+  opacity: 1;
+  background: rgba(145, 70, 255, 0.8);
+  color: #fff;
+}
+
+.quick-ch-chip .quick-ch-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 9px;
+  color: #ef4444;
+  opacity: 0;
+  margin-left: 2px;
+  transition: opacity 0.12s ease;
+}
+
+.quick-ch-chip .quick-ch-del:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.25);
+  color: #ff6b6b;
+}
+
+.quick-ch-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(145, 70, 255, 0.12);
+  border: 1px dashed rgba(145, 70, 255, 0.45);
+  color: #a855f7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.quick-ch-add-btn:hover {
+  background: rgba(145, 70, 255, 0.25);
+  border-color: #9146ff;
+  color: #ffffff;
+}
+
+/* Tab Drag & Drop and Reorder Controls */
+.channel-tab-pill.is-dragging,
+.topbar-tab-pill.is-dragging,
+.quick-ch-chip.is-dragging {
+  opacity: 0.35 !important;
+  transform: scale(0.95);
+  border-style: dashed !important;
+}
+
+.channel-tab-pill.drag-over-target,
+.topbar-tab-pill.drag-over-target,
+.quick-ch-chip.drag-over-target {
+  border-color: #00f5d4 !important;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.45) !important;
+  background: rgba(0, 245, 212, 0.15) !important;
+  transform: scale(1.03);
+}
+
+.tab-reorder-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  margin-left: 2px;
+}
+
+.channel-tab-pill:hover .tab-reorder-nav,
+.topbar-tab-pill:hover .tab-reorder-nav {
+  opacity: 0.85;
+}
+
+.tab-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #94a3b8;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.08);
+  transition: all 0.12s ease;
+}
+
+.tab-nav-btn:hover {
+  color: #ffffff;
+  background: rgba(145, 70, 255, 0.6);
+  transform: scale(1.1);
 }
 
 /* ==========================================================================

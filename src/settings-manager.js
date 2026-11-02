@@ -37,16 +37,21 @@ function getAllCandidateSettingsPaths() {
   const candidates = [];
   const canonicalDir = getCanonicalSettingsDir();
   candidates.push(path.join(canonicalDir, 'settings.json'));
+  candidates.push(path.join(canonicalDir, 'settings.json.bak'));
+  candidates.push(path.join(canonicalDir, 'settings.update-safe.json'));
+  candidates.push(path.join(canonicalDir, 'settings.pre-update.json'));
 
   // Portable executable dir if running in electron portable
   if (process.env.PORTABLE_EXECUTABLE_DIR) {
     candidates.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json'));
+    candidates.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.update-safe.json'));
     candidates.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'streampulse-data', 'settings.json'));
   }
 
   // AppData candidates on Windows (for migration from any previous release)
   if (process.env.APPDATA) {
     candidates.push(path.join(process.env.APPDATA, 'StreamPulse Studio', 'settings.json'));
+    candidates.push(path.join(process.env.APPDATA, 'StreamPulse Studio', 'settings.update-safe.json'));
     candidates.push(path.join(process.env.APPDATA, 'StreamPulse-Studio-Portable', 'settings.json'));
     candidates.push(path.join(process.env.APPDATA, 'streampulse-studio', 'settings.json'));
     candidates.push(path.join(process.env.APPDATA, 'TwitchChatTTS', 'settings.json'));
@@ -70,11 +75,12 @@ function getAllCandidateSettingsPaths() {
 const SETTINGS_FILE = path.join(getCanonicalSettingsDir(), 'settings.json');
 
 const DEFAULT_SETTINGS = {
-  // Kanal & Favoriten & Multi-Tabs
+  // Kanal & Favoriten & Multi-Tabs & Stream-Schnellzugriff
   channel: 'crew_sun79',
   favoriteChannels: ['crew_sun79'],
   joinedChannels: ['crew_sun79'],
   activeChatTab: 'crew_sun79',
+  streamQuickChannels: ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'],
   ttsActiveChannelOnly: true, // true = standardmäßig nur den aktuell ausgewählten Chat-Tab vorlesen
   ttsDisabledChannels: [], // Kanäle, für die TTS stummgeschaltet ist
 
@@ -340,69 +346,52 @@ class SettingsManager {
   load() {
     try {
       const candidates = getAllCandidateSettingsPaths();
-      let loadedRaw = null;
+      let bestParsed = null;
       let usedSourceFile = null;
 
-      // 1. Try reading the primary canonical settings file
-      if (fs.existsSync(SETTINGS_FILE)) {
+      // 1. Check primary canonical file and all backups
+      for (const candidate of candidates) {
+        if (!fs.existsSync(candidate)) continue;
         try {
-          const content = fs.readFileSync(SETTINGS_FILE, 'utf-8').trim();
+          const content = fs.readFileSync(candidate, 'utf-8').trim();
           if (content && content.length > 5) {
-            JSON.parse(content); // Test if valid JSON
-            loadedRaw = content;
-            usedSourceFile = SETTINGS_FILE;
-          }
-        } catch (readErr) {
-          console.warn('[SettingsManager] Primary file corrupt, checking backup:', readErr.message);
-          // Check backup
-          const bakFile = SETTINGS_FILE + '.bak';
-          if (fs.existsSync(bakFile)) {
-            try {
-              const bakContent = fs.readFileSync(bakFile, 'utf-8').trim();
-              if (bakContent && bakContent.length > 5) {
-                JSON.parse(bakContent);
-                loadedRaw = bakContent;
-                usedSourceFile = bakFile;
-                // Restore primary from backup
-                fs.writeFileSync(SETTINGS_FILE, bakContent, 'utf-8');
-                console.log('[SettingsManager] Restored settings from backup successfully.');
+            const parsed = JSON.parse(content);
+            if (!bestParsed) {
+              bestParsed = parsed;
+              usedSourceFile = candidate;
+            } else {
+              // Deep-merge user data from candidate into bestParsed if candidate has valuable user customization
+              if (Array.isArray(candidate.joinedChannels) && candidate.joinedChannels.length > (bestParsed.joinedChannels || []).length) {
+                bestParsed.joinedChannels = candidate.joinedChannels;
               }
-            } catch (bakErr) {}
+              if (Array.isArray(candidate.favoriteChannels) && candidate.favoriteChannels.length > (bestParsed.favoriteChannels || []).length) {
+                bestParsed.favoriteChannels = candidate.favoriteChannels;
+              }
+              if (Array.isArray(candidate.streamQuickChannels) && candidate.streamQuickChannels.length > (bestParsed.streamQuickChannels || []).length) {
+                bestParsed.streamQuickChannels = candidate.streamQuickChannels;
+              }
+              if (!bestParsed.authOAuthToken && candidate.authOAuthToken) {
+                bestParsed.authOAuthToken = candidate.authOAuthToken;
+                bestParsed.authClientId = candidate.authClientId;
+                bestParsed.authUsername = candidate.authUsername;
+                bestParsed.authDisplayName = candidate.authDisplayName;
+                bestParsed.authUserId = candidate.authUserId;
+                bestParsed.authAvatarUrl = candidate.authAvatarUrl;
+              }
+              if (Array.isArray(candidate.customSounds) && candidate.customSounds.length > 0 && (!Array.isArray(bestParsed.customSounds) || bestParsed.customSounds.length === 0)) {
+                bestParsed.customSounds = candidate.customSounds;
+              }
+              if (Array.isArray(candidate.voiceChangerCustomPresets) && candidate.voiceChangerCustomPresets.length > 0 && (!Array.isArray(bestParsed.voiceChangerCustomPresets) || bestParsed.voiceChangerCustomPresets.length === 0)) {
+                bestParsed.voiceChangerCustomPresets = candidate.voiceChangerCustomPresets;
+              }
+            }
           }
-        }
+        } catch (e) {}
       }
 
-      // 2. If primary was missing or corrupt, scan all candidate locations (migration from previous versions)
-      if (!loadedRaw) {
-        for (const candidate of candidates) {
-          if (!candidate || candidate === SETTINGS_FILE) continue;
-          if (fs.existsSync(candidate)) {
-            try {
-              const cContent = fs.readFileSync(candidate, 'utf-8').trim();
-              if (cContent && cContent.length > 5) {
-                const parsed = JSON.parse(cContent);
-                // Ensure it has some meaningful content
-                if (parsed.channel || parsed.joinedChannels || parsed.customSounds || parsed.authOAuthToken) {
-                  loadedRaw = cContent;
-                  usedSourceFile = candidate;
-                  console.log(`[SettingsManager] Migrated settings successfully from: ${candidate}`);
-                  // Immediately save to canonical path
-                  const dir = path.dirname(SETTINGS_FILE);
-                  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-                  fs.writeFileSync(SETTINGS_FILE, cContent, 'utf-8');
-                  fs.writeFileSync(SETTINGS_FILE + '.bak', cContent, 'utf-8');
-                  break;
-                }
-              }
-            } catch (e) {}
-          }
-        }
-      }
-
-      // 3. Parse and merge with defaults
-      if (loadedRaw) {
-        const parsed = JSON.parse(loadedRaw);
-        this.settings = { ...DEFAULT_SETTINGS, ...parsed };
+      // 2. Parse and merge with defaults
+      if (bestParsed) {
+        this.settings = { ...DEFAULT_SETTINGS, ...bestParsed };
 
         // Ensure channel is always in joinedChannels and activeChatTab is valid
         const mainCh = String(this.settings.channel || 'crew_sun79').trim().toLowerCase();
@@ -416,10 +405,15 @@ class SettingsManager {
           this.settings.activeChatTab = this.settings.joinedChannels[0] || 'crew_sun79';
         }
 
+        // Ensure streamQuickChannels has valid default
+        if (!Array.isArray(this.settings.streamQuickChannels) || this.settings.streamQuickChannels.length === 0) {
+          this.settings.streamQuickChannels = ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'];
+        }
+
         if (this.settings.obsHost === 'localhost' || !this.settings.obsHost) {
           this.settings.obsHost = '127.0.0.1';
         }
-        if (parsed.obsAutoConnect === undefined || parsed.obsAutoConnect === false) {
+        if (bestParsed.obsAutoConnect === undefined || bestParsed.obsAutoConnect === false) {
           this.settings.obsAutoConnect = true;
         }
 
@@ -436,6 +430,9 @@ class SettingsManager {
             } catch (e) {}
           }
         }
+
+        // Immediately write verified state back to disk & backup
+        this.save();
       } else {
         // First run: save defaults
         this.save();
@@ -461,6 +458,7 @@ class SettingsManager {
       if (fs.existsSync(SETTINGS_FILE)) {
         try {
           fs.copyFileSync(SETTINGS_FILE, SETTINGS_FILE + '.bak');
+          fs.copyFileSync(SETTINGS_FILE, path.join(dir, 'settings.update-safe.json'));
         } catch (e) {}
       }
 
@@ -469,11 +467,33 @@ class SettingsManager {
       fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
       fs.renameSync(tmpFile, SETTINGS_FILE);
 
+      // Also ensure settings.update-safe.json is current
+      try {
+        fs.writeFileSync(path.join(dir, 'settings.update-safe.json'), jsonStr, 'utf-8');
+      } catch (ue) {}
+
+      // Mirror to legacy APPDATA folder if different
+      if (process.env.APPDATA) {
+        try {
+          const altDir = path.join(process.env.APPDATA, 'streampulse-studio');
+          if (altDir !== dir) {
+            if (!fs.existsSync(altDir)) fs.mkdirSync(altDir, { recursive: true });
+            fs.writeFileSync(path.join(altDir, 'settings.json'), jsonStr, 'utf-8');
+            fs.writeFileSync(path.join(altDir, 'settings.update-safe.json'), jsonStr, 'utf-8');
+          }
+        } catch (ae) {}
+      }
+
       // Mirror to portable executable folder if running in portable mode
       if (process.env.PORTABLE_EXECUTABLE_DIR && fs.existsSync(process.env.PORTABLE_EXECUTABLE_DIR)) {
         try {
           const portableSettings = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json');
           fs.writeFileSync(portableSettings, jsonStr, 'utf-8');
+          fs.writeFileSync(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.update-safe.json'), jsonStr, 'utf-8');
+
+          const dataDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'streampulse-data');
+          if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+          fs.writeFileSync(path.join(dataDir, 'settings.json'), jsonStr, 'utf-8');
         } catch (pe) {}
       }
     } catch (err) {

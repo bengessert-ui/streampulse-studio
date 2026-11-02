@@ -849,6 +849,42 @@ app.post('/api/channels/switch', (req, res) => {
   res.json({ ok: true, activeChatTab: clean });
 });
 
+// Reorder Chat Tabs (Über dem Chat und in der Topbar)
+app.post('/api/channels/reorder', (req, res) => {
+  try {
+    const rawChannels = req.body && req.body.channels;
+    if (Array.isArray(rawChannels) && rawChannels.length > 0) {
+      const cleaned = rawChannels.map((c) => twitchManager.extractChannelName(c)).filter(Boolean);
+      const dedupped = Array.from(new Set(cleaned));
+      if (dedupped.length > 0) {
+        const updated = settingsManager.save({ joinedChannels: dedupped });
+        broadcast('settingsUpdated', updated);
+        return res.json({ ok: true, channels: dedupped, joinedChannels: dedupped });
+      }
+    }
+    res.status(400).json({ ok: false, error: 'Ungültige Kanalliste' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Reorder Stream-Schnellzugriff Tabs (Twitch Live Tab & Oben)
+app.post('/api/stream-quick-channels/reorder', (req, res) => {
+  try {
+    const rawChannels = req.body && req.body.channels;
+    if (Array.isArray(rawChannels)) {
+      const cleaned = rawChannels.map((c) => twitchManager.extractChannelName(c)).filter(Boolean);
+      const dedupped = Array.from(new Set(cleaned));
+      const updated = settingsManager.save({ streamQuickChannels: dedupped });
+      broadcast('settingsUpdated', updated);
+      return res.json({ ok: true, channels: dedupped, streamQuickChannels: dedupped });
+    }
+    res.status(400).json({ ok: false, error: 'Ungültige Kanalliste' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Emotes API (FrankerFaceZ, BetterTTV, 7TV)
 app.get('/api/emotes', (req, res) => {
   const channel = req.query.channel || twitchManager.currentChannel || '';

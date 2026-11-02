@@ -1,6 +1,11 @@
 const { app, BrowserWindow, session, screen, shell, Tray, Menu, globalShortcut } = require('electron');
 const path = require('path');
 
+// Ensure canonical userData directory across all versions and installers
+if (app && typeof app.setName === 'function') {
+  app.setName('StreamPulse Studio');
+}
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus, broadcastHotkeyAction } = require('./server');
@@ -209,7 +214,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.6.3 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.6.4 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -808,10 +813,14 @@ registerWindowControllers({
 
 app.on('before-quit', () => {
   isQuitting = true;
+  try {
+    settingsManager.save();
+  } catch (e) {}
 });
 
 app.on('will-quit', () => {
   try {
+    settingsManager.save();
     globalShortcut.unregisterAll();
   } catch (e) {}
 });
