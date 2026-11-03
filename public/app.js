@@ -756,22 +756,23 @@ function renderLiveOverlayPreview() {
   });
 }
 
+// UI HELPER FUNCTIONS (GLOBAL SCOPE)
+function setVal(id, v) {
+  const el = document.getElementById(id);
+  if (el && v !== undefined && v !== null) el.value = v;
+}
+function setCheck(id, v) {
+  const el = document.getElementById(id);
+  if (el) el.checked = !!v;
+}
+function setText(id, v) {
+  const el = document.getElementById(id);
+  if (el && v !== undefined && v !== null) el.textContent = String(v);
+}
+
 // POPULATE UI FROM SETTINGS
 function populateSettingsUI(s) {
   settings = { ...settings, ...s };
-
-  const setVal = (id, v) => {
-    const el = document.getElementById(id);
-    if (el && v !== undefined && v !== null) el.value = v;
-  };
-  const setCheck = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = !!v;
-  };
-  const setText = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = v;
-  };
 
   setVal('channelInput', s.channel || 'crew_sun79');
   setCheck('ttsEnabledToggle', Boolean(s.ttsEnabled));
