@@ -97,6 +97,7 @@ function switchToTab(tabId, skipSave = false) {
     loadFollowedChannels();
   } else if (tabId === 'tab-voicechanger') {
     loadVoicePresets();
+    updateVoiceMasterButtonUI(Boolean(window.voiceChanger && window.voiceChanger.isActive));
   } else if (tabId === 'tab-info') {
     refreshInfoTab();
   } else if (tabId === 'tab-soundboard') {
@@ -2178,23 +2179,51 @@ async function loadAudioDevices() {
       vcMicSel.innerHTML = '';
       const defOpt = document.createElement('option');
       defOpt.value = 'default';
-      defOpt.textContent = '🎤 Standard-Mikrofon (Windows)';
+      defOpt.textContent = '🎤 Automatisch (Alle echten Mikrofone aktiv)';
       vcMicSel.appendChild(defOpt);
+
+      const isVirtMic = (lbl = '') => {
+        const l = String(lbl || '').toLowerCase();
+        return (
+          l.includes('cable') ||
+          l.includes('voicemeeter') ||
+          l.includes('virtual') ||
+          l.includes('steam streaming') ||
+          l.includes('oculus') ||
+          l.includes('stereo mix') ||
+          l.includes('stereomix') ||
+          l.includes('loopback') ||
+          l.includes('vb-audio')
+        );
+      };
+
+      // Auto-heal if saved mic is a virtual cable
+      const savedMicDev = audioInputs.find((d) => d.deviceId === settings.voiceChangerInputDeviceId);
+      if (savedMicDev && isVirtMic(savedMicDev.label)) {
+        console.warn('[VoiceChanger] Auto-Heal: Virtuelles Gerät war als Mikrofon gewählt. Reset auf default.');
+        settings.voiceChangerInputDeviceId = 'default';
+        saveSettingsPatch({ voiceChangerInputDeviceId: 'default' }, true);
+      }
 
       let foundMic = false;
       audioInputs.forEach((dev, idx) => {
-        if (dev.deviceId === 'default') return;
+        if (dev.deviceId === 'default' || dev.deviceId === 'communications') return;
         const opt = document.createElement('option');
         opt.value = dev.deviceId;
         const label = dev.label || `Mikrofon ${idx + 1}`;
-        opt.textContent = `🎤 ${label}`;
-        if (settings.voiceChangerInputDeviceId && settings.voiceChangerInputDeviceId === dev.deviceId) {
-          opt.selected = true;
-          foundMic = true;
+        if (isVirtMic(label)) {
+          opt.textContent = `🚫 ${label} (Virtuelles Kabel - Kein Mikrofon)`;
+          opt.disabled = true;
+        } else {
+          opt.textContent = `🎤 ${label}`;
+          if (settings.voiceChangerInputDeviceId && settings.voiceChangerInputDeviceId === dev.deviceId) {
+            opt.selected = true;
+            foundMic = true;
+          }
         }
         vcMicSel.appendChild(opt);
       });
-      if (!foundMic && !settings.voiceChangerInputDeviceId) {
+      if (!foundMic) {
         vcMicSel.value = 'default';
       }
     }
@@ -2900,7 +2929,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.7.2';
+let currentAppVersion = '3.7.3';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -4054,75 +4083,93 @@ function renderVoicePresetsGrid(customList = null) {
       </div>
     `;
 
+    const activateThisPreset = async (silentToast = false) => {
+      const patch = {
+        voiceChangerActivePreset: p.id,
+        voiceChangerPitch: p.pitch ?? 0,
+        voiceChangerFormant: p.formant ?? 0,
+        voiceChangerRobot: p.robot ?? 0,
+        voiceChangerDistortion: p.distortion ?? 0,
+        voiceChangerReverb: p.reverb ?? 0,
+        voiceChangerEcho: p.echo ?? 0,
+        voiceChangerNoiseGate: p.noiseGate ?? -55,
+        voiceChangerEqBass: p.eqBass ?? 0,
+        voiceChangerEqMid: p.eqMid ?? 0,
+        voiceChangerEqTreble: p.eqTreble ?? 0
+      };
+      Object.assign(settings, patch);
+      saveSettingsPatch(patch, true);
+
+      if (window.voiceChanger) {
+        window.voiceChanger.applyPreset(p);
+        if (!window.voiceChanger.isActive) {
+          const micId = document.getElementById('vcInputDeviceSelect')?.value || settings.voiceChangerInputDeviceId || 'default';
+          const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
+          const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
+          const monToggle = document.getElementById('vcMonitorToggle');
+          if (monToggle) monToggle.checked = true;
+          settings.voiceChangerMonitorEnabled = true;
+          saveSettingsPatch({ voiceChangerMonitorEnabled: true, voiceChangerEnabled: true }, true);
+
+          try {
+            await window.voiceChanger.start({
+              inputDeviceId: micId,
+              outputDeviceId: outId,
+              monitorDeviceId: monId,
+              monitorEnabled: true,
+              monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100
+            });
+            window.voiceChanger.applyPreset(p);
+            updateVoiceMasterButtonUI(true);
+            startVcLevelMeter();
+          } catch (err) {
+            console.warn('[VoiceChanger] Auto-start on preset click error:', err);
+          }
+        }
+      }
+      updateCustomFxSliders(p);
+
+      // Highlight card
+      grid.querySelectorAll('.voice-card').forEach((c) => {
+        const match = c.dataset.voiceId === p.id;
+        c.classList.toggle('active', match);
+        const b = c.querySelector('.voice-btn-activate span');
+        if (b) b.textContent = match ? '✅ Aktiviert' : '⚡ Aktivieren';
+      });
+
+      const chip = document.getElementById('vcStatusIndicatorChip');
+      if (chip) chip.textContent = `Aktiv: ${p.name}`;
+
+      if (!silentToast) {
+        showToast(`🎙️ Stimme aktiviert: "${p.name}" – Sprich jetzt ins Mikrofon oder klicke auf 🔊 Demo!`, '#00f5d4');
+      }
+    };
+
     const actBtn = card.querySelector('.voice-btn-activate');
     if (actBtn) {
-      actBtn.addEventListener('click', async () => {
-        const patch = {
-          voiceChangerActivePreset: p.id,
-          voiceChangerPitch: p.pitch ?? 0,
-          voiceChangerFormant: p.formant ?? 0,
-          voiceChangerRobot: p.robot ?? 0,
-          voiceChangerDistortion: p.distortion ?? 0,
-          voiceChangerReverb: p.reverb ?? 0,
-          voiceChangerEcho: p.echo ?? 0,
-          voiceChangerNoiseGate: p.noiseGate ?? -55,
-          voiceChangerEqBass: p.eqBass ?? 0,
-          voiceChangerEqMid: p.eqMid ?? 0,
-          voiceChangerEqTreble: p.eqTreble ?? 0
-        };
-        Object.assign(settings, patch);
-        saveSettingsPatch(patch, true);
-
-        if (window.voiceChanger) {
-          if (!window.voiceChanger.isActive) {
-            const micId = document.getElementById('vcInputDeviceSelect')?.value || settings.voiceChangerInputDeviceId || 'default';
-            const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
-            const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
-            const monToggle = document.getElementById('vcMonitorToggle');
-            if (monToggle) monToggle.checked = true;
-            settings.voiceChangerMonitorEnabled = true;
-            saveSettingsPatch({ voiceChangerMonitorEnabled: true, voiceChangerEnabled: true }, true);
-
-            try {
-              await window.voiceChanger.start({
-                inputDeviceId: micId,
-                outputDeviceId: outId,
-                monitorDeviceId: monId,
-                monitorEnabled: true,
-                monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 80
-              });
-              updateVoiceMasterButtonUI(true);
-              startVcLevelMeter();
-            } catch (err) {
-              console.warn('[VoiceChanger] Auto-start on preset click error:', err);
-            }
-          }
-          window.voiceChanger.applyPreset(p);
-        }
-        updateCustomFxSliders(p);
-
-        // Highlight card
-        grid.querySelectorAll('.voice-card').forEach((c) => {
-          const match = c.dataset.voiceId === p.id;
-          c.classList.toggle('active', match);
-          const b = c.querySelector('.voice-btn-activate span');
-          if (b) b.textContent = match ? '✅ Aktiviert' : '⚡ Aktivieren';
-        });
-
-        const chip = document.getElementById('vcStatusIndicatorChip');
-        if (chip) chip.textContent = `Aktiv: ${p.name}`;
-
-        showToast(`🎙️ Stimme aktiviert: "${p.name}" – Sprich jetzt ins Mikrofon oder klicke auf 🔊 Demo!`, '#00f5d4');
+      actBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await activateThisPreset(false);
       });
     }
+
+    // Clicking anywhere on the voice card activates it immediately
+    card.addEventListener('click', async (e) => {
+      if (e.target.closest('.voice-btn-demo') || e.target.closest('.voice-btn-del') || e.target.closest('.voice-btn-activate')) {
+        return;
+      }
+      await activateThisPreset(false);
+    });
 
     const demoBtn = card.querySelector('.voice-btn-demo');
     if (demoBtn) {
       demoBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (actBtn) await actBtn.click();
+        await activateThisPreset(true);
         if (window.voiceChanger && typeof window.voiceChanger.playVoicePreview === 'function') {
           await window.voiceChanger.playVoicePreview(p.name);
+          updateVoiceMasterButtonUI(true);
+          startVcLevelMeter();
           showToast(`🔊 Spiele Stimm-Demo für "${p.name}" ab...`, '#10b981');
         }
       });
@@ -4245,7 +4292,24 @@ async function initVoiceChangerUI() {
   const demoSampleBtn = document.getElementById('btnVoiceDemoSample');
   if (demoSampleBtn) {
     demoSampleBtn.addEventListener('click', async () => {
-      if (window.voiceChanger && typeof window.voiceChanger.playVoicePreview === 'function') {
+      if (!window.voiceChanger) return;
+      const activeP = vcPresetsList.find((p) => p.id === (settings.voiceChangerActivePreset || 'bastighg')) || vcPresetsList[0];
+      if (!window.voiceChanger.isActive) {
+        const micId = document.getElementById('vcInputDeviceSelect')?.value || settings.voiceChangerInputDeviceId || 'default';
+        const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
+        const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
+        await window.voiceChanger.start({
+          inputDeviceId: micId,
+          outputDeviceId: outId,
+          monitorDeviceId: monId,
+          monitorEnabled: true,
+          monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100
+        });
+      }
+      if (activeP) {
+        window.voiceChanger.applyPreset(activeP);
+      }
+      if (typeof window.voiceChanger.playVoicePreview === 'function') {
         await window.voiceChanger.playVoicePreview();
         updateVoiceMasterButtonUI(true);
         startVcLevelMeter();
@@ -4271,19 +4335,16 @@ async function initVoiceChangerUI() {
           const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
           const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
           const monToggle = document.getElementById('vcMonitorToggle');
-          
-          // CRITICAL: If no Discord output is configured, always enable monitor so user immediately hears their voice!
-          const hasVoip = Boolean(outId && outId !== 'default');
-          const monEnabled = (!hasVoip) ? true : (monToggle ? monToggle.checked : (settings.voiceChangerMonitorEnabled !== false));
-          if (monToggle) monToggle.checked = monEnabled;
+          if (monToggle) monToggle.checked = true;
+          settings.voiceChangerMonitorEnabled = true;
 
-          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 75;
+          const monVol = Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100;
 
           await window.voiceChanger.start({
             inputDeviceId: micId,
             outputDeviceId: outId,
             monitorDeviceId: monId,
-            monitorEnabled: monEnabled,
+            monitorEnabled: true,
             monitorVolume: monVol
           });
 
@@ -4296,8 +4357,8 @@ async function initVoiceChangerUI() {
 
           updateVoiceMasterButtonUI(true);
           startVcLevelMeter();
-          saveSettingsPatch({ voiceChangerEnabled: true }, true);
-          showToast('🎙️ Voice Changer live gestartet! Deine Stimme wird jetzt moduliert.', '#00f5d4');
+          saveSettingsPatch({ voiceChangerEnabled: true, voiceChangerMonitorEnabled: true }, true);
+          showToast('🎙️ Voice Changer live gestartet! Sprich jetzt ins Mikrofon.', '#00f5d4');
         } catch (err) {
           console.error('[VoiceChanger] Start Error:', err);
           showToast('❌ Mikrofon-Zugriff fehlgeschlagen: ' + err.message, '#ef4444');
@@ -4308,7 +4369,7 @@ async function initVoiceChangerUI() {
     });
   }
 
-  // 2b. 5-Sekunden Testaufnahme & Wiedergabe
+  // 2b. 5-Sekunden Testaufnahme & Wiedergabe über die echte Live-DSP-Effektkette
   let vcTestRecording = false;
   const test5SecBtn = document.getElementById('btnVoiceTest5Sec');
   if (test5SecBtn) {
@@ -4318,8 +4379,27 @@ async function initVoiceChangerUI() {
       const originalText = test5SecBtn.innerHTML;
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mediaRecorder = new MediaRecorder(stream);
+        if (!window.voiceChanger) throw new Error('VoiceChanger nicht bereit');
+
+        if (!window.voiceChanger.isActive || !window.voiceChanger.stream) {
+          const micId = document.getElementById('vcInputDeviceSelect')?.value || settings.voiceChangerInputDeviceId || 'default';
+          const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
+          const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
+          await window.voiceChanger.start({
+            inputDeviceId: micId,
+            outputDeviceId: outId,
+            monitorDeviceId: monId,
+            monitorEnabled: true,
+            monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100
+          });
+          const activeP = vcPresetsList.find((p) => p.id === (settings.voiceChangerActivePreset || 'bastighg')) || vcPresetsList[0];
+          if (activeP) window.voiceChanger.applyPreset(activeP);
+          updateVoiceMasterButtonUI(true);
+          startVcLevelMeter();
+        }
+
+        const recordStream = window.voiceChanger.stream || (await navigator.mediaDevices.getUserMedia({ audio: true }));
+        const mediaRecorder = new MediaRecorder(recordStream);
         const chunks = [];
 
         mediaRecorder.ondataavailable = (e) => {
@@ -4347,52 +4427,38 @@ async function initVoiceChangerUI() {
         clearInterval(countdownInterval);
 
         mediaRecorder.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(chunks, { type: 'audio/webm' });
-          const arrayBuffer = await blob.arrayBuffer();
+          try {
+            const blob = new Blob(chunks, { type: 'audio/webm' });
+            const arrayBuffer = await blob.arrayBuffer();
 
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          const playCtx = new AudioCtx();
-          if (playCtx.state === 'suspended') {
-            await playCtx.resume();
-          }
-          const decoded = await playCtx.decodeAudioData(arrayBuffer);
+            const ctx = window.voiceChanger.ctx;
+            if (ctx.state === 'suspended') {
+              await ctx.resume();
+            }
+            const decoded = await ctx.decodeAudioData(arrayBuffer);
 
-          const source = playCtx.createBufferSource();
-          source.buffer = decoded;
+            const source = ctx.createBufferSource();
+            source.buffer = decoded;
+            const boost = ctx.createGain();
+            boost.gain.setValueAtTime(1.5, ctx.currentTime);
+            source.connect(boost);
+            boost.connect(window.voiceChanger.inputBus);
 
-          const activeP = vcPresetsList.find((p) => p.id === (settings.voiceChangerActivePreset || 'bastighg')) || vcPresetsList[0] || {};
-          const shifter = new GranularPitchShifter(playCtx, 1024);
-          shifter.setPitch(activeP.pitch || 0);
+            test5SecBtn.style.background = '#10b981';
+            test5SecBtn.innerHTML = '🔊 Spiele deine Stimme mit Effekt ab...';
 
-          const eq = playCtx.createBiquadFilter();
-          eq.type = 'peaking';
-          eq.frequency.setValueAtTime(1500, playCtx.currentTime);
-          eq.gain.setValueAtTime(activeP.eqTreble || 4, playCtx.currentTime);
-
-          const gainNode = playCtx.createGain();
-          gainNode.gain.setValueAtTime(1.25, playCtx.currentTime);
-
-          source.connect(shifter.node);
-          shifter.node.connect(eq);
-          eq.connect(gainNode);
-          gainNode.connect(playCtx.destination);
-
-          // Retain references to prevent V8 garbage-collecting the audio nodes mid-playback
-          window._activeTestAudio = { playCtx, source, shifter, eq, gainNode };
-
-          test5SecBtn.style.background = '#10b981';
-          test5SecBtn.innerHTML = '🔊 Spiele deine Stimme mit Effekt ab...';
-
-          source.start();
-          source.onended = () => {
+            source.start(0);
+            source.onended = () => {
+              test5SecBtn.style.background = '#8b5cf6';
+              test5SecBtn.innerHTML = originalText;
+              vcTestRecording = false;
+              showToast('✅ Hörprobe abgeschlossen!', '#10b981');
+            };
+          } catch (playErr) {
             test5SecBtn.style.background = '#8b5cf6';
             test5SecBtn.innerHTML = originalText;
             vcTestRecording = false;
-            window._activeTestAudio = null;
-            try { playCtx.close(); } catch (e) {}
-            showToast('✅ Hörprobe abgeschlossen! Stimme klingt mit Effekt.', '#10b981');
-          };
+          }
         };
 
         mediaRecorder.stop();

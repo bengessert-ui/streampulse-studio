@@ -849,7 +849,7 @@ class SoundEngine {
         this.notifySoundStart(soundId);
       }
 
-      const onEndOrErr = (isErr = false) => {
+      const onEndOrErr = () => {
         this.activeAudios.delete(audio);
         if (soundId && this.activeSounds.has(soundId)) {
           const set = this.activeSounds.get(soundId);
@@ -859,24 +859,25 @@ class SoundEngine {
             this.notifySoundEnd(soundId);
           }
         }
-        if (isErr && soundId) {
-          this.playSynth(soundId, soundId, { isSystem });
-        }
       };
 
-      audio.onended = () => onEndOrErr(false);
-      audio.onerror = () => onEndOrErr(true);
+      audio.onended = () => onEndOrErr();
+      audio.onerror = () => onEndOrErr();
 
       if (localSink && typeof audio.setSinkId === 'function') {
         audio.setSinkId(localSink).catch(() => {
           return audio.setSinkId('');
         }).then(() => {
           return audio.play();
-        }).catch(() => {
+        }).catch((err) => {
+          if (err && err.name === 'AbortError') return;
           return audio.play();
-        }).catch(() => onEndOrErr(true));
+        }).catch(() => onEndOrErr());
       } else {
-        audio.play().catch(() => onEndOrErr(true));
+        audio.play().catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          onEndOrErr();
+        });
       }
 
       // Secondary Discord Virtual Cable playback (Plays simultaneously into Discord / VoIP)

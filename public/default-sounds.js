@@ -369,7 +369,7 @@ window.DEFAULT_BUILTIN_SOUNDS = [
       "!coin",
       "münze"
     ],
-    "audioSrc": "/sounds/coin.wav",
+    "audioSrc": "/sounds/coin.mp3",
     "desc": "Mario-Style 8-Bit Münz-Aufheben"
   },
   {
@@ -381,7 +381,7 @@ window.DEFAULT_BUILTIN_SOUNDS = [
       "!levelup",
       "!level"
     ],
-    "audioSrc": "/sounds/levelup.wav",
+    "audioSrc": "/sounds/levelup.mp3",
     "desc": "Retro RPG Levelaufstieg Fanfare"
   },
   {
@@ -393,7 +393,7 @@ window.DEFAULT_BUILTIN_SOUNDS = [
       "!laser",
       "!pew"
     ],
-    "audioSrc": "/sounds/laser.wav",
+    "audioSrc": "/sounds/laser.mp3",
     "desc": "Arcade Space Invaders Laser Schuss"
   },
   {
@@ -405,7 +405,7 @@ window.DEFAULT_BUILTIN_SOUNDS = [
       "!jump",
       "!hop"
     ],
-    "audioSrc": "/sounds/jump.wav",
+    "audioSrc": "/sounds/jump.mp3",
     "desc": "Klassischer Plattformer-Sprung"
   },
   {
@@ -416,7 +416,7 @@ window.DEFAULT_BUILTIN_SOUNDS = [
     "triggers": [
       "!gameover"
     ],
-    "audioSrc": "/sounds/gameover.wav",
+    "audioSrc": "/sounds/gameover.mp3",
     "desc": "Klassischer Game Over Jingle"
   },
   {

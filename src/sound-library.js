@@ -285,7 +285,7 @@ const BUILTIN_SOUNDS = [
     icon: '🪙',
     category: 'retro',
     triggers: ['!coin', 'münze'],
-    audioSrc: '/sounds/coin.wav',
+    audioSrc: '/sounds/coin.mp3',
     desc: 'Mario-Style 8-Bit Münz-Aufheben'
   },
   {
@@ -294,7 +294,7 @@ const BUILTIN_SOUNDS = [
     icon: '⭐',
     category: 'retro',
     triggers: ['!levelup', '!level'],
-    audioSrc: '/sounds/levelup.wav',
+    audioSrc: '/sounds/levelup.mp3',
     desc: 'Retro RPG Levelaufstieg Fanfare'
   },
   {
@@ -303,7 +303,7 @@ const BUILTIN_SOUNDS = [
     icon: '🔫',
     category: 'retro',
     triggers: ['!laser', '!pew'],
-    audioSrc: '/sounds/laser.wav',
+    audioSrc: '/sounds/laser.mp3',
     desc: 'Arcade Space Invaders Laser Schuss'
   },
   {
@@ -312,7 +312,7 @@ const BUILTIN_SOUNDS = [
     icon: '🦘',
     category: 'retro',
     triggers: ['!jump', '!hop'],
-    audioSrc: '/sounds/jump.wav',
+    audioSrc: '/sounds/jump.mp3',
     desc: 'Klassischer Plattformer-Sprung'
   },
   {
@@ -321,7 +321,7 @@ const BUILTIN_SOUNDS = [
     icon: '☠️',
     category: 'retro',
     triggers: ['!gameover'],
-    audioSrc: '/sounds/gameover.wav',
+    audioSrc: '/sounds/gameover.mp3',
     desc: 'Klassischer Game Over Jingle'
   },
   // --- VIRALE MEMES & HIT SOUNDS (NEU v3.3) ---
