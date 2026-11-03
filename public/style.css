@@ -274,6 +274,24 @@ body.density-relaxed .card {
   user-select: none;
 }
 
+.tab-drag-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.45;
+  cursor: grab;
+  margin-right: 3px;
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.channel-tab-pill:hover .tab-drag-grip,
+.topbar-tab-pill:hover .tab-drag-grip {
+  opacity: 0.9;
+}
+
 .topbar-tab-pill .tab-text {
   max-width: 150px;
   overflow: hidden;

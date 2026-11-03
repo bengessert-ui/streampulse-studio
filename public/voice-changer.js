@@ -449,66 +449,60 @@ class StreamPulseVoiceChanger {
         if (s && s.getAudioTracks().length > 0) {
           const track = s.getAudioTracks()[0];
           const settingsId = (track.getSettings && track.getSettings().deviceId) || devId || 'default';
-          const trackLabel = track.label || '';
-          if (!StreamPulseVoiceChanger.isVirtualOrLoopbackInput(trackLabel)) {
-            openedDeviceIds.add(settingsId);
-            capturedStreams.push(s);
-            return s;
-          } else {
-            // Virtual cable accidentally returned by default device -> close it so we open the real hardware mic instead!
-            console.warn(`[VoiceChanger] Überspringe virtuelles Eingabegerät "${trackLabel}" und suche echtes Mikrofon...`);
-            s.getTracks().forEach((t) => t.stop());
-          }
+          openedDeviceIds.add(settingsId);
+          capturedStreams.push(s);
+          return s;
         }
-      } catch (e) {}
+      } catch (e) {
+        // Fallback without constraints if exact match failed
+        if (exact && devId) {
+          try {
+            const fallbackS = await navigator.mediaDevices.getUserMedia({
+              audio: { deviceId: { ideal: devId } }
+            });
+            if (fallbackS && fallbackS.getAudioTracks().length > 0) {
+              const track = fallbackS.getAudioTracks()[0];
+              const settingsId = (track.getSettings && track.getSettings().deviceId) || devId || 'default';
+              openedDeviceIds.add(settingsId);
+              capturedStreams.push(fallbackS);
+              return fallbackS;
+            }
+          } catch (_) {}
+        }
+      }
       return null;
     };
 
     try {
-      // Enumerate all audio inputs to find all genuine physical microphones (e.g. Fifine K66, Stealth 500PC, Webcam)
       let allInputs = [];
       try {
         const devs = await navigator.mediaDevices.enumerateDevices();
         allInputs = devs.filter((d) => d.kind === 'audioinput');
       } catch (e) {}
 
-      const realPhysicalMics = allInputs.filter(
-        (d) =>
-          d.deviceId &&
-          d.deviceId !== 'default' &&
-          d.deviceId !== 'communications' &&
-          !StreamPulseVoiceChanger.isVirtualOrLoopbackInput(d.label)
-      );
-
-      // A. First open the user's selected input device if it is a real microphone
+      // A. Erst das vom Nutzer gewählte Eingabegerät öffnen
       if (this.inputDeviceId && this.inputDeviceId !== 'default') {
-        const selDev = allInputs.find((d) => d.deviceId === this.inputDeviceId);
-        if (!selDev || !StreamPulseVoiceChanger.isVirtualOrLoopbackInput(selDev.label)) {
-          await tryOpenMic(this.inputDeviceId, true);
-        }
+        await tryOpenMic(this.inputDeviceId, false);
       }
 
-      // B. Also open all other real physical hardware microphones on the PC (Multi-Mic Smart Capture!)
-      // This guarantees that whether the user speaks into their USB Stand Mic (K66) or Headset Mic (Stealth 500PC),
-      // their voice is immediately captured without ever needing to guess which device ID is active!
-      for (const mic of realPhysicalMics) {
-        if (!openedDeviceIds.has(mic.deviceId) && capturedStreams.length < 4) {
-          await tryOpenMic(mic.deviceId, true);
-        }
-      }
-
-      // C. Fallback if no physical mic matched or labels were empty
+      // B. Falls noch kein Mikrofon geöffnet wurde, alle verfügbaren Eingänge durchgehen
       if (capturedStreams.length === 0) {
-        const fallbackStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
+        for (const mic of allInputs) {
+          if (mic.deviceId && !openedDeviceIds.has(mic.deviceId)) {
+            await tryOpenMic(mic.deviceId, false);
+            if (capturedStreams.length > 0) break;
           }
-        });
-        if (fallbackStream) {
-          capturedStreams.push(fallbackStream);
         }
+      }
+
+      // C. Standard-Mikrofon als Fallback
+      if (capturedStreams.length === 0) {
+        try {
+          const fallbackStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (fallbackStream && fallbackStream.getAudioTracks().length > 0) {
+            capturedStreams.push(fallbackStream);
+          }
+        } catch (e) {}
       }
 
       if (capturedStreams.length > 0) {
@@ -516,9 +510,11 @@ class StreamPulseVoiceChanger {
         this.extraStreams = capturedStreams.slice(1);
         capturedStreams.forEach((st) => this._attachStreamToInputBus(st, 1.0));
         console.log(`[VoiceChanger] Live gestartet mit ${capturedStreams.length} aktiven Mikrofon-Kanälen!`);
+      } else {
+        console.warn('[VoiceChanger] Kein Mikrofon gefunden (DSP-Graph läuft für Demo-Vorhören).');
       }
     } catch (micErr) {
-      console.warn('[VoiceChanger] Mikrofon-Hinweis (DSP-Graph läuft trotzdem für Demo):', micErr);
+      console.warn('[VoiceChanger] Mikrofon-Hinweis:', micErr);
     }
 
     if (this.ctx && this.ctx.state !== 'running') {
@@ -526,6 +522,10 @@ class StreamPulseVoiceChanger {
     }
 
     this.isActive = true;
+
+    // Sinks sofort verbinden und aktivieren
+    await this.updateMonitorSink().catch(() => {});
+    await this.updateDiscordSink().catch(() => {});
 
     // 3. Start 1-second Watchdog to ensure AudioContext and Output Audio Sinks never stall
     this._watchdogInterval = setInterval(() => {

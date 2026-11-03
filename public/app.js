@@ -1230,7 +1230,10 @@ function renderChatTabs(channels, activeTab = 'all') {
         ? '<span class="close-tab-x" title="Kanal verlassen">✕</span>'
         : '';
 
+      const dragGripHtml = `<span class="tab-drag-grip" title="Ziehen zum Verschieben">⠿</span>`;
+
       tab.innerHTML = `
+        ${dragGripHtml}
         ${iconHtml}
         <span class="tab-text">#${clean}</span>
         ${reorderHtml}
@@ -1255,7 +1258,25 @@ function renderChatTabs(channels, activeTab = 'all') {
 
       // Drag and Drop (Bulletproof ohne Flackern mit Tiefenzähler & Variable)
       let dragDepth = 0;
+      let pDownX = 0, pDownY = 0, didDrag = false;
+
+      tab.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav')) return;
+        pDownX = e.clientX;
+        pDownY = e.clientY;
+        didDrag = false;
+      });
+
+      tab.addEventListener('pointerup', (e) => {
+        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav')) return;
+        const dist = Math.hypot(e.clientX - pDownX, e.clientY - pDownY);
+        if (dist < 6 && !didDrag) {
+          switchChatTab(clean);
+        }
+      });
+
       tab.addEventListener('dragstart', (e) => {
+        didDrag = true;
         window.__draggedChannel = clean;
         window.__draggedChannelType = 'channelTab';
         try {
@@ -1264,13 +1285,17 @@ function renderChatTabs(channels, activeTab = 'all') {
         } catch (_) {}
         tab.classList.add('is-dragging');
       });
-      tab.addEventListener('dragend', () => {
+      tab.addEventListener('dragend', (e) => {
         tab.classList.remove('is-dragging');
         document.querySelectorAll('#chatTabsBar .channel-tab-pill, #topbarChatTabs .topbar-tab-pill').forEach((el) => {
           el.classList.remove('drag-over-target');
         });
         window.__draggedChannel = null;
         window.__draggedChannelType = null;
+        const dist = Math.hypot(e.clientX - pDownX, e.clientY - pDownY);
+        if (dist < 8) {
+          switchChatTab(clean);
+        }
       });
       tab.addEventListener('dragenter', (e) => {
         e.preventDefault();
@@ -1311,7 +1336,7 @@ function renderChatTabs(channels, activeTab = 'all') {
       }
 
       tab.addEventListener('click', (e) => {
-        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x')) return;
+        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav')) return;
         switchChatTab(clean);
       });
       tab.addEventListener('keydown', (e) => {
@@ -1382,7 +1407,10 @@ function renderChatTabs(channels, activeTab = 'all') {
         ? '<span class="topbar-tab-close-x" title="Tab schließen">✕</span>'
         : '';
 
+      const dragGripHtml = `<span class="tab-drag-grip" title="Ziehen zum Verschieben">⠿</span>`;
+
       topTab.innerHTML = `
+        ${dragGripHtml}
         ${liveDot}
         ${twitchIcon}
         <span class="tab-text">${clean} - Twitch</span>
@@ -1408,7 +1436,25 @@ function renderChatTabs(channels, activeTab = 'all') {
 
       // Drag and Drop (Bulletproof ohne Flackern mit Tiefenzähler & Variable)
       let dragDepth = 0;
+      let topDownX = 0, topDownY = 0, didTopDrag = false;
+
+      topTab.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav')) return;
+        topDownX = e.clientX;
+        topDownY = e.clientY;
+        didTopDrag = false;
+      });
+
+      topTab.addEventListener('pointerup', (e) => {
+        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav')) return;
+        const dist = Math.hypot(e.clientX - topDownX, e.clientY - topDownY);
+        if (dist < 6 && !didTopDrag) {
+          switchChatTab(clean);
+        }
+      });
+
       topTab.addEventListener('dragstart', (e) => {
+        didTopDrag = true;
         window.__draggedChannel = clean;
         window.__draggedChannelType = 'channelTab';
         try {
@@ -1417,13 +1463,17 @@ function renderChatTabs(channels, activeTab = 'all') {
         } catch (_) {}
         topTab.classList.add('is-dragging');
       });
-      topTab.addEventListener('dragend', () => {
+      topTab.addEventListener('dragend', (e) => {
         topTab.classList.remove('is-dragging');
         document.querySelectorAll('#topbarChatTabs .topbar-tab-pill, #chatTabsBar .channel-tab-pill').forEach((el) => {
           el.classList.remove('drag-over-target');
         });
         window.__draggedChannel = null;
         window.__draggedChannelType = null;
+        const dist = Math.hypot(e.clientX - topDownX, e.clientY - topDownY);
+        if (dist < 8) {
+          switchChatTab(clean);
+        }
       });
       topTab.addEventListener('dragenter', (e) => {
         e.preventDefault();
@@ -1464,7 +1514,7 @@ function renderChatTabs(channels, activeTab = 'all') {
       }
 
       topTab.addEventListener('click', (e) => {
-        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x')) return;
+        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav')) return;
         switchChatTab(clean);
       });
       topTab.addEventListener('keydown', (e) => {
@@ -1624,7 +1674,27 @@ function renderQuickStreamersBar() {
     });
 
     let dragDepth = 0;
+    let chipDownX = 0, chipDownY = 0, didChipDrag = false;
+
+    chip.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.quick-ch-move, .quick-ch-del')) return;
+      chipDownX = e.clientX;
+      chipDownY = e.clientY;
+      didChipDrag = false;
+    });
+
+    chip.addEventListener('pointerup', (e) => {
+      if (e.target.closest('.quick-ch-move, .quick-ch-del')) return;
+      const dist = Math.hypot(e.clientX - chipDownX, e.clientY - chipDownY);
+      if (dist < 6 && !didChipDrag) {
+        loadTwitchPlayerChannel(clean);
+        document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+      }
+    });
+
     chip.addEventListener('dragstart', (e) => {
+      didChipDrag = true;
       window.__draggedQuickStreamer = clean;
       try {
         e.dataTransfer.setData('text/plain', clean);
@@ -1632,10 +1702,16 @@ function renderQuickStreamersBar() {
       } catch (_) {}
       chip.classList.add('is-dragging');
     });
-    chip.addEventListener('dragend', () => {
+    chip.addEventListener('dragend', (e) => {
       chip.classList.remove('is-dragging');
       document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((c) => c.classList.remove('drag-over-target'));
       window.__draggedQuickStreamer = null;
+      const dist = Math.hypot(e.clientX - chipDownX, e.clientY - chipDownY);
+      if (dist < 8) {
+        loadTwitchPlayerChannel(clean);
+        document.querySelectorAll('#twitchQuickStreamersBar .quick-ch-chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+      }
     });
     chip.addEventListener('dragenter', (e) => {
       e.preventDefault();
@@ -1825,15 +1901,37 @@ function updateChatTabTtsButtonUI() {
 }
 
 function filterChatMessagesByTab(activeTab) {
-  const currentTab = activeTab || settings.activeChatTab || 'all';
-  document.querySelectorAll('#liveChatList .chat-item').forEach((item) => {
-    const ch = (item.dataset.channel || '').toLowerCase();
-    if (currentTab === 'all' || !ch || ch === currentTab.toLowerCase()) {
-      item.style.display = 'flex';
-    } else {
-      item.style.display = 'none';
-    }
+  const currentTab = cleanChannelInput(activeTab || settings.activeChatTab || 'all');
+  const list = document.getElementById('liveChatList');
+  if (!list) return;
+
+  list.innerHTML = '';
+  const msgs = (currentTab === 'all')
+    ? (Array.isArray(allChannelMessages) ? allChannelMessages : [])
+    : (channelMessageBuffers.get(currentTab) || []);
+
+  if (msgs.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-chat-hint';
+    hint.style.cssText = 'text-align:center;padding:24px 10px;color:#94a3b8;font-size:12px;opacity:0.8;';
+    hint.textContent = (currentTab === 'all')
+      ? 'Noch keine Chat-Nachrichten empfangen...'
+      : `Noch keine Nachrichten in #${currentTab}...`;
+    list.appendChild(hint);
+    return;
+  }
+
+  msgs.forEach((m) => {
+    try {
+      const el = createChatMessageDomElement(m, currentTab);
+      if (el) list.appendChild(el);
+    } catch (_) {}
   });
+
+  list.scrollTop = list.scrollHeight;
+  unreadChatCount = 0;
+  const scrollBtn = document.getElementById('chatScrollBottomBtn');
+  if (scrollBtn) scrollBtn.style.display = 'none';
 }
 
 async function partChannelTab(chName) {
@@ -1891,6 +1989,16 @@ async function openStreamerInNewTab(chName) {
 let currentInAppStreamChannel = '';
 let isInAppStreamMuted = true;
 
+function buildTwitchPlayerUrl(channelName, muted = false, autoplay = true) {
+  const clean = cleanChannelInput(channelName);
+  if (!clean) return '';
+  const host = window.location.hostname || '127.0.0.1';
+  const parents = new Set(['localhost', '127.0.0.1']);
+  if (host && host !== 'localhost' && host !== '127.0.0.1') parents.add(host);
+  const parentParams = Array.from(parents).map((p) => `parent=${encodeURIComponent(p)}`).join('&');
+  return `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&${parentParams}&autoplay=${autoplay ? 'true' : 'false'}&muted=${muted ? 'true' : 'false'}`;
+}
+
 function updateInAppStreamState(show, channel, forceReload = false) {
   const container = document.getElementById('inAppStreamContainer');
   const iframe = document.getElementById('mainStreamIframe');
@@ -1918,8 +2026,7 @@ function updateInAppStreamState(show, channel, forceReload = false) {
     container.style.display = 'block';
     if (title) title.textContent = `📺 Live Stream (#${safeCh})`;
 
-    const host = window.location.hostname || '127.0.0.1';
-    const targetSrc = `https://player.twitch.tv/?channel=${encodeURIComponent(safeCh)}&parent=${host}&parent=localhost&parent=127.0.0.1&muted=${isInAppStreamMuted}`;
+    const targetSrc = buildTwitchPlayerUrl(safeCh, isInAppStreamMuted, true);
 
     if (forceReload || currentInAppStreamChannel !== safeCh || !iframe.src || !iframe.src.includes(`channel=${encodeURIComponent(safeCh)}`)) {
       currentInAppStreamChannel = safeCh;
@@ -2721,53 +2828,15 @@ function updateChatSpeedometerUI() {
 }
 setInterval(updateChatSpeedometerUI, 3000);
 
-function appendLiveChatMessage(msg) {
-  const list = document.getElementById('liveChatList');
-  if (!list || !msg) return;
+// Message-Ringbuffer pro Kanal & Gesamt (Verhindert Datenverlust & Ausblenden beim Tab-Wechsel)
+const channelMessageBuffers = new Map(); // channelName.toLowerCase() -> Array of msg objects (max 200)
+const allChannelMessages = []; // all incoming messages (max 300)
 
+function createChatMessageDomElement(msg, activeTab = 'all') {
   const rawText = msg.originalText || msg.rawMessage || msg.message || '';
   const msgChannel = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
   const lowerUser = (msg.username || '').toLowerCase();
-  const nowMs = Date.now();
-
-  // 1. Strikte DOM-Deduplizierung über eindeutige Twitch-Message-ID
-  if (msg.id) {
-    try {
-      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(msg.id)) : String(msg.id).replace(/"/g, '\\"');
-      if (list.querySelector(`.chat-item[data-msg-id="${safeId}"]`)) {
-        return;
-      }
-    } catch (e) {}
-  }
-
-  // 2. Signatur-Deduplizierung gegen direkt aufeinanderfolgende Duplikate innerhalb von 750ms
-  const lastItem = list.lastElementChild;
-  if (
-    lastItem &&
-    lastItem.classList &&
-    lastItem.classList.contains('chat-item') &&
-    lastItem.dataset.channel === msgChannel &&
-    lastItem.dataset.username === lowerUser &&
-    lastItem.dataset.text === rawText.toLowerCase() &&
-    nowMs - Number(lastItem.dataset.addedAt || 0) < 750
-  ) {
-    return;
-  }
-
-  if (msgChannel) {
-    if (!channelVelocityTimestamps.has(msgChannel)) {
-      channelVelocityTimestamps.set(msgChannel, []);
-    }
-    channelVelocityTimestamps.get(msgChannel).push(nowMs);
-  }
-  updateChatSpeedometerUI();
-
-  const hint = list.querySelector('.empty-chat-hint');
-  if (hint) hint.remove();
-
-  while (list.children.length >= 150) {
-    list.removeChild(list.firstElementChild);
-  }
+  const nowMs = msg.timestamp ? (new Date(msg.timestamp).getTime() || Date.now()) : Date.now();
 
   const item = document.createElement('div');
   item.className = 'chat-item';
@@ -2782,19 +2851,6 @@ function appendLiveChatMessage(msg) {
   const currentAuth = (settings.authUsername || '').toLowerCase();
   if ((currentCh && rawText.toLowerCase().includes('@' + currentCh)) || (currentAuth && rawText.toLowerCase().includes('@' + currentAuth))) {
     item.classList.add('mention-highlight');
-  }
-
-  // Active channel tab filtering
-  let activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
-  const joinedLower = Array.isArray(settings.joinedChannels)
-    ? settings.joinedChannels.map((c) => String(c).toLowerCase().replace(/^#/, ''))
-    : [];
-  if (activeTab !== 'all' && !joinedLower.includes(activeTab)) {
-    activeTab = 'all';
-    settings.activeChatTab = 'all';
-  }
-  if (!msg.isBot && activeTab !== 'all' && msgChannel && msgChannel !== activeTab) {
-    item.style.display = 'none';
   }
 
   const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
@@ -2871,7 +2927,8 @@ function appendLiveChatMessage(msg) {
     if (!current.includes(u)) {
       const next = [...current, u];
       saveSettingsPatch({ mutedUsers: next }, true);
-      document.getElementById('mutedUsersInput').value = next.join(', ');
+      const mInput = document.getElementById('mutedUsersInput');
+      if (mInput) mInput.value = next.join(', ');
       showToast(`${msg.username} für TTS stummgeschaltet`, '#f59e0b');
     }
   });
@@ -2883,20 +2940,95 @@ function appendLiveChatMessage(msg) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messageId: msg.id })
     });
-    const data = await res.json();
     if (res.ok) {
       item.remove();
       showToast('Nachricht gelöscht', '#10b981');
     } else {
-      showToast(data.error || 'Fehler beim Löschen', '#ef4444');
+      showToast('Fehler beim Löschen', '#ef4444');
     }
   });
 
   item.querySelector('.to1-btn')?.addEventListener('click', () => modTimeoutUser(msg.username, 60));
   item.querySelector('.ban-btn')?.addEventListener('click', () => modBanUser(msg.username));
 
+  return item;
+}
+
+function appendLiveChatMessage(msg) {
+  if (!msg) return;
+
+  const rawText = msg.originalText || msg.rawMessage || msg.message || '';
+  const msgChannel = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+  const lowerUser = (msg.username || '').toLowerCase();
+  const nowMs = Date.now();
+
+  // 1. In globalen & kanal-spezifischen Ringbuffer einpflegen
+  allChannelMessages.push(msg);
+  if (allChannelMessages.length > 300) allChannelMessages.shift();
+
+  if (msgChannel) {
+    if (!channelMessageBuffers.has(msgChannel)) {
+      channelMessageBuffers.set(msgChannel, []);
+    }
+    const buf = channelMessageBuffers.get(msgChannel);
+    buf.push(msg);
+    if (buf.length > 200) buf.shift();
+
+    if (!channelVelocityTimestamps.has(msgChannel)) {
+      channelVelocityTimestamps.set(msgChannel, []);
+    }
+    channelVelocityTimestamps.get(msgChannel).push(nowMs);
+  }
+  updateChatSpeedometerUI();
+
+  // 2. Prüfen, ob die Nachricht im aktuell sichtbaren Tab dargestellt werden soll
+  const activeTab = cleanChannelInput(settings.activeChatTab || 'all');
+  const shouldRenderInDom = (activeTab === 'all' || activeTab === msgChannel || msg.isBot);
+  if (!shouldRenderInDom) {
+    // Hintergrund-Nachricht wird nur im Ringbuffer gespeichert!
+    // Dadurch werden die sichtbaren Nachrichten des aktiven Tabs NIEMALS verdrängt oder gelöscht!
+    return;
+  }
+
+  const list = document.getElementById('liveChatList');
+  if (!list) return;
+
+  // Strikte DOM-Deduplizierung
+  if (msg.id) {
+    try {
+      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(msg.id)) : String(msg.id).replace(/"/g, '\\"');
+      if (list.querySelector(`.chat-item[data-msg-id="${safeId}"]`)) {
+        return;
+      }
+    } catch (e) {}
+  }
+
+  // 750ms Duplikat-Schutz
+  const lastItem = list.lastElementChild;
+  if (
+    lastItem &&
+    lastItem.classList &&
+    lastItem.classList.contains('chat-item') &&
+    lastItem.dataset.channel === msgChannel &&
+    lastItem.dataset.username === lowerUser &&
+    lastItem.dataset.text === rawText.toLowerCase() &&
+    nowMs - Number(lastItem.dataset.addedAt || 0) < 750
+  ) {
+    return;
+  }
+
+  const hint = list.querySelector('.empty-chat-hint');
+  if (hint) hint.remove();
+
+  while (list.children.length >= 200) {
+    list.removeChild(list.firstElementChild);
+  }
+
+  const item = createChatMessageDomElement(msg, activeTab);
+  if (!item) return;
+
   // Auto-scroll or pause detection
-  const isAtBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) < 70;
+  const isAtBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) < 80;
   list.appendChild(item);
 
   if (isAtBottom) {
@@ -9202,7 +9334,7 @@ function initTwitchPlayerTab() {
   loadTwitchPlayerChannel(ch);
 }
 
-async function loadTwitchPlayerChannel(chName, updateInput = true) {
+async function loadTwitchPlayerChannel(chName, updateInput = true, forceReload = false) {
   const clean = cleanChannelInput(chName);
   if (!clean) return;
   currentTwitchPlayerChannel = clean;
@@ -9231,9 +9363,8 @@ async function loadTwitchPlayerChannel(chName, updateInput = true) {
   const videoIframe = document.getElementById('twitchTabMainPlayerIframe');
   if (videoIframe) {
     if (isTwitchLiveTabActive) {
-      const parentHost = window.location.hostname || 'localhost';
-      const targetSrc = `https://player.twitch.tv/?channel=${clean}&parent=${parentHost}&autoplay=true&muted=false`;
-      if (!videoIframe.src || !videoIframe.src.includes(`channel=${clean}`)) {
+      const targetSrc = buildTwitchPlayerUrl(clean, false, true);
+      if (forceReload || !videoIframe.src || !videoIframe.src.includes(`channel=${encodeURIComponent(clean)}`)) {
         videoIframe.src = targetSrc;
       }
     } else {
@@ -9588,16 +9719,9 @@ function bindV357UIEvents() {
   const reloadTwitchBtn = document.getElementById('twitchTabReloadBtn');
   if (reloadTwitchBtn) {
     reloadTwitchBtn.addEventListener('click', () => {
-      const v = document.getElementById('twitchTabMainPlayerIframe');
-      if (v && v.src) {
-        const cur = v.src;
-        v.src = '';
-        setTimeout(() => { v.src = cur; }, 100);
-      }
-      if (currentTwitchPlayerChannel) {
-        loadTwitchPlayerChannel(currentTwitchPlayerChannel, false);
-      }
-      showToast('🔄 Stream & Kanaldaten werden neu geladen...', '#9146ff');
+      const ch = currentTwitchPlayerChannel || (settings.activeChatTab && settings.activeChatTab !== 'all' ? settings.activeChatTab : null) || settings.channel || 'crew_sun79';
+      loadTwitchPlayerChannel(ch, false, true);
+      showToast(`🔄 Stream #${ch} wird neu geladen...`, '#9146ff');
     });
   }
 
@@ -10208,8 +10332,7 @@ function loadDualSecondStream(chName) {
   const iframe = document.getElementById('twitchTabSecondPlayerIframe');
   if (iframe) {
     if (isTwitchLiveTabActive) {
-      const parentHost = window.location.hostname || 'localhost';
-      iframe.src = `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&parent=${parentHost}&parent=localhost&parent=127.0.0.1&autoplay=true&muted=true`;
+      iframe.src = buildTwitchPlayerUrl(clean, true, true);
     } else {
       iframe.src = '';
     }

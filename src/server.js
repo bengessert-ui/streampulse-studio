@@ -3,6 +3,7 @@ const http = require('http');
 const net = require('net');
 const { WebSocketServer, WebSocket } = require('ws');
 const path = require('path');
+const fs = require('fs');
 const pkg = require('../package.json');
 const twitchManager = require('./twitch-client');
 const settingsManager = require('./settings-manager');

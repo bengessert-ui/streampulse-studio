@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.7.4 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.7.5 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.2</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.5</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -257,7 +257,7 @@
         <!-- FULL-STAGE BIG TWITCH STREAM PLAYER (INKL. DUAL-STREAM MULTI-TWITCH & AMBILIGHT GLOW) -->
         <div class="twitch-stage-container ambilight-active" id="twitchStageContainer">
           <div class="twitch-stage-player-box" id="twitchStagePrimaryBox">
-            <iframe id="twitchTabMainPlayerIframe" allowfullscreen src="about:blank"></iframe>
+            <iframe id="twitchTabMainPlayerIframe" allowfullscreen="true" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" src="about:blank"></iframe>
           </div>
           <div class="twitch-stage-player-box dual-second-box" id="twitchStageSecondBox" style="display:none;">
             <div class="dual-stream-control-bar">
@@ -267,7 +267,7 @@
               <button type="button" id="dualStreamSwapBtn" class="btn secondary small-btn" title="Stream 1 und Stream 2 tauschen">⇄ Tauschen</button>
               <button type="button" id="dualStreamCloseBtn" class="btn secondary small-btn" title="Dual-Stream schließen">✕</button>
             </div>
-            <iframe id="twitchTabSecondPlayerIframe" allowfullscreen src="about:blank"></iframe>
+            <iframe id="twitchTabSecondPlayerIframe" allowfullscreen="true" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" src="about:blank"></iframe>
           </div>
         </div>
       </section>
@@ -3304,10 +3304,25 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.7.4 -->
+          <!-- RELEASE v3.7.5 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.7.4 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.7.5 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>🖱️ 1-Klick Tab-Wechsel &amp; Drag-Grip, 💬 Chat-Ringbuffer (kein Verschwinden), 🔊 Soundboard MP3-Transport &amp; 🎙️ Voice Changer</h3>
+            <ul class="changelog-list">
+              <li>🖱️ <strong>1-Klick Tab-Wechsel &amp; Drag-Grip:</strong> Tabs oben und über dem Chat schalten beim Anklicken sofort um, ohne durch Drag-Gesten verschluckt zu werden. Ein dezenter <code>⠿</code> Zieh-Griff ermöglicht weiterhin bequemes Verschieben.</li>
+              <li>💬 <strong>Chat-Ringbuffer pro Kanal:</strong> Kein Löschen oder Verschwinden von Nachrichten bei hoher Chat-Aktivität im Hintergrund. Jeder Tab verwaltet seinen eigenen Verlauf.</li>
+              <li>🔊 <strong>Soundboard MP3-Fix:</strong> Alle 75 Soundboard-Sounds spielen sofort mit sauberem Audio-Transport ab.</li>
+              <li>🎙️ <strong>Voice Changer &amp; Voicemeeter Support:</strong> Volle Kompatibilität mit Voicemeeter, Virtual Audio Cable und Standmikrofonen.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.7.4 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.7.4</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>🎛️ Tab-Hover Flackern &amp; Verschieben behoben, ⚡ Chat-Geschwindigkeit pro Tab &amp; 🔇 Kein Doppel-Ton / Echo beim Tab-Wechsel von Twitch Live</h3>
@@ -3862,10 +3877,26 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.7.4 -->
+            <!-- RELEASE v3.7.5 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.7.4 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.7.5 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>🖱️ 1-Klick Tab-Wechsel &amp; Drag-Grip, 💬 Chat-Ringbuffer (kein Verschwinden mehr), 🔊 Soundboard MP3-Fix &amp; 🎙️ Voice Changer Routing</h4>
+              <ul class="changelog-points">
+                <li><strong>🖱️ 1-Klick Tab-Wechsel:</strong> Sofortiger Wechsel beim Anklicken von Kanal-Tabs und Schnellzugriff-Chips ohne Verschlucken durch Drag-Events. Inklusive dezentem <code>⠿</code> Zieh-Griff für bequemes Verschieben.</li>
+                <li><strong>💬 Chat-Ringbuffer pro Kanal:</strong> Kein Verschwinden von Chat-Nachrichten mehr bei schnellen Hintergrund-Chats. Jeder Kanal behält seine eigene Chat-Historie und lädt diese nahtlos beim Umschalten.</li>
+                <li><strong>🔊 Soundboard MP3-Wiedergabe:</strong> Server-Audiotransport repariert – alle 75 lokalen Soundboard-Sounds spielen sofort und zuverlässig ab.</li>
+                <li><strong>🎙️ Voice Changer &amp; Mic-Routing:</strong> Volle Unterstützung für Voicemeeter, Virtual Audio Cable und Standmikrofone ohne versehentliches Stummschalten oder Abwürgen des Audio-Graphen.</li>
+                <li><strong>🎬 Twitch Live Player Controls:</strong> Vollständige <code>parent</code>- und <code>allow="autoplay; fullscreen"</code>-Konfiguration für Twitch Live Player und Einbettungen.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.7.4 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.7.4</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>🎛️ Tab-Hover Flackern &amp; Verschieben behoben, ⚡ Chat-Geschwindigkeit pro Tab &amp; 🔇 Kein Doppel-Ton</h4>
@@ -4216,7 +4247,7 @@
           </div>
         </div>
         <div class="stream-player-box">
-          <iframe id="mainStreamIframe" allowfullscreen></iframe>
+          <iframe id="mainStreamIframe" allowfullscreen="true" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
         </div>
       </div>
 
