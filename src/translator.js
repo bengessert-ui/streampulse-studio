@@ -1,4 +1,5 @@
 const cache = new Map();
+let rateLimitedUntil = 0;
 
 // Common German stopwords and identifiers for zero-latency, 100% accurate German detection
 const GERMAN_WORDS = new Set([
@@ -74,6 +75,16 @@ async function translateToGerman(text, targetLang = 'de') {
     return cache.get(cacheKey);
   }
 
+  // If rate-limited by Google Translate API (HTTP 429), skip remote call and use original text
+  if (Date.now() < rateLimitedUntil) {
+    return {
+      original: trimmed,
+      translated: trimmed,
+      sourceLang: 'unknown',
+      isTranslated: false
+    };
+  }
+
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(trimmed)}`;
     const response = await fetch(url, {
@@ -81,6 +92,16 @@ async function translateToGerman(text, targetLang = 'de') {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       }
     });
+
+    if (response.status === 429) {
+      rateLimitedUntil = Date.now() + 60000; // Pause translation API requests for 60 seconds
+      return {
+        original: trimmed,
+        translated: trimmed,
+        sourceLang: 'unknown',
+        isTranslated: false
+      };
+    }
 
     if (!response.ok) {
       throw new Error(`Translation API error: ${response.status}`);
