@@ -417,6 +417,15 @@ class SettingsManager {
           this.settings.obsAutoConnect = true;
         }
 
+        // Auto-heal Soundboard & Main audio output device:
+        // If soundboardAudioDeviceId was set to virtual cable (same as discordAudioDeviceId), reset to 'default' so streamer always hears local sounds!
+        if (this.settings.soundboardAudioDeviceId && this.settings.discordAudioDeviceId && this.settings.soundboardAudioDeviceId === this.settings.discordAudioDeviceId) {
+          this.settings.soundboardAudioDeviceId = 'default';
+        }
+        if (this.settings.audioDeviceId && this.settings.discordAudioDeviceId && this.settings.audioDeviceId === this.settings.discordAudioDeviceId) {
+          this.settings.audioDeviceId = 'default';
+        }
+
         // Recover official Helix token if web cookie overwrote it
         if (this.settings.authClientId === 'kimne78kx3ncx6brgo4mv6wki5h1ko' && process.env.APPDATA) {
           const legacyPath = path.join(process.env.APPDATA, 'Twitch Chat TTS', 'settings.json');

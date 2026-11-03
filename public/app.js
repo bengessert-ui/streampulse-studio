@@ -1865,63 +1865,78 @@ async function loadAudioDevices() {
     const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
     const audioInputs = devices.filter((d) => d.kind === 'audioinput');
 
-    // 1. Populate Main TTS & Soundboard Outputs
-    [mainSel, sbMainSel, settingsSbSel].forEach((targetSel) => {
-      if (!targetSel) return;
-      targetSel.innerHTML = '';
+    // Auto-heal virtual cable leaks
+    const isVirtualDev = (id) => {
+      if (!id || id === 'default') return false;
+      if (settings.discordAudioDeviceId && id === settings.discordAudioDeviceId) return true;
+      return audioOutputs.some((d) => d.deviceId === id && (
+        (d.label || '').toLowerCase().includes('cable') ||
+        (d.label || '').toLowerCase().includes('virtual') ||
+        (d.label || '').toLowerCase().includes('voicemeeter')
+      ));
+    };
+
+    if (isVirtualDev(settings.audioDeviceId)) {
+      console.warn('[Audio] Auto-Heal: audioDeviceId war auf Virtual Cable gesetzt. Reset auf default.');
+      settings.audioDeviceId = 'default';
+      saveSettingsPatch({ audioDeviceId: 'default' }, true);
+    }
+    if (isVirtualDev(settings.soundboardAudioDeviceId)) {
+      console.warn('[Audio] Auto-Heal: soundboardAudioDeviceId war auf Virtual Cable gesetzt. Reset auf default.');
+      settings.soundboardAudioDeviceId = 'default';
+      saveSettingsPatch({ soundboardAudioDeviceId: 'default' }, true);
+    }
+
+    // Helper to populate an output select element
+    const populateOutputSel = (sel, savedVal) => {
+      if (!sel) return;
+      sel.innerHTML = '';
       const defOpt = document.createElement('option');
       defOpt.value = 'default';
       defOpt.textContent = '🔊 Standard-Ausgabegerät (Kopfhörer / Windows)';
-      targetSel.appendChild(defOpt);
+      sel.appendChild(defOpt);
 
-      // Leak Protection Auto-Heal: If saved device is a virtual cable, reset to default!
-      const currentMain = settings.audioDeviceId || 'default';
-      const isSavedVirtual = (currentMain !== 'default') && (
-        (settings.discordAudioDeviceId && currentMain === settings.discordAudioDeviceId) ||
-        audioOutputs.some((d) => d.deviceId === currentMain && (
-          (d.label || '').toLowerCase().includes('cable') ||
-          (d.label || '').toLowerCase().includes('virtual') ||
-          (d.label || '').toLowerCase().includes('voicemeeter')
-        ))
-      );
-      if (isSavedVirtual) {
-        console.warn('[Audio] Discord Leak Schutz: audioDeviceId war auf Virtual Cable gesetzt. Auto-Heal auf default.');
-        settings.audioDeviceId = 'default';
-        saveSettingsPatch({ audioDeviceId: 'default' }, true);
-      }
-
-      let foundMainSaved = false;
+      let foundSaved = false;
       audioOutputs.forEach((dev, idx) => {
         if (dev.deviceId === 'default') return;
         const opt = document.createElement('option');
         opt.value = dev.deviceId;
         const label = dev.label || `Ausgang ${idx + 1}`;
-        const lower = label.toLowerCase();
-        const isVirtual = lower.includes('cable') || lower.includes('virtual') || lower.includes('voicemeeter') || (settings.discordAudioDeviceId && settings.discordAudioDeviceId === dev.deviceId);
+        const isVirt = isVirtualDev(dev.deviceId);
 
-        if (isVirtual) {
+        if (isVirt) {
           opt.textContent = `⚠️ ${label} (Virtual Cable - Discord!)`;
         } else {
           opt.textContent = `🎧 ${label}`;
         }
 
-        if (settings.audioDeviceId && settings.audioDeviceId === dev.deviceId && !isVirtual) {
+        if (savedVal && savedVal === dev.deviceId && !isVirt) {
           opt.selected = true;
-          foundMainSaved = true;
+          foundSaved = true;
         }
-        targetSel.appendChild(opt);
+        sel.appendChild(opt);
       });
 
-      if (!foundMainSaved && settings.audioDeviceId && settings.audioDeviceId !== 'default' && !isSavedVirtual) {
+      if (!foundSaved && savedVal && savedVal !== 'default' && !isVirtualDev(savedVal)) {
         const customOpt = document.createElement('option');
-        customOpt.value = settings.audioDeviceId;
-        customOpt.textContent = `🎧 Gespeichertes Gerät (${settings.audioDeviceId.slice(0, 14)}...)`;
+        customOpt.value = savedVal;
+        customOpt.textContent = `🎧 Gespeichertes Gerät (${savedVal.slice(0, 14)}...)`;
         customOpt.selected = true;
-        targetSel.appendChild(customOpt);
-      } else if (!settings.audioDeviceId || settings.audioDeviceId === 'default' || isSavedVirtual) {
-        targetSel.value = 'default';
+        sel.appendChild(customOpt);
+      } else if (!savedVal || savedVal === 'default' || isVirtualDev(savedVal)) {
+        sel.value = 'default';
       }
-    });
+    };
+
+    // 1. Populate Main TTS Output
+    populateOutputSel(mainSel, settings.audioDeviceId || 'default');
+
+    // 1b. Populate Soundboard Outputs (Both Main Tab and Settings Modal)
+    const activeSbDev = (settings.soundboardAudioDeviceId && !isVirtualDev(settings.soundboardAudioDeviceId))
+      ? settings.soundboardAudioDeviceId
+      : (settings.audioDeviceId || 'default');
+    populateOutputSel(sbMainSel, activeSbDev);
+    populateOutputSel(settingsSbSel, activeSbDev);
 
     // 2. Populate Discord Virtual Audio Output (Soundboard)
     if (discordSel) {
@@ -2078,7 +2093,7 @@ async function loadAudioDevices() {
 
     // Sync Sinks into SoundEngine
     if (window.soundEngine) {
-      window.soundEngine.setMainSinkId(settings.audioDeviceId || 'default');
+      window.soundEngine.setMainSinkId(settings.soundboardAudioDeviceId || settings.audioDeviceId || 'default');
       window.soundEngine.setDiscordRouting(
         !!settings.discordAudioRouting,
         settings.discordAudioDeviceId || '',
@@ -2652,7 +2667,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.6.4';
+let currentAppVersion = '3.6.5';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -6641,15 +6656,28 @@ function bindUIEvents() {
     });
   }
 
+  const onSoundboardDeviceChange = (devId) => {
+    if (window.soundEngine && typeof window.soundEngine.setMainSinkId === 'function') {
+      window.soundEngine.setMainSinkId(devId);
+    }
+    const sb1 = document.getElementById('soundboardAudioDeviceSelect');
+    const sb2 = document.getElementById('settingsSoundboardDeviceSelect');
+    if (sb1 && sb1.value !== devId) sb1.value = devId;
+    if (sb2 && sb2.value !== devId) sb2.value = devId;
+    saveSettingsPatch({ soundboardAudioDeviceId: devId }, true);
+  };
+
   const sbDeviceSel = document.getElementById('settingsSoundboardDeviceSelect');
   if (sbDeviceSel) {
-    sbDeviceSel.addEventListener('change', (e) => {
-      const devId = e.target.value;
-      if (window.soundEngine && typeof window.soundEngine.setMainSinkId === 'function') {
-        window.soundEngine.setMainSinkId(devId);
-      }
-      saveSettingsPatch({ soundboardAudioDeviceId: devId }, true);
-    });
+    sbDeviceSel.addEventListener('change', (e) => onSoundboardDeviceChange(e.target.value));
+  }
+  const sbMainDeviceSel = document.getElementById('soundboardAudioDeviceSelect');
+  if (sbMainDeviceSel) {
+    sbMainDeviceSel.addEventListener('change', (e) => onSoundboardDeviceChange(e.target.value));
+  }
+  const refreshSbAudioBtn = document.getElementById('refreshSoundboardAudioBtn');
+  if (refreshSbAudioBtn) {
+    refreshSbAudioBtn.addEventListener('click', () => updateAudioDevicesList());
   }
 
   // Tray & Windows Autostart
@@ -9299,3 +9327,17 @@ connectWebSocket();
 fetch('/api/stream/pip-status').then(r => r.json()).then(d => {
   if (d && d.open) updateStreamPipButtonState(true);
 }).catch(() => {});
+
+// Global AudioContext user-gesture unlocker (ensures Web Audio is active on first user interaction)
+['click', 'keydown', 'mousedown', 'touchstart'].forEach((evType) => {
+  window.addEventListener(evType, () => {
+    try {
+      if (window.soundEngine && window.soundEngine.ctx && window.soundEngine.ctx.state === 'suspended') {
+        window.soundEngine.ctx.resume().catch(() => {});
+      }
+      if (window.voiceChanger && window.voiceChanger.ctx && window.voiceChanger.ctx.state === 'suspended') {
+        window.voiceChanger.ctx.resume().catch(() => {});
+      }
+    } catch (e) {}
+  }, { passive: true });
+});

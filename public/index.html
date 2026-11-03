@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.4 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.5 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.4</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.5</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.4</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.5</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.4</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.5</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2650,7 +2650,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.4</span>
+              <span class="v-badge" style="cursor:default;">v3.6.5</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3103,10 +3103,27 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.4 -->
+          <!-- RELEASE v3.6.5 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.4 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.5 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>🎙️ Kristallklarer Voice Changer ohne Rauschen &amp; Kratzen, 100% Zuverlässiges Soundboard &amp; Dual-Audio-Routing</h3>
+            <ul class="changelog-list">
+              <li>🎙️ <strong>Voice Changer 100% Rausch- &amp; Kratzfrei:</strong> Der Doppler-Pitch-Shifter wurde von 1024 auf 2048 Samples Audio-Puffer erweitert, wodurch Buffer-Underruns und Stottern/Knacksen auf dem Haupt-Thread vollständig eliminiert wurden. Index-Masking verhindert Filter-Überläufe und Glitches.</li>
+              <li>🔇 <strong>Automatisches DSP-Expander-Gate:</strong> Ein integriertes dynamisches Downward-Expander Noisegate dämpft leise Raum- und Mikrofon-Rauschpegel in Sprechpausen vollautomatisch auf absolute Stille ab – kein Hintergrundrauschen mehr!</li>
+              <li>🎛️ <strong>Anti-Aliasing &amp; Weiche Formanten:</strong> Ultraschall-Spiegelfrequenzen bei hohen Stimmen (Chipmunk etc.) werden durch einen dynamischen Tiefpassfilter abgeschnitten, wodurch metallisches Scheppern und Kratzen komplett verschwindet. Formanten wurden an die menschliche Stimmtrakt-Akustik angepasst.</li>
+              <li>🌊 <strong>Lush Diffuse Reverb Impulse:</strong> Der Hall-Convolver nutzt nun einen weich exponentiell gedämpften Stereo-Diffusions-Nachhall anstelle harter Dirac-Clicks – kein metallisches Kammfilter-Sirren mehr.</li>
+              <li>📢 <strong>Soundboard 100% Zuverlässig &amp; Hörbar:</strong> Soundboard-Sounds werden nun über ein intelligentes Shield-Routing immer auf den Kopfhörern des Streamers abgespielt, selbst wenn versehentlich ein Virtual Cable als Soundboard-Gerät gewählt wurde. Discord-VoIP-Routing läuft parallel unabhängig.</li>
+              <li>🔄 <strong>Synchronisierte Soundboard-Geräteauswahl:</strong> Beide Audio-Dropdowns im Soundboard-Tab und in den Einstellungen sind ab sofort perfekt synchronisiert und bieten einen Refresh-Button für neu angeschlossene Geräte.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.4 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.4</div>
               <span class="changelog-date">2. November 2026</span>
             </div>
             <h3>🎛️ Stream- &amp; Chat-Tabs frei anpassen &amp; tauschen, Twitch Live Schnellzugriff &amp; 100% Update-Sichere Einstellungen</h3>
@@ -3422,7 +3439,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.4</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.5</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3518,7 +3535,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.4</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.5</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3553,10 +3570,24 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.4 -->
+            <!-- RELEASE v3.6.5 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.4 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.5 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>🎙️ Kristallklarer Voice Changer ohne Rauschen &amp; Kratzen, 100% Zuverlässiges Soundboard &amp; Dual-Audio-Routing</h4>
+              <ul class="changelog-points">
+                <li><strong>🎙️ Voice Changer 100% Rausch- &amp; Kratzfrei:</strong> 2048-Sample Audio-Puffer eliminiert Buffer-Underruns. DSP-Expander Gate dämpft leises Raumrauschen in Pausen auf absolute Stille.</li>
+                <li><strong>🎛️ Anti-Aliasing &amp; Weiche Formanten:</strong> Ultraschall-Spiegelfrequenzen bei hohen Stimmen (Chipmunk) werden abgeschnitten. Formanten an Stimmtrakt-Akustik angepasst.</li>
+                <li><strong>📢 Soundboard 100% Zuverlässig:</strong> Intelligentes Shield-Routing stellt sicher, dass Soundboard-Sounds immer auf den Kopfhörern des Streamers hörbar sind.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.4 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.4</div>
                 <div class="changelog-date">2. November 2026</div>
               </div>
               <h4>🎛️ Stream- &amp; Chat-Tabs frei anpassen &amp; tauschen, Twitch Live Schnellzugriff &amp; Update-Schutz</h4>
@@ -3943,9 +3974,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.4</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.5</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.4</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.5</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

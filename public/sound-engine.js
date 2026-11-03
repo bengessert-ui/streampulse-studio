@@ -110,13 +110,23 @@ class SoundEngine {
     this.notifyAllStop();
   }
 
+  isVirtualCable(sinkId) {
+    if (!sinkId || sinkId === 'default') return false;
+    if (this.discordSinkId && sinkId === this.discordSinkId) return true;
+    if (typeof window !== 'undefined' && window.settings && window.settings.discordAudioDeviceId && sinkId === window.settings.discordAudioDeviceId) {
+      return true;
+    }
+    return false;
+  }
+
   setMainSinkId(sinkId) {
     this.mainSinkId = String(sinkId || 'default');
     if (this.ctx && typeof this.ctx.setSinkId === 'function') {
-      const target = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
-      if (target) {
-        this.ctx.setSinkId(target).catch(() => {});
-      }
+      // SHIELD: Never set WebAudio destination to virtual cable, so streamer can always hear local audio!
+      const target = (this.mainSinkId && this.mainSinkId !== 'default' && !this.isVirtualCable(this.mainSinkId))
+        ? this.mainSinkId
+        : '';
+      this.ctx.setSinkId(target).catch(() => {});
     }
     this.updateDiscordBridge();
   }
@@ -145,12 +155,11 @@ class SoundEngine {
   updateDiscordBridge() {
     if (!this.ctx || !this.discordGain) return;
 
-    // Dedicated sink must be enabled, set, non-default, AND different from the main output device!
+    // Dedicated sink must be enabled, set, non-default
     const hasDedicatedSink = Boolean(
       this.discordRoutingEnabled &&
       this.discordSinkId &&
-      this.discordSinkId !== 'default' &&
-      this.discordSinkId !== this.mainSinkId
+      this.discordSinkId !== 'default'
     );
 
     const targetGain = hasDedicatedSink ? Math.min(1.0, this.discordVolume) : 0;
@@ -183,7 +192,9 @@ class SoundEngine {
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         if (this.mainSinkId && typeof this.ctx.setSinkId === 'function') {
-          const target = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
+          const target = (this.mainSinkId && this.mainSinkId !== 'default' && !this.isVirtualCable(this.mainSinkId))
+            ? this.mainSinkId
+            : '';
           if (target) {
             this.ctx.setSinkId(target).catch(() => {});
           }
@@ -795,7 +806,12 @@ class SoundEngine {
     }
     try {
       this.initContext();
-      // Primary playback on the configured output device
+
+      // Local Playback Sink Resolution (Shield against virtual cables: streamer MUST hear the sound!)
+      const isMainVirtual = this.isVirtualCable(this.mainSinkId);
+      const localSink = (!isMainVirtual && this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
+
+      // Primary playback on the streamer's local audio device (Headphones / Speakers)
       const audio = new Audio(src);
       audio.volume = this.volume;
       this.activeAudios.add(audio);
@@ -836,9 +852,8 @@ class SoundEngine {
       audio.onended = () => onEndOrErr(false);
       audio.onerror = () => onEndOrErr(true);
 
-      const mainSink = (this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
-      if (mainSink && typeof audio.setSinkId === 'function') {
-        audio.setSinkId(mainSink).catch(() => {
+      if (localSink && typeof audio.setSinkId === 'function') {
+        audio.setSinkId(localSink).catch(() => {
           return audio.setSinkId('');
         }).then(() => {
           return audio.play();
@@ -849,12 +864,15 @@ class SoundEngine {
         audio.play().catch(() => onEndOrErr(true));
       }
 
-      // Secondary Discord Virtual Cable playback (ONLY when explicitly enabled, NOT a system/alert sound, and a DIFFERENT device!)
-      const discordSink = (!isSystem && this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
+      // Secondary Discord Virtual Cable playback (Plays simultaneously into Discord / VoIP)
+      let discordSink = (!isSystem && this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
         ? this.discordSinkId
         : '';
+      if (!discordSink && !isSystem && isMainVirtual) {
+        discordSink = this.mainSinkId;
+      }
 
-      if (discordSink && discordSink !== mainSink) {
+      if (discordSink) {
         try {
           const discordAudio = new Audio(src);
           discordAudio.volume = Math.max(0, Math.min(1.0, this.discordVolume));
