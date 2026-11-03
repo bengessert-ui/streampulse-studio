@@ -128,7 +128,7 @@ const DEFAULT_SETTINGS = {
   filterEmoteSpam: false, // Verhindert das Vorlesen reiner Emote-Ketten
 
   // TTS Grundeinstellungen
-  ttsEnabled: true,
+  ttsEnabled: false,
   voice: 'de-DE-KatjaNeural',
   volume: 85,
   rate: 5,
@@ -361,28 +361,28 @@ class SettingsManager {
               usedSourceFile = candidate;
             } else {
               // Deep-merge user data from candidate into bestParsed if candidate has valuable user customization
-              if (Array.isArray(candidate.joinedChannels) && candidate.joinedChannels.length > (bestParsed.joinedChannels || []).length) {
-                bestParsed.joinedChannels = candidate.joinedChannels;
+              if (Array.isArray(parsed.joinedChannels) && parsed.joinedChannels.length > (bestParsed.joinedChannels || []).length) {
+                bestParsed.joinedChannels = parsed.joinedChannels;
               }
-              if (Array.isArray(candidate.favoriteChannels) && candidate.favoriteChannels.length > (bestParsed.favoriteChannels || []).length) {
-                bestParsed.favoriteChannels = candidate.favoriteChannels;
+              if (Array.isArray(parsed.favoriteChannels) && parsed.favoriteChannels.length > (bestParsed.favoriteChannels || []).length) {
+                bestParsed.favoriteChannels = parsed.favoriteChannels;
               }
-              if (Array.isArray(candidate.streamQuickChannels) && candidate.streamQuickChannels.length > (bestParsed.streamQuickChannels || []).length) {
-                bestParsed.streamQuickChannels = candidate.streamQuickChannels;
+              if (Array.isArray(parsed.streamQuickChannels) && parsed.streamQuickChannels.length > (bestParsed.streamQuickChannels || []).length) {
+                bestParsed.streamQuickChannels = parsed.streamQuickChannels;
               }
-              if (!bestParsed.authOAuthToken && candidate.authOAuthToken) {
-                bestParsed.authOAuthToken = candidate.authOAuthToken;
-                bestParsed.authClientId = candidate.authClientId;
-                bestParsed.authUsername = candidate.authUsername;
-                bestParsed.authDisplayName = candidate.authDisplayName;
-                bestParsed.authUserId = candidate.authUserId;
-                bestParsed.authAvatarUrl = candidate.authAvatarUrl;
+              if (!bestParsed.authOAuthToken && parsed.authOAuthToken) {
+                bestParsed.authOAuthToken = parsed.authOAuthToken;
+                bestParsed.authClientId = parsed.authClientId;
+                bestParsed.authUsername = parsed.authUsername;
+                bestParsed.authDisplayName = parsed.authDisplayName;
+                bestParsed.authUserId = parsed.authUserId;
+                bestParsed.authAvatarUrl = parsed.authAvatarUrl;
               }
-              if (Array.isArray(candidate.customSounds) && candidate.customSounds.length > 0 && (!Array.isArray(bestParsed.customSounds) || bestParsed.customSounds.length === 0)) {
-                bestParsed.customSounds = candidate.customSounds;
+              if (Array.isArray(parsed.customSounds) && parsed.customSounds.length > 0 && (!Array.isArray(bestParsed.customSounds) || bestParsed.customSounds.length === 0)) {
+                bestParsed.customSounds = parsed.customSounds;
               }
-              if (Array.isArray(candidate.voiceChangerCustomPresets) && candidate.voiceChangerCustomPresets.length > 0 && (!Array.isArray(bestParsed.voiceChangerCustomPresets) || bestParsed.voiceChangerCustomPresets.length === 0)) {
-                bestParsed.voiceChangerCustomPresets = candidate.voiceChangerCustomPresets;
+              if (Array.isArray(parsed.voiceChangerCustomPresets) && parsed.voiceChangerCustomPresets.length > 0 && (!Array.isArray(bestParsed.voiceChangerCustomPresets) || bestParsed.voiceChangerCustomPresets.length === 0)) {
+                bestParsed.voiceChangerCustomPresets = parsed.voiceChangerCustomPresets;
               }
             }
           }

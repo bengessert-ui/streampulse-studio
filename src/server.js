@@ -1022,6 +1022,16 @@ app.get('/api/streamer/live-info', async (req, res) => {
   }
 });
 
+app.get('/api/twitch/channel-status/:channel', async (req, res) => {
+  try {
+    const ch = req.params.channel;
+    const status = await twitchManager.getChannelStatus(ch);
+    res.json({ ok: true, data: status });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/streamer/categories', async (req, res) => {
   try {
     const query = req.query.query || '';

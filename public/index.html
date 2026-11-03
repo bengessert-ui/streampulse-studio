@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.5 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.6.6 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.5</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.6</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -164,12 +164,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.5</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.6</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.5</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.6</span>
       </button>
 
       <div class="sidebar-footer">
@@ -188,39 +188,7 @@
 
       <!-- TAB: TWITCH LIVE (GROSSER STREAM-PLAYER IM THEATER-STIL) -->
       <section id="tab-twitch-player" class="tab-pane">
-        <!-- STREAMER IDENTITY & LIVE STATUS BAR (AUTHENTISCHES TWITCH-DESIGN) -->
-        <div class="twitch-hero-channel-bar" id="twitchHeroChannelBar">
-          <div class="twitch-streamer-avatar-wrap">
-            <img id="twitchPlayerAvatar" class="twitch-streamer-avatar" src="https://static-cdn.jtvnw.net/user-default-pictures-uv/75305d54-c7cc-40d1-bb60-aa1f23969527-profile_image-70x70.png" alt="Avatar" onerror="this.src='icon.png'">
-            <span class="twitch-streamer-live-dot" id="twitchPlayerLiveIndicator" title="Live"></span>
-          </div>
-          <div class="twitch-streamer-meta">
-            <div class="twitch-streamer-name-row">
-              <span class="twitch-streamer-name" id="twitchPlayerStreamerName">crew_sun79</span>
-              <span class="twitch-verified-badge" title="Verifizierter Twitch-Partner">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="#9146ff"><path fill-rule="evenodd" d="m8 0 2.2 1.8 2.8-.4 1 2.6 2.6 1.1-.5 2.8 1.9 2.1-1.9 2.1.5 2.8-2.6 1.1-1 2.6-2.8-.4L8 16l-2.2-1.8-2.8.4-1-2.6-2.6-1.1.5-2.8L0 8l1.9-2.1-.5-2.8 2.6-1.1 1-2.6 2.8.4L8 0zm2.7 5.3-3.7 3.7-1.7-1.7-1 1 2.7 2.7 4.7-4.7-1-1z"/></svg>
-              </span>
-              <span class="twitch-live-tag-pill" id="twitchPlayerLiveStatusPill">🔴 LIVE</span>
-              <span class="twitch-viewers-count-pill" id="twitchPlayerViewersBadge">👥 <span id="twitchPlayerViewersNum">17.130</span> Zuschauer</span>
-            </div>
-            <div class="twitch-stream-title" id="twitchPlayerStreamTitle">THE CREW: MOTORFEST • Tag 2 • Chill Stream</div>
-            <div class="twitch-stream-tags" id="twitchPlayerStreamTags">
-              <span class="twitch-cat-pill" id="twitchPlayerGameTag">🎮 The Crew: Motorfest</span>
-              <span class="twitch-sub-tag">Deutsch</span>
-              <span class="twitch-sub-tag">Gaming</span>
-            </div>
-          </div>
-          <div class="twitch-channel-quick-actions">
-            <button type="button" id="twitchTabPipBtn" class="btn secondary" title="Stream als schwebendes Fenster (Always-on-Top) öffnen">🪟 In PiP öffnen</button>
-            <button type="button" id="twitchTabReloadBtn" class="btn secondary" title="Stream neu laden falls er puffert">🔄 Stream neu laden</button>
-            <a id="twitchTabExternalLink" href="https://twitch.tv/crew_sun79" target="_blank" class="btn primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
-              Auf Twitch.tv öffnen
-            </a>
-          </div>
-        </div>
-
-        <!-- CHANNEL QUICK SWITCHER BAR -->
+        <!-- CHANNEL QUICK SWITCHER & SEARCH BAR -->
         <div class="twitch-tab-control-bar">
           <div class="twitch-channel-input-wrap">
             <span class="twitch-glitch-badge">
@@ -231,6 +199,38 @@
           </div>
           <div class="twitch-quick-streamers" id="twitchQuickStreamersBar">
             <!-- Dynamisch generiert aus settings.streamQuickChannels mit Drag & Drop und Pfeil-Sortierung -->
+          </div>
+        </div>
+
+        <!-- STREAMER IDENTITY & LIVE STATUS BAR (AUTHENTISCHES TWITCH-DESIGN - JETZT UNTER DEM SUCHFELD) -->
+        <div class="twitch-hero-channel-bar" id="twitchHeroChannelBar">
+          <div class="twitch-streamer-avatar-wrap">
+            <img id="twitchPlayerAvatar" class="twitch-streamer-avatar" src="icon.png" alt="Avatar" onerror="this.src='icon.png'">
+            <span class="twitch-streamer-live-dot" id="twitchPlayerLiveIndicator" title="Live"></span>
+          </div>
+          <div class="twitch-streamer-meta">
+            <div class="twitch-streamer-name-row">
+              <span class="twitch-streamer-name" id="twitchPlayerStreamerName">crew_sun79</span>
+              <span class="twitch-verified-badge" id="twitchPlayerVerifiedBadge" title="Verifizierter Twitch-Partner">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="#9146ff"><path fill-rule="evenodd" d="m8 0 2.2 1.8 2.8-.4 1 2.6 2.6 1.1-.5 2.8 1.9 2.1-1.9 2.1.5 2.8-2.6 1.1-1 2.6-2.8-.4L8 16l-2.2-1.8-2.8.4-1-2.6-2.6-1.1.5-2.8L0 8l1.9-2.1-.5-2.8 2.6-1.1 1-2.6 2.8.4L8 0zm2.7 5.3-3.7 3.7-1.7-1.7-1 1 2.7 2.7 4.7-4.7-1-1z"/></svg>
+              </span>
+              <span class="twitch-live-tag-pill" id="twitchPlayerLiveStatusPill">🔴 LIVE</span>
+              <span class="twitch-viewers-count-pill" id="twitchPlayerViewersBadge">👥 <span id="twitchPlayerViewersNum">Laden...</span></span>
+            </div>
+            <div class="twitch-stream-title" id="twitchPlayerStreamTitle">Twitch Live Stream wird geladen...</div>
+            <div class="twitch-stream-tags" id="twitchPlayerStreamTags">
+              <span class="twitch-cat-pill" id="twitchPlayerGameTag">🎮 Twitch Stream</span>
+              <span class="twitch-sub-tag" id="twitchPlayerLangTag">Deutsch</span>
+              <span class="twitch-sub-tag">Live</span>
+            </div>
+          </div>
+          <div class="twitch-channel-quick-actions">
+            <button type="button" id="twitchTabPipBtn" class="btn secondary" title="Stream als schwebendes Fenster (Always-on-Top) öffnen">🪟 In PiP öffnen</button>
+            <button type="button" id="twitchTabReloadBtn" class="btn secondary" title="Stream neu laden falls er puffert">🔄 Stream neu laden</button>
+            <a id="twitchTabExternalLink" href="https://twitch.tv/crew_sun79" target="_blank" class="btn primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
+              Auf Twitch.tv öffnen
+            </a>
           </div>
         </div>
 
@@ -363,7 +363,7 @@
             <div class="card-title-row">
               <h3>🗣️ Vorlese-Stimme (Neural TTS)</h3>
               <label class="switch">
-                <input type="checkbox" id="ttsEnabledToggle" checked>
+                <input type="checkbox" id="ttsEnabledToggle">
                 <span class="slider"></span>
               </label>
             </div>
@@ -2650,7 +2650,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.5</span>
+              <span class="v-badge" style="cursor:default;">v3.6.6</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3103,10 +3103,27 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.5 -->
+          <!-- RELEASE v3.6.6 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.5 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.6.6 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>🖱️ Mausrad-Scrollen in Tab-Leisten, Echte Twitch Live-Metadaten, Garantierte Stream-Synchronisation &amp; TTS-Standard-Aus</h3>
+            <ul class="changelog-list">
+              <li>🖱️ <strong>Mausrad-Scrollen für Tab-Leisten &amp; Schnellzugriff:</strong> Sowohl die obere Stream-Tab-Leiste im Opera-GX-Stil als auch die Multi-Kanal-Chat-Leiste und die Schnellzugriff-Leisten können nun ganz natürlich horizontal mit dem Mausrad gescrollt werden. Schlanke, transparente Scrollbalken sorgen für volle Übersichtlichkeit auch bei vielen offenen Tabs.</li>
+              <li>❌ <strong>Mittelklick zum Tab-Schließen &amp; Auto-Scroll-Into-View:</strong> Offene Tabs können jetzt wie im Browser per Mausklick auf das Mausrad (Mittelklick) sofort geschlossen werden. Beim Wechseln eines Tabs scrollt die Leiste automatisch sanft zum aktiven Tab.</li>
+              <li>🔇 <strong>Neural TTS standardmäßig AUS:</strong> Das Vorlesen von Chat-Nachrichten über Neural TTS ist ab sofort standardmäßig deaktiviert (Opt-In), um unerwartete Tonausgaben zu verhindern. Es kann jederzeit mit einem Klick oder Hotkey aktiviert werden.</li>
+              <li>📺 <strong>Garantierte Stream-Synchronisation:</strong> Beim Verlassen des Twitch-Live-Tabs zu anderen Tabs (z.B. Kategorien) zeigt der Mini-Player über dem Chat nun garantiert immer den aktuellen Stream des aktiven Tabs – das Einfrieren oder Laden veralteter Zwischenstände wurde vollständig behoben.</li>
+              <li>🎯 <strong>Echtzeit-Streamer-Metadaten im Twitch Live Tab:</strong> Die Hero-Leiste unter dem Suchfeld ruft in Echtzeit via Twitch GraphQL das echte Profilbild, den verifizierten Partner-Badge, den Live-Status, exakte Zuschauerzahlen, den echten Stream-Titel und die Kategorie ab. Der PiP-Button öffnet zuverlässig den aktuell abgespielten Kanal.</li>
+              <li>🛡️ <strong>Tiefen-Reparatur der Einstellungs-Migration:</strong> Ein Typenfehler beim Einlesen externer Konfigurationspfade wurde behoben, sodass gespeicherte Kanäle, Favoriten, Soundboard-Klänge und Presets auch nach Updates von früheren Versionen nahtlos erhalten bleiben.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.5 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.5</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>🎙️ Kristallklarer Voice Changer ohne Rauschen &amp; Kratzen, 100% Zuverlässiges Soundboard &amp; Dual-Audio-Routing</h3>
@@ -3439,7 +3456,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.5</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.6</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3535,7 +3552,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.5</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.6</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3570,10 +3587,26 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.5 -->
+            <!-- RELEASE v3.6.6 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.5 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.6.6 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>🖱️ Mausrad-Scrollen in Tab-Leisten, Echte Twitch Live-Metadaten, Garantierte Stream-Synchronisation &amp; TTS-Standard-Aus</h4>
+              <ul class="changelog-points">
+                <li><strong>🖱️ Mausrad-Scrollen &amp; Sleek Scrollbars:</strong> Sowohl die obere Stream-Tab-Leiste als auch die Chat-Tab-Leiste und Schnellzugriff lassen sich jetzt horizontal per Mausrad scrollen.</li>
+                <li><strong>❌ Mittelklick-Schließen &amp; Auto-Scroll:</strong> Tabs mit Mittelklick sofort schließen; aktiver Tab scrollt beim Umschalten automatisch sanft ins Sichtfeld.</li>
+                <li><strong>🔇 Neural TTS standardmäßig AUS:</strong> Audio-Vorlesen startet jetzt deaktiviert (Opt-In), um plötzliche Tonausgaben zu verhindern.</li>
+                <li><strong>📺 Garantierte Stream-Synchronisation:</strong> Mini-Player über dem Chat bleibt beim Tab-Wechsel garantiert mit dem aktuellen Stream synchron.</li>
+                <li><strong>🎯 Echte Live-Streamer Metadaten:</strong> Hero-Leiste unter Suchfeld lädt Avatar, Partner-Status, Live-Zuschauer, Titel und Kategorie in Echtzeit via Twitch GQL.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.5 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.5</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>🎙️ Kristallklarer Voice Changer ohne Rauschen &amp; Kratzen, 100% Zuverlässiges Soundboard &amp; Dual-Audio-Routing</h4>
@@ -3974,9 +4007,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.5</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.6</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.5</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.6</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

@@ -67,21 +67,22 @@ function switchToTab(tabId) {
   if (tabId === 'tab-twitch-player') {
     if (streamContainer) {
       streamContainer.classList.add('hidden-due-to-twitch-tab');
-      if (streamIframe && streamIframe.src) {
-        streamIframe.dataset.pausedSrc = streamIframe.src;
+      if (streamIframe) {
         streamIframe.src = ''; // Verhindert doppelten Stream-Ton!
       }
     }
   } else {
-    if (streamContainer && streamContainer.classList.contains('hidden-due-to-twitch-tab')) {
+    if (streamContainer) {
+      const wasHidden = streamContainer.classList.contains('hidden-due-to-twitch-tab');
       streamContainer.classList.remove('hidden-due-to-twitch-tab');
-      if (settings.showStreamInApp !== false) {
-        if (streamIframe && streamIframe.dataset.pausedSrc) {
-          streamIframe.src = streamIframe.dataset.pausedSrc;
-          delete streamIframe.dataset.pausedSrc;
-        } else {
-          updateInAppStreamState(true, currentInAppStreamChannel || settings.activeChatTab || settings.channel);
-        }
+      if (wasHidden && settings.showStreamInApp !== false) {
+        // Garantierte Synchronisation: Mini-Player zeigt genau den aktiven Chat-Tab oder den zuletzt in Twitch-Live geschauten Kanal
+        const targetCh = cleanChannelInput(
+          (settings.activeChatTab && settings.activeChatTab !== 'all')
+            ? settings.activeChatTab
+            : (currentTwitchPlayerChannel || settings.channel || 'crew_sun79')
+        );
+        updateInAppStreamState(true, targetCh, true);
       }
     }
   }
@@ -746,7 +747,7 @@ function populateSettingsUI(s) {
   };
 
   setVal('channelInput', s.channel || 'crew_sun79');
-  setCheck('ttsEnabledToggle', s.ttsEnabled !== false);
+  setCheck('ttsEnabledToggle', Boolean(s.ttsEnabled));
   setVal('voiceSelect', s.voice || 'de-DE-KatjaNeural');
   setVal('volumeSlider', s.volume ?? 85);
   setText('volumeVal', `${s.volume ?? 85}%`);
@@ -1298,6 +1299,14 @@ function renderChatTabs(channels, activeTab = 'all') {
     });
     topbar.appendChild(topAddBtn);
   }
+
+  // Aktiven Tab sanft in das Sichtfeld scrollen (horizontal)
+  try {
+    const activeTop = topbar ? topbar.querySelector('.topbar-tab-pill.active') : null;
+    if (activeTop) activeTop.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    const activeChat = bar ? bar.querySelector('.channel-tab-pill.active') : null;
+    if (activeChat) activeChat.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  } catch (e) {}
 }
 
 function swapJoinedChannelLeft(channel) {
@@ -1525,21 +1534,30 @@ function switchChatTab(targetChannel) {
   saveSettingsPatch({ activeChatTab: targetChannel }, true);
 
   document.querySelectorAll('#chatTabsBar .channel-tab-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tabChannel === targetChannel);
+    const isActive = btn.dataset.tabChannel === targetChannel;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
   });
   document.querySelectorAll('#topbarChatTabs .topbar-tab-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tabChannel === targetChannel);
+    const isActive = btn.dataset.tabChannel === targetChannel;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
   });
 
   filterChatMessagesByTab(targetChannel);
 
   // AUTOMATIC STREAM ON TAB SWITCH:
   if (targetChannel && targetChannel !== 'all') {
-    updateInAppStreamState(true, targetChannel);
+    currentTwitchPlayerChannel = targetChannel;
+    updateInAppStreamState(true, targetChannel, true);
     settings.showStreamInApp = true;
   } else {
     if (settings.showStreamInApp) {
-      updateInAppStreamState(true, settings.channel);
+      updateInAppStreamState(true, settings.channel, true);
     }
   }
 
@@ -1632,7 +1650,7 @@ async function openStreamerInNewTab(chName) {
 let currentInAppStreamChannel = '';
 let isInAppStreamMuted = true;
 
-function updateInAppStreamState(show, channel) {
+function updateInAppStreamState(show, channel, forceReload = false) {
   const container = document.getElementById('inAppStreamContainer');
   const iframe = document.getElementById('mainStreamIframe');
   const title = document.getElementById('inAppStreamTitle');
@@ -1650,10 +1668,12 @@ function updateInAppStreamState(show, channel) {
     container.style.display = 'block';
     if (title) title.textContent = `📺 Live Stream (#${safeCh})`;
 
-    if (currentInAppStreamChannel !== safeCh) {
+    const host = window.location.hostname || '127.0.0.1';
+    const targetSrc = `https://player.twitch.tv/?channel=${encodeURIComponent(safeCh)}&parent=${host}&parent=localhost&parent=127.0.0.1&muted=${isInAppStreamMuted}`;
+
+    if (forceReload || currentInAppStreamChannel !== safeCh || !iframe.src || !iframe.src.includes(`channel=${encodeURIComponent(safeCh)}`)) {
       currentInAppStreamChannel = safeCh;
-      const host = window.location.hostname || '127.0.0.1';
-      iframe.src = `https://player.twitch.tv/?channel=${encodeURIComponent(safeCh)}&parent=${host}&parent=localhost&parent=127.0.0.1&muted=${isInAppStreamMuted}`;
+      iframe.src = targetSrc;
     }
   } else {
     container.style.display = 'none';
@@ -2667,7 +2687,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.6.5';
+let currentAppVersion = '3.6.6';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -8439,15 +8459,16 @@ let isTwitchTheaterMode = false;
 function initTwitchPlayerTab() {
   renderQuickStreamersBar();
   const ch = cleanChannelInput(
-    (document.getElementById('twitchPlayerChannelInput') && document.getElementById('twitchPlayerChannelInput').value) ||
-    settings.activeChatTab ||
+    currentTwitchPlayerChannel ||
+    (settings.activeChatTab && settings.activeChatTab !== 'all' ? settings.activeChatTab : null) ||
     settings.channel ||
+    (document.getElementById('twitchPlayerChannelInput') && document.getElementById('twitchPlayerChannelInput').value) ||
     'crew_sun79'
   );
   loadTwitchPlayerChannel(ch);
 }
 
-function loadTwitchPlayerChannel(chName, updateInput = true) {
+async function loadTwitchPlayerChannel(chName, updateInput = true) {
   const clean = cleanChannelInput(chName);
   if (!clean) return;
   currentTwitchPlayerChannel = clean;
@@ -8455,7 +8476,7 @@ function loadTwitchPlayerChannel(chName, updateInput = true) {
   const input = document.getElementById('twitchPlayerChannelInput');
   if (input && updateInput) input.value = clean;
 
-  // Streamer Hero Banner Updates (Authentisches Twitch-Design)
+  // Streamer Hero Banner Updates (Sofortanzeige)
   const streamerNameEl = document.getElementById('twitchPlayerStreamerName');
   if (streamerNameEl) streamerNameEl.textContent = clean;
 
@@ -8479,6 +8500,61 @@ function loadTwitchPlayerChannel(chName, updateInput = true) {
     if (!videoIframe.src || !videoIframe.src.includes(`channel=${clean}`)) {
       videoIframe.src = targetSrc;
     }
+  }
+
+  // Live-Metadaten via Twitch GQL abrufen & Hero-Leiste aktualisieren
+  try {
+    const res = await fetch(`/api/twitch/channel-status/${encodeURIComponent(clean)}`);
+    const json = await res.json();
+    if (json.ok && json.data && currentTwitchPlayerChannel === clean) {
+      const data = json.data;
+      if (streamerNameEl) streamerNameEl.textContent = data.displayName || clean;
+
+      const avatarEl = document.getElementById('twitchPlayerAvatar');
+      if (avatarEl && data.avatarUrl) avatarEl.src = data.avatarUrl;
+
+      const liveDot = document.getElementById('twitchPlayerLiveIndicator');
+      const livePill = document.getElementById('twitchPlayerLiveStatusPill');
+      const viewersBadge = document.getElementById('twitchPlayerViewersBadge');
+      const viewersNum = document.getElementById('twitchPlayerViewersNum');
+
+      if (data.isLive) {
+        if (liveDot) liveDot.style.background = '#ef4444';
+        if (livePill) {
+          livePill.textContent = '🔴 LIVE';
+          livePill.style.background = 'rgba(239, 68, 68, 0.2)';
+          livePill.style.borderColor = '#ef4444';
+          livePill.style.color = '#ef4444';
+        }
+        if (viewersBadge) viewersBadge.style.display = 'inline-flex';
+        if (viewersNum) viewersNum.textContent = Number(data.viewerCount).toLocaleString('de-DE');
+      } else {
+        if (liveDot) liveDot.style.background = '#64748b';
+        if (livePill) {
+          livePill.textContent = '⚪ OFFLINE';
+          livePill.style.background = 'rgba(100, 116, 139, 0.2)';
+          livePill.style.borderColor = '#64748b';
+          livePill.style.color = '#94a3b8';
+        }
+        if (viewersBadge) viewersBadge.style.display = 'none';
+      }
+
+      const partnerBadge = document.getElementById('twitchPlayerVerifiedBadge');
+      if (partnerBadge) {
+        partnerBadge.style.display = (data.isPartner || data.isAffiliate) ? 'inline-flex' : 'none';
+      }
+
+      if (titleEl && data.title) {
+        titleEl.textContent = data.title;
+        titleEl.title = data.title;
+      }
+
+      if (gameTagEl && data.gameName) {
+        gameTagEl.textContent = `🎮 ${data.gameName}`;
+      }
+    }
+  } catch (err) {
+    console.warn('[TwitchHero] Fehler beim Laden der Live-Metadaten:', err);
   }
 }
 
@@ -8770,15 +8846,28 @@ function bindV357UIEvents() {
   if (reloadTwitchBtn) {
     reloadTwitchBtn.addEventListener('click', () => {
       const v = document.getElementById('twitchTabMainPlayerIframe');
-      if (v) v.src = v.src;
-      showToast('🔄 Twitch Live neu geladen');
+      if (v && v.src) {
+        const cur = v.src;
+        v.src = '';
+        setTimeout(() => { v.src = cur; }, 100);
+      }
+      if (currentTwitchPlayerChannel) {
+        loadTwitchPlayerChannel(currentTwitchPlayerChannel, false);
+      }
+      showToast('🔄 Stream & Kanaldaten werden neu geladen...', '#9146ff');
     });
   }
 
   const pipTwitchBtn = document.getElementById('twitchTabPipBtn');
   if (pipTwitchBtn) {
     pipTwitchBtn.addEventListener('click', async () => {
-      await fetch('/api/stream/toggle-pip', { method: 'POST' });
+      const targetCh = currentTwitchPlayerChannel || (settings.activeChatTab && settings.activeChatTab !== 'all' ? settings.activeChatTab : null) || settings.channel || 'crew_sun79';
+      await fetch('/api/stream/toggle-pip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel: targetCh })
+      });
+      showToast(`🪟 Stream-PiP für #${targetCh} umgeschaltet`, '#a855f7');
     });
   }
 
@@ -9316,6 +9405,44 @@ function bindV358UIEvents() {
   }
 }
 
+// ==========================================================================
+// v3.6.6: MAUSRAD-SCROLLEN, MITTELKLICK-TAB-SCHLIESSEN & QUICK-BARS
+// ==========================================================================
+function bindV366UIEvents() {
+  function enableHorizontalWheelScroll(element) {
+    if (!element) return;
+    element.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        element.scrollLeft += e.deltaY * 0.9;
+      }
+    }, { passive: false });
+  }
+
+  ['topbarChatTabs', 'chatTabsBar', 'streamQuickBar', 'twitchQuickStreamersBar', 'categoriesGenreBar'].forEach((id) => {
+    enableHorizontalWheelScroll(document.getElementById(id));
+  });
+
+  const handleTabMiddleClick = (e) => {
+    if (e.button !== 1) return;
+    const pill = e.target.closest('.topbar-tab-pill, .channel-tab-pill');
+    if (!pill) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const ch = pill.dataset.tabChannel;
+    if (ch) {
+      partChannelTab(ch);
+      showToast(`Tab #${ch} mit Mittelklick geschlossen`, '#f59e0b');
+    }
+  };
+
+  const topTabs = document.getElementById('topbarChatTabs');
+  if (topTabs) topTabs.addEventListener('auxclick', handleTabMiddleClick);
+
+  const chatTabs = document.getElementById('chatTabsBar');
+  if (chatTabs) chatTabs.addEventListener('auxclick', handleTabMiddleClick);
+}
+
 loadVoices();
 loadFollowedChannels();
 loadAudioDevices();
@@ -9323,6 +9450,7 @@ refreshSoundboardTab();
 bindUIEvents();
 bindV357UIEvents();
 bindV358UIEvents();
+bindV366UIEvents();
 connectWebSocket();
 fetch('/api/stream/pip-status').then(r => r.json()).then(d => {
   if (d && d.open) updateStreamPipButtonState(true);

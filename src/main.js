@@ -214,7 +214,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.6.5 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.6.6 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',

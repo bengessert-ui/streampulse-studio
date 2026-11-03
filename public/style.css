@@ -179,7 +179,7 @@ body.density-relaxed .card {
   align-items: center;
   gap: 6px;
   flex: 1;
-  max-width: 680px;
+  max-width: min(880px, 52vw);
   min-width: 230px;
   height: 42px;
   margin: 0 14px;
@@ -198,15 +198,32 @@ body.density-relaxed .card {
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  scrollbar-width: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 85, 247, 0.45) transparent;
+  scroll-behavior: smooth;
   flex: 1;
   height: 100%;
-  padding: 1px 0;
+  padding: 1px 2px 3px 2px;
   -webkit-app-region: no-drag;
 }
 
 .topbar-stream-tabs-scroll::-webkit-scrollbar {
-  display: none;
+  height: 3px;
+  display: block;
+}
+
+.topbar-stream-tabs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.topbar-stream-tabs-scroll::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.4);
+  border-radius: 3px;
+}
+
+.topbar-stream-tabs-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.85);
 }
 
 .topbar-tab-pill {
@@ -1817,16 +1834,33 @@ input:checked + .slider:before {
   align-items: center;
   gap: 4px;
   overflow-x: auto;
-  padding: 3px 5px;
+  overflow-y: hidden;
+  padding: 3px 5px 5px 5px;
   background: rgba(8, 10, 16, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 9px;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 85, 247, 0.45) transparent;
+  scroll-behavior: smooth;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.5);
 }
 
 .channel-tabs-bar::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+  display: block;
+}
+
+.channel-tabs-bar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.channel-tabs-bar::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.4);
+  border-radius: 4px;
+}
+
+.channel-tabs-bar:hover::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.85);
 }
 
 .channel-tab-pill {
@@ -5094,7 +5128,30 @@ input:checked + .slider:before {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 85, 247, 0.45) transparent;
+  scroll-behavior: smooth;
+  padding-bottom: 2px;
+}
+
+.twitch-quick-streamers::-webkit-scrollbar {
+  height: 3px;
+  display: block;
+}
+
+.twitch-quick-streamers::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.twitch-quick-streamers::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.4);
+  border-radius: 3px;
+}
+
+.twitch-quick-streamers:hover::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.85);
 }
 
 .quick-ch-chip {

@@ -1752,6 +1752,40 @@ class TwitchManager extends EventEmitter {
     return channels;
   }
 
+  async getChannelStatus(channelName) {
+    const clean = extractChannelName(channelName);
+    if (!clean) return null;
+    try {
+      const gqlMap = await this.fetchGqlUsers([clean]);
+      const u = gqlMap.get(clean.toLowerCase());
+      if (u) {
+        return {
+          login: u.login,
+          displayName: u.displayName || u.login,
+          avatarUrl: u.avatarUrl || '',
+          isLive: Boolean(u.isLive),
+          viewerCount: u.viewerCount || 0,
+          gameName: u.gameName || 'Just Chatting',
+          title: u.title || `Live-Übertragung von ${u.displayName || clean}`,
+          isPartner: Boolean(u.isPartner),
+          isAffiliate: Boolean(u.isAffiliate)
+        };
+      }
+    } catch (e) {}
+
+    return {
+      login: clean,
+      displayName: clean,
+      avatarUrl: '',
+      isLive: false,
+      viewerCount: 0,
+      gameName: 'Gaming',
+      title: `${clean} auf Twitch`,
+      isPartner: false,
+      isAffiliate: false
+    };
+  }
+
   generateUserColor(username) {
     const colors = [
       '#FF4500', '#2E8B57', '#00CED1', '#FF69B4', '#1E90FF',
