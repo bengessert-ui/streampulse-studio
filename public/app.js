@@ -50,7 +50,7 @@ function escapeHtml(text) {
 }
 
 // SIDEBAR TAB SWITCHING & HELPER
-function switchToTab(tabId) {
+function switchToTab(tabId, skipSave = false) {
   if (!tabId) return;
   playUiCyberSound('tab');
   document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -59,6 +59,10 @@ function switchToTab(tabId) {
   document.querySelectorAll('.tab-pane').forEach((p) => {
     p.classList.toggle('active', p.id === tabId);
   });
+  if (!skipSave && settings && settings.activeMainTab !== tabId) {
+    settings.activeMainTab = tabId;
+    saveSettingsPatch({ activeMainTab: tabId });
+  }
 
   // Doppel-Stream-Schutz: Wenn der große Twitch-Live-Tab geöffnet ist,
   // blende das Mini-Stream-Fenster über dem Chat mit Animation aus & pausiere Audio
@@ -904,19 +908,86 @@ function populateSettingsUI(s) {
     }
   }
 
-  // Voice Changer Settings Values
+  // Voice Changer Settings Values (inkl. gespeicherter Custom-FX Regler)
   setCheck('vcMonitorToggle', s.voiceChangerMonitorEnabled !== false);
   setVal('vcMonitorVolSlider', s.voiceChangerMonitorVolume ?? 75);
   setText('vcMonitorVolVal', `${s.voiceChangerMonitorVolume ?? 75}%`);
   setVal('vcInputDeviceSelect', s.voiceChangerInputDeviceId || 'default');
   setVal('vcOutputDeviceSelect', s.voiceChangerOutputDeviceId || '');
   setVal('vcMonitorDeviceSelect', s.voiceChangerMonitorDeviceId || 'default');
+  updateCustomFxSliders({
+    pitch: s.voiceChangerPitch ?? 2.8,
+    formant: s.voiceChangerFormant ?? 22,
+    robot: s.voiceChangerRobot ?? 0,
+    distortion: s.voiceChangerDistortion ?? 0,
+    reverb: s.voiceChangerReverb ?? 0,
+    echo: s.voiceChangerEcho ?? 0,
+    noiseGate: s.voiceChangerNoiseGate ?? -55,
+    eqBass: s.voiceChangerEqBass ?? 2,
+    eqMid: s.voiceChangerEqMid ?? 2,
+    eqTreble: s.voiceChangerEqTreble ?? 4
+  });
 
-  // Central Sound & Audio Settings Values
-  const actOn = s.activitySoundsEnabled !== false;
+  // Central Sound & Audio Settings Values (inkl. Event-Sounds & Eigener-Kanal-Filter)
+  const actOn = s.activitySoundsEnabled === true;
+  activitySoundsEnabled = actOn;
   setCheck('settingsActivitySoundsToggle', actOn);
-  setVal('settingsActivitySoundsVolumeSlider', s.activitySoundsVolume ?? 70);
-  setText('settingsActivitySoundsVolumeVal', `${s.activitySoundsVolume ?? 70}%`);
+  const btnToggleActSound = document.getElementById('btnToggleActivitySound');
+  if (btnToggleActSound) {
+    btnToggleActSound.textContent = actOn ? '🔔 Event-Sounds: AN' : '🔕 Event-Sounds: AUS';
+    btnToggleActSound.classList.toggle('active', actOn);
+  }
+  const actVol = s.activitySoundsVolume ?? 65;
+  setVal('settingsActivitySoundsVolumeSlider', actVol);
+  setText('settingsActivitySoundsVolumeVal', `${actVol}%`);
+  setVal('activityTabVolumeSlider', actVol);
+  setText('activityTabVolumeVal', `${actVol}%`);
+
+  const onlyLive = s.activityOnlyWhenLive !== false;
+  setCheck('activityOnlyWhenLiveToggle', onlyLive);
+  setCheck('settingsActivityOnlyWhenLiveToggle', onlyLive);
+
+  setCheck('activitySoundFollowEnabledToggle', s.activitySoundFollowEnabled !== false);
+  setCheck('activitySoundSubEnabledToggle', s.activitySoundSubEnabled !== false);
+  setCheck('activitySoundRaidEnabledToggle', s.activitySoundRaidEnabled !== false);
+  setCheck('activitySoundBitsEnabledToggle', s.activitySoundBitsEnabled !== false);
+
+  const followSnd = s.activitySoundFollow || 'levelup';
+  const subSnd = s.activitySoundSub || 'subhorn';
+  const raidSnd = s.activitySoundRaid || 'hypetrain';
+  const bitsSnd = s.activitySoundBits || 'cheerbits';
+  setVal('activitySoundFollowSelect', followSnd);
+  setVal('settingsActivitySoundFollowSelect', followSnd);
+  setVal('activitySoundSubSelect', subSnd);
+  setVal('settingsActivitySoundSubSelect', subSnd);
+  setVal('activitySoundRaidSelect', raidSnd);
+  setVal('settingsActivitySoundRaidSelect', raidSnd);
+  setVal('activitySoundBitsSelect', bitsSnd);
+  setVal('settingsActivitySoundBitsSelect', bitsSnd);
+
+  // Persistente UI-Zustände (Kategorien, Sortierung, Ambilight, Dual-Stream, Stream-Mute)
+  if (s.categoriesSort) setVal('categoriesSortSelect', s.categoriesSort);
+  if (s.categoriesLayout) setCategoriesLayout(s.categoriesLayout);
+  if (s.followedSortOrder) {
+    followedSortOrder = s.followedSortOrder;
+    setVal('followedSortSelect', s.followedSortOrder);
+  }
+  if (s.dualStreamChannel2) setVal('dualStreamSecondInput', s.dualStreamChannel2);
+  if (s.inAppStreamMuted !== undefined) {
+    isInAppStreamMuted = Boolean(s.inAppStreamMuted);
+    const muteStreamBtn = document.getElementById('inAppStreamMuteBtn');
+    if (muteStreamBtn) {
+      muteStreamBtn.textContent = isInAppStreamMuted ? '🔇 Mute' : '🔊 Ton AN';
+      muteStreamBtn.classList.toggle('active', !isInAppStreamMuted);
+    }
+  }
+  if (s.ambilightEnabled !== undefined) {
+    const stage = document.getElementById('twitchStageContainer');
+    const ambBtn = document.getElementById('twitchTabAmbilightBtn');
+    if (stage) stage.classList.toggle('ambilight-active', Boolean(s.ambilightEnabled));
+    if (ambBtn) ambBtn.classList.toggle('active', Boolean(s.ambilightEnabled));
+  }
+
   setVal('settingsSoundboardVolumeSlider', s.soundboardVolume ?? 80);
   setText('settingsSoundboardVolumeVal', `${s.soundboardVolume ?? 80}%`);
   setVal('settingsSoundboardDeviceSelect', s.soundboardAudioDeviceId || 'default');
@@ -1012,6 +1083,42 @@ function populateSettingsUI(s) {
   renderLivePopupPreview();
   renderLiveOverlayPreview();
   updateTopQuickButtons();
+
+  // v3.7.1: Restore persisted UI views, sort orders, Ambilight, In-App Mute & Active Main Tab
+  setVal('categoriesSortSelect', s.categoriesSort || 'popular');
+  setCategoriesLayout(s.categoriesLayout || localStorage.getItem('streampulse_categories_layout') || 'grid', false);
+  if (s.followedSortOrder) {
+    followedSortOrder = s.followedSortOrder;
+    setVal('followedSortSelect', s.followedSortOrder);
+  }
+  const stageEl = document.getElementById('twitchStageContainer');
+  const ambBtn = document.getElementById('twitchTabAmbilightBtn');
+  if (stageEl && ambBtn) {
+    const ambOn = s.ambilightEnabled !== false;
+    stageEl.classList.toggle('ambilight-active', ambOn);
+    ambBtn.classList.toggle('active', ambOn);
+  }
+  if (typeof s.inAppStreamMuted === 'boolean') {
+    isInAppStreamMuted = s.inAppStreamMuted;
+    const muteBtn = document.getElementById('inAppStreamMuteBtn');
+    if (muteBtn) {
+      muteBtn.textContent = isInAppStreamMuted ? '🔇 Mute' : '🔊 Ton AN';
+      muteBtn.classList.toggle('active', !isInAppStreamMuted);
+    }
+  }
+  if (s.dualStreamChannel2) {
+    setVal('dualStreamSecondInput', s.dualStreamChannel2);
+  }
+
+  updateAuthProfileUI();
+
+  if (!window.__initialTabRestored && s.activeMainTab) {
+    window.__initialTabRestored = true;
+    const targetBtn = document.querySelector(`.sidebar .nav-btn[data-tab="${s.activeMainTab}"]`);
+    if (targetBtn && targetBtn.style.display !== 'none') {
+      switchToTab(s.activeMainTab);
+    }
+  }
 }
 
 // RESIZABLE WORKSPACE (CHAT & SIDEBAR)
@@ -1752,6 +1859,70 @@ function updateAuthProfileUI() {
       bioText.style.display = 'block';
     } else {
       bioText.style.display = 'none';
+    }
+  }
+
+  // --- KLARE UNTERSCHEIDUNG: ANGEMELDET (STREAMER-VOLLMODUS) vs. NICHT ANGEMELDET (BASIS-MODUS) ---
+  const showAllWhenLoggedOut = Boolean(settings.showAllStreamerTabsWhenLoggedOut);
+  const showStreamerTabs = isLogged || showAllWhenLoggedOut;
+
+  document.querySelectorAll('[data-streamer-only="true"]').forEach((el) => {
+    el.style.display = showStreamerTabs ? '' : 'none';
+  });
+
+  const modeCard = document.getElementById('sidebarAuthModeCard');
+  const modeBadge = document.getElementById('sidebarModeBadge');
+  const modeChannelChip = document.getElementById('sidebarModeChannelChip');
+  const modeHint = document.getElementById('sidebarModeHintText');
+  const quickLoginBtn = document.getElementById('sidebarQuickLoginBtn');
+  const toggleAllBtn = document.getElementById('sidebarToggleAllTabsBtn');
+
+  if (modeCard) {
+    if (isLogged) {
+      modeCard.style.background = 'rgba(16, 185, 129, 0.12)';
+      modeCard.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    } else {
+      modeCard.style.background = 'rgba(145, 70, 255, 0.12)';
+      modeCard.style.borderColor = 'rgba(145, 70, 255, 0.35)';
+    }
+  }
+  if (modeBadge) {
+    modeBadge.textContent = isLogged ? '👑 STREAMER-MODUS' : '🔒 BASIS-MODUS';
+    modeBadge.style.color = isLogged ? '#10b981' : '#f59e0b';
+  }
+  if (modeChannelChip) {
+    modeChannelChip.textContent = isLogged ? `@${name}` : 'Nicht angemeldet';
+    modeChannelChip.style.color = isLogged ? '#00f5d4' : '#94a3b8';
+  }
+  if (modeHint) {
+    modeHint.textContent = isLogged
+      ? `Angemeldet als @${name}: Alle 21 Streamer-Tools & eigene Kanal-Events sind freigeschaltet!`
+      : (showAllWhenLoggedOut
+          ? 'Basis-Modus (Alle Tabs eingeblendet). Für eigene Kanal-Events & Moderation bitte mit Twitch anmelden.'
+          : 'Basis-Ansicht aktiv. Melde dich mit Twitch an, um alle Streamer-Tools & eigene Kanal-Events freizuschalten.');
+  }
+  if (quickLoginBtn) {
+    quickLoginBtn.textContent = isLogged ? `🔑 @${name}` : '🔑 Mit Twitch anmelden';
+    quickLoginBtn.style.background = isLogged ? 'rgba(16, 185, 129, 0.25)' : '';
+  }
+  if (toggleAllBtn) {
+    toggleAllBtn.style.display = isLogged ? 'none' : 'inline-flex';
+    toggleAllBtn.textContent = showAllWhenLoggedOut ? '🔒 Nur Basis' : '👁️ Alle Tabs';
+  }
+
+  // Activity Tab Auth Status Badge
+  const actAuthBadge = document.getElementById('activityAuthChannelStatusBadge');
+  if (actAuthBadge) {
+    if (isLogged) {
+      actAuthBadge.textContent = `👑 Eigener Kanal: #${settings.authUsername}`;
+      actAuthBadge.style.background = 'rgba(16, 185, 129, 0.18)';
+      actAuthBadge.style.color = '#10b981';
+      actAuthBadge.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+    } else {
+      actAuthBadge.textContent = '🔒 Nicht angemeldet (Nur Test-Simulator aktiv)';
+      actAuthBadge.style.background = 'rgba(245, 158, 11, 0.18)';
+      actAuthBadge.style.color = '#f59e0b';
+      actAuthBadge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
     }
   }
 }
@@ -2702,7 +2873,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.7.0';
+let currentAppVersion = '3.7.1';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -3749,6 +3920,52 @@ function updateCustomFxSliders(p) {
   if (badgeEq) badgeEq.textContent = `${b} / ${m} / ${t} dB`;
 }
 
+let vcMeterAnimFrame = null;
+function startVcLevelMeter() {
+  if (vcMeterAnimFrame) cancelAnimationFrame(vcMeterAnimFrame);
+  const bar = document.getElementById('vcLevelMeterBar');
+  const dbText = document.getElementById('vcLevelMeterDb');
+  const dot = document.getElementById('vcMeterDot');
+
+  const update = () => {
+    if (!window.voiceChanger || !window.voiceChanger.isActive) {
+      if (bar) bar.style.width = '0%';
+      if (dbText) dbText.textContent = 'Bereit (Aus)';
+      if (dot) dot.style.background = '#94a3b8';
+      return;
+    }
+    const levels = window.voiceChanger.getLevels();
+    const pct = Math.min(100, Math.round(Math.max(levels.input, levels.output * 0.85) * 100));
+    if (bar) bar.style.width = `${pct}%`;
+    if (dbText) {
+      if (pct < 2) {
+        dbText.textContent = 'Aktiv (Sprich ins Mikrofon...)';
+      } else {
+        const dbApprox = Math.round(20 * Math.log10(Math.max(0.01, levels.input)));
+        dbText.textContent = `${dbApprox} dB (${pct}%)`;
+      }
+    }
+    if (dot) {
+      dot.style.background = pct > 4 ? '#10b981' : '#00f5d4';
+    }
+    vcMeterAnimFrame = requestAnimationFrame(update);
+  };
+  update();
+}
+
+function stopVcLevelMeter() {
+  if (vcMeterAnimFrame) {
+    cancelAnimationFrame(vcMeterAnimFrame);
+    vcMeterAnimFrame = null;
+  }
+  const bar = document.getElementById('vcLevelMeterBar');
+  const dbText = document.getElementById('vcLevelMeterDb');
+  const dot = document.getElementById('vcMeterDot');
+  if (bar) bar.style.width = '0%';
+  if (dbText) dbText.textContent = 'Inaktiv';
+  if (dot) dot.style.background = '#94a3b8';
+}
+
 function renderVoicePresetsGrid(customList = null) {
   const grid = document.getElementById('vcPresetsGrid');
   if (!grid) return;
@@ -3805,6 +4022,7 @@ function renderVoicePresetsGrid(customList = null) {
         <button type="button" class="voice-btn-activate">
           <span>${isAct ? '✅ Aktiviert' : '⚡ Aktivieren'}</span>
         </button>
+        <button type="button" class="voice-btn-demo" title="Stimme sofort vorhören (Demo-Sprachbeispiel)">🔊 Demo</button>
         ${delBtnHtml}
       </div>
     `;
@@ -3812,26 +4030,39 @@ function renderVoicePresetsGrid(customList = null) {
     const actBtn = card.querySelector('.voice-btn-activate');
     if (actBtn) {
       actBtn.addEventListener('click', async () => {
-        settings.voiceChangerActivePreset = p.id;
-        saveSettingsPatch({ voiceChangerActivePreset: p.id }, true);
+        const patch = {
+          voiceChangerActivePreset: p.id,
+          voiceChangerPitch: p.pitch ?? 0,
+          voiceChangerFormant: p.formant ?? 0,
+          voiceChangerRobot: p.robot ?? 0,
+          voiceChangerDistortion: p.distortion ?? 0,
+          voiceChangerReverb: p.reverb ?? 0,
+          voiceChangerEcho: p.echo ?? 0,
+          voiceChangerNoiseGate: p.noiseGate ?? -55,
+          voiceChangerEqBass: p.eqBass ?? 0,
+          voiceChangerEqMid: p.eqMid ?? 0,
+          voiceChangerEqTreble: p.eqTreble ?? 0
+        };
+        Object.assign(settings, patch);
+        saveSettingsPatch(patch, true);
 
         if (window.voiceChanger) {
           if (!window.voiceChanger.isActive) {
-            // Auto-start voice changer so user immediately hears this voice!
             const micId = document.getElementById('vcInputDeviceSelect')?.value || settings.voiceChangerInputDeviceId || 'default';
             const outId = document.getElementById('vcOutputDeviceSelect')?.value || settings.voiceChangerOutputDeviceId || '';
             const monId = document.getElementById('vcMonitorDeviceSelect')?.value || settings.voiceChangerMonitorDeviceId || 'default';
             const monToggle = document.getElementById('vcMonitorToggle');
             if (monToggle) monToggle.checked = true;
             settings.voiceChangerMonitorEnabled = true;
-            saveSettingsPatch({ voiceChangerMonitorEnabled: true }, true);
+            saveSettingsPatch({ voiceChangerMonitorEnabled: true, voiceChangerEnabled: true }, true);
 
             try {
               await window.voiceChanger.start({
                 inputDeviceId: micId,
                 outputDeviceId: outId,
                 monitorDeviceId: monId,
-                monitorEnabled: true
+                monitorEnabled: true,
+                monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 80
               });
               updateVoiceMasterButtonUI(true);
               startVcLevelMeter();
@@ -3854,7 +4085,19 @@ function renderVoicePresetsGrid(customList = null) {
         const chip = document.getElementById('vcStatusIndicatorChip');
         if (chip) chip.textContent = `Aktiv: ${p.name}`;
 
-        showToast(`🎙️ Stimme aktiviert: "${p.name}"`, '#00f5d4');
+        showToast(`🎙️ Stimme aktiviert: "${p.name}" – Sprich jetzt ins Mikrofon oder klicke auf 🔊 Demo!`, '#00f5d4');
+      });
+    }
+
+    const demoBtn = card.querySelector('.voice-btn-demo');
+    if (demoBtn) {
+      demoBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (actBtn) await actBtn.click();
+        if (window.voiceChanger && typeof window.voiceChanger.playVoicePreview === 'function') {
+          await window.voiceChanger.playVoicePreview(p.name);
+          showToast(`🔊 Spiele Stimm-Demo für "${p.name}" ab...`, '#10b981');
+        }
       });
     }
 
@@ -3878,6 +4121,15 @@ function renderVoicePresetsGrid(customList = null) {
 }
 
 function bindCustomFxSliders() {
+  const settingMap = {
+    pitch: 'voiceChangerPitch',
+    formant: 'voiceChangerFormant',
+    robot: 'voiceChangerRobot',
+    distortion: 'voiceChangerDistortion',
+    reverb: 'voiceChangerReverb',
+    echo: 'voiceChangerEcho',
+    noiseGate: 'voiceChangerNoiseGate'
+  };
   const bindSlider = (sliderId, valId, paramKey, unit = '') => {
     const slider = document.getElementById(sliderId);
     const badge = document.getElementById(valId);
@@ -3888,6 +4140,11 @@ function bindCustomFxSliders() {
       if (badge) badge.textContent = `${val}${unit}`;
       if (window.voiceChanger) {
         window.voiceChanger.setParameters({ [paramKey]: val });
+      }
+      const sKey = settingMap[paramKey];
+      if (sKey) {
+        settings[sKey] = val;
+        saveSettingsPatch({ [sKey]: val });
       }
     });
   };
@@ -3914,6 +4171,7 @@ function bindCustomFxSliders() {
     if (window.voiceChanger) {
       window.voiceChanger.setParameters({ eqBass: b, eqMid: m, eqTreble: t });
     }
+    saveSettingsPatch({ voiceChangerEqBass: b, voiceChangerEqMid: m, voiceChangerEqTreble: t });
   };
 
   if (bSlider) bSlider.addEventListener('input', onEqChange);
@@ -3956,51 +4214,17 @@ async function initVoiceChangerUI() {
   if (btnModeOnline) btnModeOnline.addEventListener('click', () => switchVcMode('online'));
   if (btnModeCustom) btnModeCustom.addEventListener('click', () => switchVcMode('custom'));
 
-  // 1b. Live VU-Meter Loop
-  let vcMeterAnimFrame = null;
-  function startVcLevelMeter() {
-    if (vcMeterAnimFrame) cancelAnimationFrame(vcMeterAnimFrame);
-    const bar = document.getElementById('vcLevelMeterBar');
-    const dbText = document.getElementById('vcLevelMeterDb');
-    const dot = document.getElementById('vcMeterDot');
-
-    const update = () => {
-      if (!window.voiceChanger || !window.voiceChanger.isActive) {
-        if (bar) bar.style.width = '0%';
-        if (dbText) dbText.textContent = 'Bereit (Aus)';
-        if (dot) dot.style.background = '#94a3b8';
-        return;
+  // 1c. Demo Sample Button (Hear any voice effect with 1 click!)
+  const demoSampleBtn = document.getElementById('btnVoiceDemoSample');
+  if (demoSampleBtn) {
+    demoSampleBtn.addEventListener('click', async () => {
+      if (window.voiceChanger && typeof window.voiceChanger.playVoicePreview === 'function') {
+        await window.voiceChanger.playVoicePreview();
+        updateVoiceMasterButtonUI(true);
+        startVcLevelMeter();
+        showToast('🔊 Spiele gesprochene Stimm-Vorschau durch den aktiven Effekt ab!', '#10b981');
       }
-      const levels = window.voiceChanger.getLevels();
-      const pct = Math.min(100, Math.round(levels.input * 100));
-      if (bar) bar.style.width = `${pct}%`;
-      if (dbText) {
-        if (pct < 3) {
-          dbText.textContent = 'Stille (Bereit)';
-        } else {
-          const dbApprox = Math.round(20 * Math.log10(Math.max(0.01, levels.input)));
-          dbText.textContent = `${dbApprox} dB (${pct}%)`;
-        }
-      }
-      if (dot) {
-        dot.style.background = pct > 5 ? '#10b981' : '#00f5d4';
-      }
-      vcMeterAnimFrame = requestAnimationFrame(update);
-    };
-    update();
-  }
-
-  function stopVcLevelMeter() {
-    if (vcMeterAnimFrame) {
-      cancelAnimationFrame(vcMeterAnimFrame);
-      vcMeterAnimFrame = null;
-    }
-    const bar = document.getElementById('vcLevelMeterBar');
-    const dbText = document.getElementById('vcLevelMeterDb');
-    const dot = document.getElementById('vcMeterDot');
-    if (bar) bar.style.width = '0%';
-    if (dbText) dbText.textContent = 'Inaktiv';
-    if (dot) dot.style.background = '#94a3b8';
+    });
   }
 
   // 2. Master Toggle Switch Button
@@ -5169,27 +5393,56 @@ function renderActivityFeed() {
 
 function appendActivityItem(evt, isNew = false) {
   if (!evt) return;
+
+  // Wenn es KEIN manueller Test ist, dürfen Events nur angezeigt werden, wenn man mit Twitch angemeldet ist und es der eigene Kanal ist!
+  if (!evt.isTest) {
+    const isLogged = Boolean(settings.authUsername && settings.authOAuthToken);
+    if (!isLogged) return;
+    const evCh = cleanChannelInput(evt.channel || '');
+    const ownCh = cleanChannelInput(settings.authUsername || '');
+    if (evCh && ownCh && evCh !== ownCh) return;
+  }
+
   allActivityEvents.unshift(evt);
   if (allActivityEvents.length > 100) allActivityEvents.pop();
   updateActivityBadge();
   renderActivityFeed();
 
-  const actSoundOn = (settings.activitySoundsEnabled !== undefined ? Boolean(settings.activitySoundsEnabled) : activitySoundsEnabled);
-  const actVolume = (settings.activitySoundsVolume !== undefined ? Number(settings.activitySoundsVolume) : 70) / 100;
+  const actSoundOn = (settings.activitySoundsEnabled !== undefined ? Boolean(settings.activitySoundsEnabled) : Boolean(activitySoundsEnabled)) || Boolean(evt.isTest && settings.activitySoundsEnabled !== false);
+  const actVolume = (settings.activitySoundsVolume !== undefined ? Number(settings.activitySoundsVolume) : 65) / 100;
   if (isNew && actSoundOn && window.soundEngine && actVolume > 0) {
     try {
       let sndId = 'coin';
-      if (evt.type === 'follow') sndId = 'levelup';
-      else if (evt.type === 'sub' || evt.type === 'resub' || evt.type === 'subgift') sndId = 'subhorn';
-      else if (evt.type === 'raid') sndId = 'hypetrain';
-      else if (evt.type === 'cheer' || evt.type === 'bits') sndId = 'cheerbits';
+      let isTypeEnabled = true;
 
+      if (evt.type === 'follow') {
+        sndId = settings.activitySoundFollow || 'levelup';
+        isTypeEnabled = settings.activitySoundFollowEnabled !== false;
+      } else if (evt.type === 'sub' || evt.type === 'resub' || evt.type === 'subgift' || evt.type === 'gift' || evt.type === 'massgift') {
+        sndId = settings.activitySoundSub || 'subhorn';
+        isTypeEnabled = settings.activitySoundSubEnabled !== false;
+      } else if (evt.type === 'raid') {
+        sndId = settings.activitySoundRaid || 'hypetrain';
+        isTypeEnabled = settings.activitySoundRaidEnabled !== false;
+      } else if (evt.type === 'cheer' || evt.type === 'bits') {
+        sndId = settings.activitySoundBits || 'cheerbits';
+        isTypeEnabled = settings.activitySoundBitsEnabled !== false;
+      }
+
+      if (!isTypeEnabled || sndId === 'none') return;
+
+      const prevVol = window.soundEngine.volume;
+      window.soundEngine.setVolume(actVolume);
       window.soundEngine.playSound({
+        id: sndId,
         soundId: sndId,
+        audioSrc: `/sounds/${sndId}.mp3`,
         isSystem: true,
-        sendToDiscord: false,
-        volume: actVolume
+        sendToDiscord: false
       });
+      setTimeout(() => {
+        if (window.soundEngine) window.soundEngine.setVolume(prevVol);
+      }, 1500);
     } catch (e) {}
   }
 }
@@ -6677,17 +6930,17 @@ function bindUIEvents() {
   const actToggle = document.getElementById('settingsActivitySoundsToggle');
   if (actToggle) {
     actToggle.addEventListener('change', (e) => {
-      saveSettingsPatch({ activitySoundsEnabled: e.target.checked }, true);
+      syncActivitySoundState(e.target.checked);
     });
   }
 
   const actVolSlider = document.getElementById('settingsActivitySoundsVolumeSlider');
   if (actVolSlider) {
     actVolSlider.addEventListener('input', (e) => {
-      const v = Number(e.target.value);
-      const valBadge = document.getElementById('settingsActivitySoundsVolumeVal');
-      if (valBadge) valBadge.textContent = `${v}%`;
-      saveSettingsPatch({ activitySoundsVolume: v });
+      syncActivityVolume(Number(e.target.value), false);
+    });
+    actVolSlider.addEventListener('change', (e) => {
+      syncActivityVolume(Number(e.target.value), true);
     });
   }
 
@@ -6811,6 +7064,8 @@ function bindUIEvents() {
   if (muteStreamBtn) {
     muteStreamBtn.addEventListener('click', () => {
       isInAppStreamMuted = !isInAppStreamMuted;
+      settings.inAppStreamMuted = isInAppStreamMuted;
+      saveSettingsPatch({ inAppStreamMuted: isInAppStreamMuted }, true);
       muteStreamBtn.textContent = isInAppStreamMuted ? '🔇 Mute' : '🔊 Ton AN';
       muteStreamBtn.classList.toggle('active', !isInAppStreamMuted);
       const iframe = document.getElementById('mainStreamIframe');
@@ -7771,15 +8026,125 @@ function bindUIEvents() {
     });
   }
 
-  // ACTIVITY FEED EVENT LISTENERS
+  // ACTIVITY FEED & CUSTOMIZABLE EVENT SOUNDS LISTENERS
+  const syncActivitySoundState = (isEn) => {
+    activitySoundsEnabled = Boolean(isEn);
+    settings.activitySoundsEnabled = activitySoundsEnabled;
+    const btnToggleActSound = document.getElementById('btnToggleActivitySound');
+    const chkSettings = document.getElementById('settingsActivitySoundsToggle');
+    if (btnToggleActSound) {
+      btnToggleActSound.textContent = activitySoundsEnabled ? '🔔 Event-Sounds: AN' : '🔕 Event-Sounds: AUS';
+      btnToggleActSound.classList.toggle('active', activitySoundsEnabled);
+    }
+    if (chkSettings) chkSettings.checked = activitySoundsEnabled;
+    saveSettingsPatch({ activitySoundsEnabled }, true);
+  };
+
   const btnToggleActSound = document.getElementById('btnToggleActivitySound');
   if (btnToggleActSound) {
     btnToggleActSound.addEventListener('click', () => {
-      activitySoundsEnabled = !activitySoundsEnabled;
-      btnToggleActSound.textContent = activitySoundsEnabled ? '🔔 Event-Sounds: AN' : '🔕 Event-Sounds: AUS';
-      btnToggleActSound.classList.toggle('active', activitySoundsEnabled);
-      saveSettingsPatch({ activitySoundsEnabled }, true);
+      syncActivitySoundState(!activitySoundsEnabled);
       showToast(activitySoundsEnabled ? '🔔 Event-Sounds aktiviert' : '🔕 Event-Sounds stummgeschaltet');
+    });
+  }
+
+  const syncActivityVolume = (v, commit = false) => {
+    const vol = Number(v) || 0;
+    settings.activitySoundsVolume = vol;
+    setVal('settingsActivitySoundsVolumeSlider', vol);
+    setText('settingsActivitySoundsVolumeVal', `${vol}%`);
+    setVal('activityTabVolumeSlider', vol);
+    setText('activityTabVolumeVal', `${vol}%`);
+    saveSettingsPatch({ activitySoundsVolume: vol }, commit);
+  };
+
+  const actTabVol = document.getElementById('activityTabVolumeSlider');
+  if (actTabVol) {
+    actTabVol.addEventListener('input', (e) => syncActivityVolume(e.target.value, false));
+    actTabVol.addEventListener('change', (e) => syncActivityVolume(e.target.value, true));
+  }
+
+  const bindDualToggle = (id1, id2, settingKey) => {
+    const el1 = document.getElementById(id1);
+    const el2 = document.getElementById(id2);
+    const onChange = (checked) => {
+      settings[settingKey] = checked;
+      if (el1) el1.checked = checked;
+      if (el2) el2.checked = checked;
+      saveSettingsPatch({ [settingKey]: checked }, true);
+    };
+    if (el1) el1.addEventListener('change', (e) => onChange(e.target.checked));
+    if (el2) el2.addEventListener('change', (e) => onChange(e.target.checked));
+  };
+  bindDualToggle('activityOnlyWhenLiveToggle', 'settingsActivityOnlyWhenLiveToggle', 'activityOnlyWhenLive');
+  bindDualToggle('activitySoundFollowEnabledToggle', null, 'activitySoundFollowEnabled');
+  bindDualToggle('activitySoundSubEnabledToggle', null, 'activitySoundSubEnabled');
+  bindDualToggle('activitySoundRaidEnabledToggle', null, 'activitySoundRaidEnabled');
+  bindDualToggle('activitySoundBitsEnabledToggle', null, 'activitySoundBitsEnabled');
+
+  const bindDualSelect = (id1, id2, settingKey) => {
+    const el1 = document.getElementById(id1);
+    const el2 = document.getElementById(id2);
+    const onChange = (val) => {
+      settings[settingKey] = val;
+      if (el1 && el1.value !== val) el1.value = val;
+      if (el2 && el2.value !== val) el2.value = val;
+      saveSettingsPatch({ [settingKey]: val }, true);
+      if (val && val !== 'none' && window.soundEngine) {
+        window.soundEngine.playSound({ id: val, soundId: val, audioSrc: `/sounds/${val}.mp3`, isSystem: true, sendToDiscord: false });
+      }
+      showToast('🔔 Event-Sound gespeichert!', '#10b981');
+    };
+    if (el1) el1.addEventListener('change', (e) => onChange(e.target.value));
+    if (el2) el2.addEventListener('change', (e) => onChange(e.target.value));
+  };
+  bindDualSelect('activitySoundFollowSelect', 'settingsActivitySoundFollowSelect', 'activitySoundFollow');
+  bindDualSelect('activitySoundSubSelect', 'settingsActivitySoundSubSelect', 'activitySoundSub');
+  bindDualSelect('activitySoundRaidSelect', 'settingsActivitySoundRaidSelect', 'activitySoundRaid');
+  bindDualSelect('activitySoundBitsSelect', 'settingsActivitySoundBitsSelect', 'activitySoundBits');
+
+  document.querySelectorAll('.btn-preview-event-sound').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.targetSelect;
+      const sel = document.getElementById(targetId);
+      const val = (sel && sel.value) || 'subhorn';
+      if (val === 'none') {
+        showToast('🔇 Für dieses Event ist "Kein Sound" gewählt', '#f59e0b');
+        return;
+      }
+      if (window.soundEngine) {
+        window.soundEngine.playSound({ id: val, soundId: val, audioSrc: `/sounds/${val}.mp3`, isSystem: true, sendToDiscord: false });
+      }
+      showToast(`🔊 Spiele Event-Sound "${val}" ab`, '#00f5d4');
+    });
+  });
+
+  const btnActTestSelected = document.getElementById('btnActivityTestSelectedSound');
+  if (btnActTestSelected) {
+    btnActTestSelected.addEventListener('click', () => {
+      const val = settings.activitySoundSub || 'subhorn';
+      if (window.soundEngine && val !== 'none') {
+        window.soundEngine.playSound({ id: val, soundId: val, audioSrc: `/sounds/${val}.mp3`, isSystem: true, sendToDiscord: false });
+      }
+      showToast('🔊 Event-Sound getestet!', '#10b981');
+    });
+  }
+
+  // SIDEBAR BASIS-MODUS vs. STREAMER-MODUS BUTTONS
+  const sbLoginBtn = document.getElementById('sidebarQuickLoginBtn');
+  if (sbLoginBtn) {
+    sbLoginBtn.addEventListener('click', () => {
+      switchToTab('tab-auth');
+    });
+  }
+  const sbToggleAllBtn = document.getElementById('sidebarToggleAllTabsBtn');
+  if (sbToggleAllBtn) {
+    sbToggleAllBtn.addEventListener('click', () => {
+      const next = !settings.showAllStreamerTabsWhenLoggedOut;
+      settings.showAllStreamerTabsWhenLoggedOut = next;
+      saveSettingsPatch({ showAllStreamerTabsWhenLoggedOut: next }, true);
+      updateAuthProfileUI();
+      showToast(next ? '👁️ Alle Streamer-Tabs eingeblendet' : '🔒 Kompakter Basis-Modus aktiv', '#9146ff');
     });
   }
   const btnClearAct = document.getElementById('btnClearActivityFeed');
@@ -8620,7 +8985,7 @@ async function loadCategories(genre = selectedCategoryGenre, query = '') {
   }
 }
 
-function setCategoriesLayout(layout) {
+function setCategoriesLayout(layout, persist = true) {
   const container = document.getElementById('categoriesGridContainer');
   const toggle = document.getElementById('categoriesLayoutToggle');
   if (!container) return;
@@ -8634,6 +8999,10 @@ function setCategoriesLayout(layout) {
   try {
     localStorage.setItem('streampulse_categories_layout', layout);
   } catch (e) {}
+  if (persist) {
+    settings.categoriesLayout = layout;
+    saveSettingsPatch({ categoriesLayout: layout }, true);
+  }
 }
 
 function renderCategoriesGrid(categories) {
@@ -8910,6 +9279,8 @@ function bindV357UIEvents() {
   const catSort = document.getElementById('categoriesSortSelect');
   if (catSort) {
     catSort.addEventListener('change', () => {
+      settings.categoriesSort = catSort.value;
+      saveSettingsPatch({ categoriesSort: catSort.value }, true);
       loadCategories(selectedCategoryGenre, catSearch ? catSearch.value : '');
     });
   }
@@ -8940,8 +9311,8 @@ function bindV357UIEvents() {
         playUiCyberSound('click');
       });
     });
-    const savedLayout = localStorage.getItem('streampulse_categories_layout') || 'grid';
-    setCategoriesLayout(savedLayout);
+    const savedLayout = settings.categoriesLayout || localStorage.getItem('streampulse_categories_layout') || 'grid';
+    setCategoriesLayout(savedLayout, false);
   }
 
   const closeCatModal = document.getElementById('closeCategoryStreamsModalBtn');
@@ -8983,6 +9354,8 @@ function bindV357UIEvents() {
   if (followedSort) {
     followedSort.addEventListener('change', (e) => {
       followedSortOrder = e.target.value;
+      settings.followedSortOrder = followedSortOrder;
+      saveSettingsPatch({ followedSortOrder }, true);
       renderFollowedChannels();
     });
   }
@@ -9482,6 +9855,8 @@ function loadDualSecondStream(chName) {
   const clean = cleanChannelInput(chName);
   if (!clean) return;
   currentDualSecondChannel = clean;
+  settings.dualStreamChannel2 = clean;
+  saveSettingsPatch({ dualStreamChannel2: clean }, true);
   const inp = document.getElementById('dualStreamSecondInput');
   if (inp) inp.value = clean;
   const iframe = document.getElementById('twitchTabSecondPlayerIframe');
@@ -9767,6 +10142,8 @@ function bindV370UIEvents() {
       const next = !stage.classList.contains('ambilight-active');
       stage.classList.toggle('ambilight-active', next);
       ambilightBtn.classList.toggle('active', next);
+      settings.ambilightEnabled = next;
+      saveSettingsPatch({ ambilightEnabled: next }, true);
       showToast(next ? '✨ Ambilight Cinema-Beleuchtung aktiviert' : 'Ambilight ausgeschaltet', '#a855f7');
     });
   }

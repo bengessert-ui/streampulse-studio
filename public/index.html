@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.7.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.7.1 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Poppins:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Poppins:wght@500;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <!-- DYNAMIC AMBIENT EFFECT CANVAS (MATRIX RAIN, AURORA, STARLIGHT, RGB WAVE) -->
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.0</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.1</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -71,6 +71,21 @@
   <div class="workspace" id="appWorkspace">
     <!-- LEFT SIDEBAR NAVIGATION -->
     <aside class="sidebar" id="appSidebar">
+      <!-- MODUS-STATUS: STREAMER-MODUS (ANGEMELDET) vs. BASIS-MODUS (GAST) -->
+      <div class="sidebar-auth-mode-card" id="sidebarAuthModeCard" style="margin: 8px 8px 6px; padding: 10px 11px; border-radius: 10px; background: rgba(145, 70, 255, 0.12); border: 1px solid rgba(145, 70, 255, 0.35);">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+          <span id="sidebarModeBadge" style="font-size:11px; font-weight:800; color:#f59e0b; letter-spacing:0.3px;">🔒 BASIS-MODUS</span>
+          <span id="sidebarModeChannelChip" style="font-size:10.5px; color:#94a3b8; font-weight:600;">Nicht angemeldet</span>
+        </div>
+        <div id="sidebarModeHintText" style="font-size:11px; color:#cbd5e1; margin-top:4px; line-height:1.35;">
+          Nur Basis-Funktionen aktiv. Melde dich mit Twitch an für alle Streamer-Tools &amp; eigene Kanal-Events!
+        </div>
+        <div style="margin-top:7px; display:flex; gap:6px; align-items:center;">
+          <button type="button" id="sidebarQuickLoginBtn" class="btn primary" style="flex:1; padding:5px 8px; font-size:11px; font-weight:700;">🔑 Twitch Login</button>
+          <button type="button" id="sidebarToggleAllTabsBtn" class="btn secondary" style="padding:5px 7px; font-size:10.5px;" title="Streamer-Suite Tabs im Basis-Modus ein- oder ausblenden">👁️ Alle</button>
+        </div>
+      </div>
+
       <!-- GRUPPE 1: STREAM & ENTDECKEN -->
       <div class="sidebar-section-divider">STREAM &amp; ENTDECKEN</div>
       <button class="nav-btn" data-tab="tab-twitch-player" id="navBtnTwitchPlayer">
@@ -83,12 +98,12 @@
         <span>Kategorien</span>
         <span class="nav-badge-pill" style="background:#00f5d4;color:#042f2e;font-weight:800;">NEU</span>
       </button>
-      <button class="nav-btn" data-tab="tab-followed">
+      <button class="nav-btn" data-tab="tab-followed" data-streamer-only="true">
         <span class="nav-icon">📺</span>
         <span>Gefolgte Kanäle</span>
         <span class="nav-badge-pill" id="followedLiveCountBadge">Live</span>
       </button>
-      <button class="nav-btn" data-tab="tab-activity">
+      <button class="nav-btn" data-tab="tab-activity" data-streamer-only="true">
         <span class="nav-icon">⚡</span>
         <span>Aktivitäts-Feed</span>
         <span class="nav-badge-pill" id="activityFeedCountBadge" style="background:#10b981;color:#fff;">0</span>
@@ -115,33 +130,33 @@
         <span>Filter &amp; Sprachen</span>
       </button>
 
-      <!-- GRUPPE 3: STREAMER SUITE -->
-      <div class="sidebar-section-divider">STREAMER SUITE</div>
-      <button class="nav-btn" data-tab="tab-overlay">
+      <!-- GRUPPE 3: STREAMER SUITE (Wird im Basis-Modus ausgeblendet, bis man mit Twitch angemeldet ist) -->
+      <div class="sidebar-section-divider" id="sidebarStreamerSuiteDivider" data-streamer-only="true">👑 STREAMER SUITE (LOGIN)</div>
+      <button class="nav-btn" data-tab="tab-overlay" data-streamer-only="true">
         <span class="nav-icon">💬</span>
         <span>Chat-Overlay</span>
       </button>
-      <button class="nav-btn" data-tab="tab-popups">
+      <button class="nav-btn" data-tab="tab-popups" data-streamer-only="true">
         <span class="nav-icon">🔔</span>
         <span>Bildschirm-Popups</span>
       </button>
-      <button class="nav-btn" data-tab="tab-bot">
+      <button class="nav-btn" data-tab="tab-bot" data-streamer-only="true">
         <span class="nav-icon">🤖</span>
         <span>Befehle &amp; Timer</span>
       </button>
-      <button class="nav-btn" data-tab="tab-moderation">
+      <button class="nav-btn" data-tab="tab-moderation" data-streamer-only="true">
         <span class="nav-icon">🛡️</span>
         <span>Chat-Moderation</span>
       </button>
-      <button class="nav-btn" data-tab="tab-obs">
+      <button class="nav-btn" data-tab="tab-obs" data-streamer-only="true">
         <span class="nav-icon">🎬</span>
         <span>OBS Studio</span>
       </button>
-      <button class="nav-btn" data-tab="tab-streamer">
+      <button class="nav-btn" data-tab="tab-streamer" data-streamer-only="true">
         <span class="nav-icon">🎛️</span>
         <span>Streamer-Regie</span>
       </button>
-      <button class="nav-btn" data-tab="tab-stats">
+      <button class="nav-btn" data-tab="tab-stats" data-streamer-only="true">
         <span class="nav-icon">📊</span>
         <span>Statistiken</span>
       </button>
@@ -167,12 +182,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.0</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.1</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.0</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.1</span>
       </button>
 
       <div class="sidebar-footer">
@@ -800,7 +815,8 @@
           </div>
           <div class="header-actions">
             <button type="button" id="btnToggleVoiceChangerMaster" class="btn primary voice-master-btn">🔴 Voice Changer: AUS</button>
-            <button type="button" id="btnVoiceTest5Sec" class="btn" style="background:#8b5cf6;color:#fff;font-weight:700;" title="Nimmt 4 Sekunden deine Stimme auf und spielt sie direkt mit dem gewählten Stimm-Effekt ab">🎙️ 5-Sek. Hörprobe (Aufnehmen &amp; Anhören)</button>
+            <button type="button" id="btnVoiceDemoSample" class="btn" style="background:#10b981;color:#fff;font-weight:700;" title="Spielt sofort einen gesprochenen Beispielsatz durch den aktiven Stimm-Effekt ab (auch ohne Mikrofon!)">🔊 Stimme vorhören (Demo)</button>
+            <button type="button" id="btnVoiceTest5Sec" class="btn" style="background:#8b5cf6;color:#fff;font-weight:700;" title="Nimmt 4 Sekunden deine Stimme auf und spielt sie direkt mit dem gewählten Stimm-Effekt ab">🎙️ 5-Sek. Hörprobe (Mikrofon)</button>
             <button type="button" id="btnVoiceChangerBypass" class="btn secondary">🔇 Mic Stummschalten</button>
           </div>
         </div>
@@ -1025,12 +1041,122 @@
       <section id="tab-activity" class="tab-pane">
         <div class="pane-header">
           <div>
-            <h2>⚡ Twitch Live-Aktivitäts-Feed</h2>
-            <p>Echtzeit-Ereignisfeed für Follows, Subs, Resubs, Gift-Subs, Raids, Bits &amp; Kanalpunkte mit Sound-Alarmen.</p>
+            <h2>⚡ Twitch Live-Aktivitäts-Feed (Eigener Kanal)</h2>
+            <p>Echtzeit-Ereignisfeed für Follows, Subs, Resubs, Gift-Subs, Raids, Bits &amp; Kanalpunkte deines eigenen Kanals mit frei einstellbaren Sound-Alarmen.</p>
           </div>
           <div class="header-actions">
-            <button type="button" id="btnToggleActivitySound" class="btn secondary" title="Sound-Alarme für neue Events ein- oder ausschalten">🔔 Event-Sounds: AN</button>
+            <button type="button" id="btnToggleActivitySound" class="btn secondary" title="Sound-Alarme für neue Events ein- oder ausschalten">🔕 Event-Sounds: AUS</button>
             <button type="button" id="btnClearActivityFeed" class="btn danger" title="Leert die aktuelle Ereignisliste">🗑️ Feed leeren</button>
+          </div>
+        </div>
+
+        <!-- EIGENER KANAL & SOUND-KONFIGURATION IM AKTIVITÄTS-TAB -->
+        <div class="card highlight-card" style="margin-bottom: 16px;">
+          <div class="card-title-row">
+            <div>
+              <h3>🔔 Event-Sounds &amp; Eigener-Kanal-Filter anpassen</h3>
+              <p class="hint">Lege für jedes Event deinen Wunsch-Sound fest. Events werden nur von deinem eigenen angemeldeten Twitch-Kanal ausgelöst (keine fremden Streams!).</p>
+            </div>
+            <span class="stat-chip" id="activityAuthChannelStatusBadge">🔒 Nicht mit Twitch angemeldet</span>
+          </div>
+
+          <div class="form-row-3" style="margin-top: 12px; align-items: center;">
+            <div class="form-group check-row" style="margin:0;">
+              <label style="font-weight:700; cursor:pointer; display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="activityOnlyWhenLiveToggle" checked>
+                <span>🔴 Events &amp; Töne nur wenn mein eigener Kanal LIVE ist</span>
+              </label>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <div class="label-val">
+                <label>🔊 Event-Sound Lautstärke</label>
+                <span id="activityTabVolumeVal" class="val-badge">65%</span>
+              </div>
+              <input type="range" id="activityTabVolumeSlider" min="0" max="100" value="65" class="styled-range">
+            </div>
+            <div class="form-group" style="margin:0; display:flex; gap:8px; justify-content:flex-end;">
+              <button type="button" class="btn secondary small" id="btnActivityTestSelectedSound">▶️ Aktuellen Event-Sound testen</button>
+            </div>
+          </div>
+
+          <div class="form-row-4" style="margin-top: 14px; display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
+            <div class="form-group" style="margin:0; background:rgba(0,0,0,0.25); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.06);">
+              <div class="label-val" style="margin-bottom:6px;">
+                <label style="font-weight:700;">💜 Neuer Follower</label>
+                <input type="checkbox" id="activitySoundFollowEnabledToggle" checked title="Follow-Sound ein/aus">
+              </div>
+              <div style="display:flex; gap:6px;">
+                <select id="activitySoundFollowSelect" style="flex:1;">
+                  <option value="levelup">✨ Level Up Fanfare</option>
+                  <option value="coin">🪙 Retro Coin</option>
+                  <option value="subhorn">📯 Sub-Horn</option>
+                  <option value="win">🏆 Victory Fanfare</option>
+                  <option value="bell_ding">🔔 Glocke (Ding)</option>
+                  <option value="anime_wow">🌸 Anime Wow!</option>
+                  <option value="papatastisch">👑 Papatastisch</option>
+                  <option value="none">🔇 Kein Sound</option>
+                </select>
+                <button type="button" class="btn secondary mini-btn btn-preview-event-sound" data-target-select="activitySoundFollowSelect" title="Probehören">▶️</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin:0; background:rgba(0,0,0,0.25); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.06);">
+              <div class="label-val" style="margin-bottom:6px;">
+                <label style="font-weight:700;">⭐ Sub / Resub / Gift</label>
+                <input type="checkbox" id="activitySoundSubEnabledToggle" checked title="Sub-Sound ein/aus">
+              </div>
+              <div style="display:flex; gap:6px;">
+                <select id="activitySoundSubSelect" style="flex:1;">
+                  <option value="subhorn">📯 Sub-Horn Fanfare</option>
+                  <option value="win">🏆 Victory Fanfare</option>
+                  <option value="levelup">✨ Level Up</option>
+                  <option value="vip_fanfare">👑 VIP Fanfare</option>
+                  <option value="airhorn">📢 MLG Airhorn</option>
+                  <option value="siu">⚽ Ronaldo SIUUU</option>
+                  <option value="sheesh">🥶 Sheesh!</option>
+                  <option value="none">🔇 Kein Sound</option>
+                </select>
+                <button type="button" class="btn secondary mini-btn btn-preview-event-sound" data-target-select="activitySoundSubSelect" title="Probehören">▶️</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin:0; background:rgba(0,0,0,0.25); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.06);">
+              <div class="label-val" style="margin-bottom:6px;">
+                <label style="font-weight:700;">🚀 Kanal-Raid</label>
+                <input type="checkbox" id="activitySoundRaidEnabledToggle" checked title="Raid-Sound ein/aus">
+              </div>
+              <div style="display:flex; gap:6px;">
+                <select id="activitySoundRaidSelect" style="flex:1;">
+                  <option value="hypetrain">🚂 Hype-Train Horn</option>
+                  <option value="raid_siren">🚨 Raid-Sirene</option>
+                  <option value="airhorn">📢 MLG Airhorn</option>
+                  <option value="dramatic_dun">🎬 Dramatic Dun-Dun</option>
+                  <option value="mgs_alert">❗ MGS Alert (!)</option>
+                  <option value="fbi_open_up">🚓 FBI Open Up!</option>
+                  <option value="none">🔇 Kein Sound</option>
+                </select>
+                <button type="button" class="btn secondary mini-btn btn-preview-event-sound" data-target-select="activitySoundRaidSelect" title="Probehören">▶️</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin:0; background:rgba(0,0,0,0.25); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.06);">
+              <div class="label-val" style="margin-bottom:6px;">
+                <label style="font-weight:700;">💎 Bits / Cheers</label>
+                <input type="checkbox" id="activitySoundBitsEnabledToggle" checked title="Bits-Sound ein/aus">
+              </div>
+              <div style="display:flex; gap:6px;">
+                <select id="activitySoundBitsSelect" style="flex:1;">
+                  <option value="cheerbits">💎 Cheer-Bits Kristall</option>
+                  <option value="cash_register">💰 Kasse (Ka-Ching!)</option>
+                  <option value="coin">🪙 Retro Coin</option>
+                  <option value="sonic_ring">💍 Sonic Ring</option>
+                  <option value="zelda_secret">🗡️ Zelda Secret</option>
+                  <option value="sugoi">🌸 Anime Sugoi!</option>
+                  <option value="none">🔇 Kein Sound</option>
+                </select>
+                <button type="button" class="btn secondary mini-btn btn-preview-event-sound" data-target-select="activitySoundBitsSelect" title="Probehören">▶️</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2665,7 +2791,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.7.0</span>
+              <span class="v-badge" style="cursor:default;">v3.7.1</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -2700,23 +2826,83 @@
             <!-- EVENT SOUNDS -->
             <div style="background:rgba(0,0,0,0.22);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.06);">
               <h4 style="margin:0 0 8px;font-size:13.5px;color:#cbd5e1;display:flex;align-items:center;gap:6px;">
-                <span>🔔</span> Aktivitäts-Feed &amp; Event-Sounds
+                <span>🔔</span> Aktivitäts-Feed &amp; Event-Sounds (Eigener Kanal)
               </h4>
-              <p class="hint" style="margin-bottom:10px;">Töne bei neuen Followern, Subs, Raids &amp; Cheers. Werden <strong>nur lokal</strong> über deine Lautsprecher abgespielt und niemals in den Discord-Kanal übertragen.</p>
+              <p class="hint" style="margin-bottom:10px;">Töne bei neuen Followern, Subs, Raids &amp; Cheers deines eigenen Kanals. Werden <strong>nur lokal</strong> über deine Lautsprecher abgespielt.</p>
               
-              <div class="form-group check-row" style="margin-bottom:12px;">
+              <div class="form-group check-row" style="margin-bottom:8px;">
                 <label style="font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;">
-                  <input type="checkbox" id="settingsActivitySoundsToggle" checked>
+                  <input type="checkbox" id="settingsActivitySoundsToggle">
                   <span>Event-Alert Sounds aktivieren</span>
                 </label>
               </div>
 
-              <div class="form-group" style="margin:0;">
+              <div class="form-group check-row" style="margin-bottom:12px;">
+                <label style="font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:8px;color:#cbd5e1;">
+                  <input type="checkbox" id="settingsActivityOnlyWhenLiveToggle" checked>
+                  <span>🔴 Nur Events vom eigenen Kanal anzeigen, wenn ich LIVE bin</span>
+                </label>
+              </div>
+
+              <div class="form-group" style="margin-bottom:12px;">
                 <div class="label-val">
                   <label>Event-Lautstärke</label>
-                  <span id="settingsActivitySoundsVolumeVal" class="val-badge">70%</span>
+                  <span id="settingsActivitySoundsVolumeVal" class="val-badge">65%</span>
                 </div>
-                <input type="range" id="settingsActivitySoundsVolumeSlider" min="0" max="100" value="70" class="styled-range">
+                <input type="range" id="settingsActivitySoundsVolumeSlider" min="0" max="100" value="65" class="styled-range">
+              </div>
+
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px;">
+                <div>
+                  <small style="color:#94a3b8;display:block;margin-bottom:3px;">💜 Follow-Sound</small>
+                  <select id="settingsActivitySoundFollowSelect" style="width:100%;font-size:12px;">
+                    <option value="levelup">✨ Level Up Fanfare</option>
+                    <option value="coin">🪙 Retro Coin</option>
+                    <option value="subhorn">📯 Sub-Horn</option>
+                    <option value="win">🏆 Victory Fanfare</option>
+                    <option value="bell_ding">🔔 Glocke (Ding)</option>
+                    <option value="anime_wow">🌸 Anime Wow!</option>
+                    <option value="papatastisch">👑 Papatastisch</option>
+                    <option value="none">🔇 Kein Sound</option>
+                  </select>
+                </div>
+                <div>
+                  <small style="color:#94a3b8;display:block;margin-bottom:3px;">⭐ Sub-Sound</small>
+                  <select id="settingsActivitySoundSubSelect" style="width:100%;font-size:12px;">
+                    <option value="subhorn">📯 Sub-Horn Fanfare</option>
+                    <option value="win">🏆 Victory Fanfare</option>
+                    <option value="levelup">✨ Level Up</option>
+                    <option value="vip_fanfare">👑 VIP Fanfare</option>
+                    <option value="airhorn">📢 MLG Airhorn</option>
+                    <option value="siu">⚽ Ronaldo SIUUU</option>
+                    <option value="sheesh">🥶 Sheesh!</option>
+                    <option value="none">🔇 Kein Sound</option>
+                  </select>
+                </div>
+                <div>
+                  <small style="color:#94a3b8;display:block;margin-bottom:3px;">🚀 Raid-Sound</small>
+                  <select id="settingsActivitySoundRaidSelect" style="width:100%;font-size:12px;">
+                    <option value="hypetrain">🚂 Hype-Train Horn</option>
+                    <option value="raid_siren">🚨 Raid-Sirene</option>
+                    <option value="airhorn">📢 MLG Airhorn</option>
+                    <option value="dramatic_dun">🎬 Dramatic Dun-Dun</option>
+                    <option value="mgs_alert">❗ MGS Alert (!)</option>
+                    <option value="fbi_open_up">🚓 FBI Open Up!</option>
+                    <option value="none">🔇 Kein Sound</option>
+                  </select>
+                </div>
+                <div>
+                  <small style="color:#94a3b8;display:block;margin-bottom:3px;">💎 Bits-Sound</small>
+                  <select id="settingsActivitySoundBitsSelect" style="width:100%;font-size:12px;">
+                    <option value="cheerbits">💎 Cheer-Bits Kristall</option>
+                    <option value="cash_register">💰 Kasse (Ka-Ching!)</option>
+                    <option value="coin">🪙 Retro Coin</option>
+                    <option value="sonic_ring">💍 Sonic Ring</option>
+                    <option value="zelda_secret">🗡️ Zelda Secret</option>
+                    <option value="sugoi">🌸 Anime Sugoi!</option>
+                    <option value="none">🔇 Kein Sound</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -3118,10 +3304,26 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.7.0 -->
+          <!-- RELEASE v3.7.1 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.7.0 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.7.1 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>🔊 75 Echte Lokale Soundboard-Audios, 🎙️ Voice-Changer Direkt-Monitoring &amp; Demo-Vorschau, ⚡ Eigene Kanal-Event-Steuerung, 👑 Streamer- vs. Basis-Modus &amp; 💾 100% Persistenz</h3>
+            <ul class="changelog-list">
+              <li>🔊 <strong>Alle 75 lokalen Soundboard-Sounds repariert &amp; einzigartig:</strong> Alle 75 Sounds im lokalen Soundboard (35 echte Neural-Voice-Meme/Anime-Aufnahmen wie <em>Bruh, Sheesh, SIUUU, Papatastisch, Emotional Damage, Marcel D'Avis, Kranplätze, Nani, Ara Ara</em> + 40 mehrstimmige 44.1kHz Studio-SFX wie <em>MLG Airhorn, Sad Trombone, Vine Boom, Metal Pipe, Windows XP, Discord, Zelda, MGS Alert</em>) wurden als echte Audio-Dateien generiert. Zusätzlich erkennt der Server automatisch das echte Audio-Format (Magic-Byte MIME-Detection), sodass kein Sound mehr gleich klingt!</li>
+              <li>🎙️ <strong>Voice Changer Hörbarkeit, Direkt-Monitoring &amp; 1-Klick Demo:</strong> Der destruktive Noise-Gate-Stummschalter und die Windows-Echo-Unterdrückung beim Selbsthören wurden behoben, der Mikrofon-Vorverstärker um +7.5 dB verstärkt und eine verzögerungsfreie Direkt-Abhör-Pipeline integriert. Jede Stimme besitzt nun zudem einen <code>🔊 Demo</code>-Button zum sofortigen Vorhören ohne Mikrofon!</li>
+              <li>⚡ <strong>Individuelle Event-Sounds &amp; Nur-Eigener-Live-Kanal-Filter:</strong> Event-Sounds lassen sich jetzt für <strong>Follow, Sub, Raid und Bits</strong> einzeln auswählen, aktivieren/deaktivieren und per Klick testen. Events, Popups und Chat-Trigger lösen ab sofort ausschließlich auf deinem <strong>eigenen angemeldeten Twitch-Kanal</strong> aus (standardmäßig nur wenn du selbst LIVE bist) – niemals bei fremden geschauten Streams!</li>
+              <li>👑 <strong>Klare Trennung: Basis-Modus (Gast) vs. Streamer-Modus (Angemeldet):</strong> Ohne Twitch-Login zeigt die Seitenleiste übersichtlich nur die Basis-Funktionen (Twitch Live, Kategorien, TTS, Voice Changer, Soundboard, Einstellungen). Sobald du mit Twitch angemeldet bist, schaltet sich automatisch die komplette <strong>Streamer-Suite</strong> (Aktivitäts-Feed, Gefolgte Kanäle, Overlay, Popups, Bot, Moderation, OBS, Regie, Statistik) frei.</li>
+              <li>💾 <strong>100% Speicherung über Neustarts &amp; Updates hinweg:</strong> Die Einstellungs-Engine lädt beim Start garantiert immer die neueste Konfigurationsdatei (<code>mtimeMs</code>-Priorisierung) und speichert jede Aktion sofort (aktiver Tab, Kategorien-Sortierung &amp; Ansicht, Gefolgte-Sortierung, Ambilight, Stream-Mute, Dual-Stream, alle Voice-Changer-Regler und Event-Sounds).</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.7.0 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.7.0</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>⚡ Next-Gen Overhaul: Globale Command Palette (Strg+K), Dual-Stream Multi-Twitch, Ambilight Glow, Live-Speedometer &amp; Hotkey-Präzision</h3>
@@ -3487,7 +3689,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.0</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.1</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3583,7 +3785,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.1</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3618,10 +3820,26 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.7.0 -->
+            <!-- RELEASE v3.7.1 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.7.0 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.7.1 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>🔊 75 Echte Lokale Soundboard-Audios, 🎙️ Voice-Changer Direkt-Monitoring &amp; Demo, ⚡ Eigene Kanal-Events, 👑 Streamer- vs. Basis-Modus &amp; 💾 100% Persistenz</h4>
+              <ul class="changelog-points">
+                <li><strong>🔊 75 echte lokale Soundboard-Sounds:</strong> Alle 75 lokalen Sounds (35 echte Neural-Voice-Memes &amp; 40 mehrstimmige Studio-SFX) plus Server-MIME-Erkennung – jeder Sound hat seinen eigenen echten Klang.</li>
+                <li><strong>🎙️ Voice Changer Direkt-Monitoring &amp; Demo:</strong> Repariertes Selbsthören ohne Echo-Unterdrückung, +7.5 dB Pre-Amp-Boost, sanftes Noise-Gate und <code>🔊 Demo</code>-Button auf jeder Stimmkarte.</li>
+                <li><strong>⚡ Event-Sounds einzeln anpassbar &amp; Eigener-Kanal-Schutz:</strong> Eigene Sound-Auswahl für Follow, Sub, Raid &amp; Bits; Events feuern nur auf deinem eigenen angemeldeten Kanal (optional nur wenn LIVE).</li>
+                <li><strong>👑 Basis-Modus vs. Streamer-Modus:</strong> Übersichtliche Oberfläche ohne Login (Basis-Funktionen) und automatische Freischaltung aller Streamer-Tools bei Twitch-Anmeldung.</li>
+                <li><strong>💾 100% Persistenz bei Neustart &amp; Updates:</strong> Garantierte Wiederherstellung aller Einstellungen, Ansichten, Sortierungen, Regler und Tabs.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.7.0 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.7.0</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>⚡ Next-Gen Overhaul: Command Palette (Strg+K), Dual-Stream Multi-Twitch, Ambilight Glow, Live-Speedometer &amp; Hotkey-Präzision</h4>
@@ -4055,9 +4273,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.0</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.1</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.0</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.1</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

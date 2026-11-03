@@ -192,9 +192,28 @@ const DEFAULT_SETTINGS = {
   discordVolume: 80,
   discordSoundboardOnly: true, // Garantiert, dass Event-Sounds/Chat niemals nach Discord geleakt werden
 
-  // Event & Alert Sounds (Follower, Sub, Raid etc.)
+  // Event & Alert Sounds (Follower, Sub, Raid etc.) - Nur eigener Kanal & frei konfigurierbar
   activitySoundsEnabled: false, // Standardmäßig AUS (keine unerwarteten Sounds)
-  activitySoundsVolume: 60,
+  activitySoundsVolume: 65,
+  activityOnlyWhenLive: true, // Nur Events vom eigenen Kanal anzeigen/abspielen wenn man angemeldet & live ist
+  activitySoundFollow: 'levelup',
+  activitySoundFollowEnabled: true,
+  activitySoundSub: 'subhorn',
+  activitySoundSubEnabled: true,
+  activitySoundRaid: 'hypetrain',
+  activitySoundRaidEnabled: true,
+  activitySoundBits: 'cheerbits',
+  activitySoundBitsEnabled: true,
+  showAllStreamerTabsWhenLoggedOut: false, // Im Basis-Modus (nicht angemeldet) nur Basis-Tabs anzeigen
+
+  // Persistente UI-Zustände (Kategorien, Sortierung, Stream-Player, aktive Ansicht)
+  activeMainTab: 'tab-live-watch',
+  categoriesSort: 'popular',
+  categoriesLayout: 'grid',
+  followedSortOrder: 'viewers',
+  ambilightEnabled: true,
+  inAppStreamMuted: false,
+  dualStreamChannel2: 'papaplatte',
 
   // Chat-Bot & Eigene Befehle & Timer
   botEnabled: true,
@@ -218,9 +237,6 @@ const DEFAULT_SETTINGS = {
   // Audio-Ausgang & Soundboard
   audioDeviceId: 'default',
   soundboardAudioDeviceId: 'default',
-  soundboardVolume: 80,
-  activitySoundsEnabled: true,
-  activitySoundsVolume: 70,
 
   // App-Design & Benutzeroberfläche (Vollständig anpassbar!)
   appTheme: 'twitch_violet', // 'twitch_violet' | 'cyberpunk' | 'midnight_oled' | 'emerald_matrix' | 'sunset_flame' | 'royal_gold' | 'ice_blizzard' | 'synthwave' | 'crimson_demon' | 'matrix_hacker' | 'galaxy_nebula' | 'gameboy_nostalgia' | 'custom'
@@ -349,9 +365,22 @@ class SettingsManager {
       let bestParsed = null;
       let usedSourceFile = null;
 
-      // 1. Check primary canonical file and all backups
+      // 1. Sort candidates by most recently modified (mtimeMs) so the latest saved settings always win,
+      // while still merging any missing arrays/tokens from older backup files!
+      const existingCandidates = [];
       for (const candidate of candidates) {
         if (!fs.existsSync(candidate)) continue;
+        try {
+          const stat = fs.statSync(candidate);
+          if (stat.size > 5) {
+            existingCandidates.push({ path: candidate, mtimeMs: stat.mtimeMs || 0 });
+          }
+        } catch (e) {}
+      }
+      existingCandidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+      for (const item of existingCandidates) {
+        const candidate = item.path;
         try {
           const content = fs.readFileSync(candidate, 'utf-8').trim();
           if (content && content.length > 5) {
@@ -383,6 +412,12 @@ class SettingsManager {
               }
               if (Array.isArray(parsed.voiceChangerCustomPresets) && parsed.voiceChangerCustomPresets.length > 0 && (!Array.isArray(bestParsed.voiceChangerCustomPresets) || bestParsed.voiceChangerCustomPresets.length === 0)) {
                 bestParsed.voiceChangerCustomPresets = parsed.voiceChangerCustomPresets;
+              }
+              if (Array.isArray(parsed.botCommands) && parsed.botCommands.length > 0 && (!Array.isArray(bestParsed.botCommands) || bestParsed.botCommands.length === 0)) {
+                bestParsed.botCommands = parsed.botCommands;
+              }
+              if (Array.isArray(parsed.botTimers) && parsed.botTimers.length > 0 && (!Array.isArray(bestParsed.botTimers) || bestParsed.botTimers.length === 0)) {
+                bestParsed.botTimers = parsed.botTimers;
               }
             }
           }

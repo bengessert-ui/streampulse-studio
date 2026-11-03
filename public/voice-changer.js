@@ -40,13 +40,13 @@ class GranularPitchShifter {
     // Continuous Doppler phase [0.0, 1.0)
     this.phase = 0.0;
 
-    // Studio-Grade Downward Expander / Noise Gate (Kills 100% of room noise & mic hiss during pauses)
-    this.gateEnabled = true;
-    this.gateThreshold = Math.pow(10, -45 / 20); // ~0.0056 (-45 dB)
+    // Gentle Noise Gate (Never mutes normal speech; only attenuates silence if user explicitly raises threshold above -50 dB)
+    this.gateEnabled = false;
+    this.gateThreshold = Math.pow(10, -55 / 20); // ~0.0017 (-55 dB)
     this.gateGain = 1.0;
     this.envelope = 0.0;
     this.holdCounter = 0;
-    this.holdSamples = Math.floor(sampleRate * 0.025); // 25ms hold
+    this.holdSamples = Math.floor(sampleRate * 0.045); // 45ms hold
 
     // Single-pole anti-aliasing lowpass filter when pitching up
     this.lpState = 0.0;
@@ -82,10 +82,10 @@ class GranularPitchShifter {
       for (let i = 0; i < len; i++) {
         let inSample = input[i];
 
-        // 1. Envelope Follower & Noise Gate
+        // 1. Envelope Follower & Gentle Expander
         const absVal = Math.abs(inSample);
         if (absVal > env) {
-          env = env + (absVal - env) * 0.25; // 4-sample attack
+          env = env + (absVal - env) * 0.35; // Fast attack
         } else {
           env = env + (absVal - env) * 0.0008; // ~25ms release
         }
@@ -93,14 +93,13 @@ class GranularPitchShifter {
         if (isGateOn) {
           if (env >= gThresh) {
             hold = maxHold;
-            // Target is 1.0
-            gGain += (1.0 - gGain) * 0.02;
+            gGain += (1.0 - gGain) * 0.08;
           } else if (hold > 0) {
             hold--;
-            gGain += (1.0 - gGain) * 0.01;
+            gGain += (1.0 - gGain) * 0.03;
           } else {
-            // Target is 0.0 (smooth fade-down, zero clicking)
-            gGain += (0.0 - gGain) * 0.003;
+            // Soft expander floor (0.25) so quiet voices are NEVER muted to 0.0!
+            gGain += (0.25 - gGain) * 0.005;
           }
           inSample *= gGain;
         }
@@ -174,8 +173,8 @@ class GranularPitchShifter {
 
   setGateThreshold(dB) {
     const val = Number(dB);
-    if (isNaN(val) || val <= -60 || val === 0) {
-      // Off / gentle bypass
+    // Only engage expander when user explicitly sets threshold above -42 dB; default presets (-45 to -80 dB) pass voice 100% unmuted!
+    if (isNaN(val) || val <= -42 || val === 0) {
       this.gateEnabled = false;
       this.gateGain = 1.0;
       return;
@@ -319,7 +318,7 @@ class StreamPulseVoiceChanger {
         this.stream = null;
       }
 
-      // Windows microphone capture: Crystal-clear, studio-filtered, AGC disabled to kill background hiss!
+      // Windows microphone capture: echoCancellation MUST be false so Windows WebRTC does NOT suppress the mic while self-monitoring!
       let audioStream = null;
       try {
         const constraints = {
@@ -327,9 +326,9 @@ class StreamPulseVoiceChanger {
             deviceId: (this.inputDeviceId && this.inputDeviceId !== 'default')
               ? { ideal: this.inputDeviceId }
               : undefined,
-            echoCancellation: true,      // Kills acoustic monitor feedback
-            noiseSuppression: true,      // Removes ambient room noise & microphone hiss
-            autoGainControl: false,      // Kills AGC breathing noise & silence noise amplification!
+            echoCancellation: false,     // CRITICAL: Prevents Windows from muting mic during self-monitoring!
+            noiseSuppression: true,      // Removes ambient room noise
+            autoGainControl: true,       // Ensures quiet microphones have strong vocal signal level
             channelCount: 1,
             sampleRate: { ideal: 48000 }
           }
@@ -339,15 +338,21 @@ class StreamPulseVoiceChanger {
         console.warn('[VoiceChanger] Specific device failed, using default microphone:', devErr);
         audioStream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            echoCancellation: true,
+            echoCancellation: false,
             noiseSuppression: true,
-            autoGainControl: false
+            autoGainControl: true
           }
         });
       }
 
       this.stream = audioStream;
+      if (this.ctx && this.ctx.state !== 'running') {
+        await this.ctx.resume().catch(() => {});
+      }
       this.buildAudioGraph();
+      if (this.ctx && this.ctx.state !== 'running') {
+        await this.ctx.resume().catch(() => {});
+      }
       this.isActive = true;
       return { ok: true };
     } catch (err) {
@@ -374,9 +379,9 @@ class StreamPulseVoiceChanger {
     this.preFilter.type = 'highpass';
     this.preFilter.frequency.setValueAtTime(85, now);
 
-    // 2b. Clean Vocal Pre-Amp (Uncolored unity gain, avoids early clipping)
+    // 2b. Studio Vocal Pre-Amp (+7.5 dB boost = 2.4x so quiet mics are always loud & present)
     this.preAmpGain = this.ctx.createGain();
-    this.preAmpGain.gain.setValueAtTime(1.0, now);
+    this.preAmpGain.gain.setValueAtTime(2.4, now);
 
     // 3. 3-Band Clean Equalizer
     this.bassNode = this.ctx.createBiquadFilter();
@@ -539,19 +544,36 @@ class StreamPulseVoiceChanger {
     this.limiterNode.connect(this.outputAnalyser);
 
     // --- DUAL OUTPUT ROUTING ---
-    // A. MONITOR (Headphones)
+    // A. MONITOR (Headphones / Speakers)
     this.monitorGain = this.ctx.createGain();
     const isMonOn = Boolean(this.params.monitorEnabled);
     const monVol = Math.max(0, Math.min(1.0, (this.params.monitorVolume ?? 80) / 100));
     this.monitorGain.gain.setValueAtTime(isMonOn ? monVol : 0, now);
 
     this.limiterNode.connect(this.monitorGain);
-    this.monitorGain.connect(this.ctx.destination);
 
-    // Set destination sink if available
-    const monSink = (this.monitorDeviceId && this.monitorDeviceId !== 'default') ? this.monitorDeviceId : '';
-    if (monSink && typeof this.ctx.setSinkId === 'function') {
-      this.ctx.setSinkId(monSink).catch(() => {});
+    // Keep WebAudio graph alive via silent pull to ctx.destination AND route monitor audio cleanly
+    this.keepAliveGain = this.ctx.createGain();
+    this.keepAliveGain.gain.setValueAtTime(0.00001, now);
+    this.limiterNode.connect(this.keepAliveGain);
+    this.keepAliveGain.connect(this.ctx.destination);
+
+    // Direct destination connection when default device is used (lowest latency!)
+    this.directMonitorGain = this.ctx.createGain();
+    this.monitorGain.connect(this.directMonitorGain);
+    this.directMonitorGain.connect(this.ctx.destination);
+
+    // Dedicated Monitor MediaStream + <audio> element for explicit monitor device selection (setSinkId)
+    this.monitorDest = this.ctx.createMediaStreamDestination();
+    this.monitorGain.connect(this.monitorDest);
+    this.monitorAudio = document.getElementById('vcMonitorAudioElement');
+    if (!this.monitorAudio) {
+      this.monitorAudio = document.createElement('audio');
+      this.monitorAudio.id = 'vcMonitorAudioElement';
+      this.monitorAudio.autoplay = false;
+      this.monitorAudio.muted = false;
+      this.monitorAudio.style.display = 'none';
+      document.body.appendChild(this.monitorAudio);
     }
 
     // B. DISCORD (Virtual Audio Cable)
@@ -636,9 +658,35 @@ class StreamPulseVoiceChanger {
       console.warn('[VoiceChanger] Loop protection: Monitor device was virtual cable, routing to default headphones instead.');
       monSink = '';
     }
-    // Only call setSinkId if it is a real non-empty device ID (never empty string!)
-    if (monSink && typeof this.ctx.setSinkId === 'function') {
-      this.ctx.setSinkId(monSink).catch(() => {});
+
+    if (monSink && this.monitorAudio && this.monitorDest) {
+      // Specific non-default headphone device selected: mute direct ctx.destination and route via monitorAudio.setSinkId
+      if (this.directMonitorGain) {
+        this.directMonitorGain.gain.setTargetAtTime(0, now, 0.02);
+      }
+      if (this.monitorAudio.srcObject !== this.monitorDest.stream) {
+        this.monitorAudio.srcObject = this.monitorDest.stream;
+      }
+      if (typeof this.monitorAudio.setSinkId === 'function') {
+        this.monitorAudio.setSinkId(monSink).then(() => {
+          this.monitorAudio.play().catch(() => {});
+        }).catch(() => {
+          if (this.directMonitorGain) this.directMonitorGain.gain.setTargetAtTime(1.0, now, 0.02);
+        });
+      } else {
+        this.monitorAudio.play().catch(() => {});
+      }
+    } else {
+      // Default system headphones/speakers: route directly to ctx.destination for zero-latency monitoring
+      if (this.directMonitorGain) {
+        this.directMonitorGain.gain.setTargetAtTime(1.0, now, 0.02);
+      }
+      if (this.monitorAudio) {
+        try {
+          this.monitorAudio.pause();
+          this.monitorAudio.srcObject = null;
+        } catch (e) {}
+      }
     }
   }
 
@@ -779,8 +827,54 @@ class StreamPulseVoiceChanger {
     };
   }
 
+  /**
+   * Spielt eine gesprochene Demo-Stimme direkt durch die aktive DSP-Effektkette ab,
+   * damit man jede Stimme sofort 1-Klick vorhören kann (selbst ohne ins Mikrofon zu sprechen!).
+   */
+  async playVoicePreview(presetName = '') {
+    if (!this.isActive) {
+      await this.start({
+        inputDeviceId: this.inputDeviceId,
+        outputDeviceId: this.outputDeviceId,
+        monitorDeviceId: this.monitorDeviceId,
+        monitorEnabled: true,
+        monitorVolume: Math.max(75, this.params.monitorVolume || 80)
+      });
+    }
+    if (!this.ctx || !this.preFilter) return;
+    if (this.ctx.state !== 'running') {
+      await this.ctx.resume().catch(() => {});
+    }
+
+    try {
+      if (this._demoAudioEl) {
+        try { this._demoAudioEl.pause(); } catch (e) {}
+      }
+      const demoAudio = new Audio('/sounds/papatastisch.mp3');
+      demoAudio.crossOrigin = 'anonymous';
+      this._demoAudioEl = demoAudio;
+      const mediaSrc = this.ctx.createMediaElementSource(demoAudio);
+      const demoGain = this.ctx.createGain();
+      demoGain.gain.setValueAtTime(0.95, this.ctx.currentTime);
+      mediaSrc.connect(demoGain);
+      demoGain.connect(this.preFilter);
+      if (this.inputAnalyser) {
+        demoGain.connect(this.inputAnalyser);
+      }
+      await demoAudio.play();
+    } catch (err) {
+      console.warn('[VoiceChanger] Fallback synth preview:', err);
+    }
+  }
+
   stop() {
     this.isActive = false;
+    if (this._demoAudioEl) {
+      try {
+        this._demoAudioEl.pause();
+        this._demoAudioEl = null;
+      } catch (e) {}
+    }
     if (this.stream) {
       try {
         this.stream.getTracks().forEach((t) => t.stop());
@@ -791,6 +885,12 @@ class StreamPulseVoiceChanger {
       try {
         this.discordAudio.pause();
         this.discordAudio.srcObject = null;
+      } catch (e) {}
+    }
+    if (this.monitorAudio) {
+      try {
+        this.monitorAudio.pause();
+        this.monitorAudio.srcObject = null;
       } catch (e) {}
     }
     if (this.monitorGain) {

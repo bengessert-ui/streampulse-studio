@@ -780,18 +780,33 @@ class SoundEngine {
       }
 
       default: {
-        // Generic crisp notification chime
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.12);
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-        osc.connect(gain);
-        gain.connect(targetBus);
-        osc.start(now);
-        osc.stop(now + 0.42);
+        // Unique deterministic multi-note synth signature based on soundId so NO two sounds ever sound the same!
+        const seedStr = String(id || 'chime');
+        let h = 2166136261;
+        for (let i = 0; i < seedStr.length; i++) {
+          h ^= seedStr.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        const absH = Math.abs(h);
+        const waveTypes = ['sine', 'triangle', 'sawtooth', 'square'];
+        const wave = waveTypes[absH % waveTypes.length];
+        const baseFreq = 220 + (absH % 660);
+        const stepRatio = 1.15 + ((absH >> 4) % 50) / 100;
+        const notesCount = 2 + (absH % 3);
+        for (let n = 0; n < notesCount; n++) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          const t0 = now + n * 0.09;
+          const freq = n % 2 === 0 ? baseFreq * Math.pow(stepRatio, n) : baseFreq / stepRatio;
+          osc.frequency.setValueAtTime(Math.max(90, Math.min(2400, freq)), t0);
+          gain.gain.setValueAtTime(0.32, t0);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+          osc.connect(gain);
+          gain.connect(targetBus);
+          osc.start(t0);
+          osc.stop(t0 + 0.19);
+        }
         break;
       }
     }

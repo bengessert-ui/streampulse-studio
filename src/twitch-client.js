@@ -52,6 +52,60 @@ class TwitchManager extends EventEmitter {
     this.userCooldowns = new Map();
     this.userIdCache = new Map();
     this.devicePollTimer = null;
+    this.ownStreamLiveCache = { isLive: false, checkedAt: 0 };
+  }
+
+  /**
+   * Prüft gecached (max alle 25s), ob der eigene angemeldete Twitch-Kanal aktuell LIVE ist.
+   */
+  async isOwnChannelLive() {
+    const settings = settingsManager.get();
+    const ownLogin = extractChannelName((this.authInfo && this.authInfo.login) || settings.authUsername || '');
+    const hasToken = Boolean(this.isAuthenticated || settings.authOAuthToken);
+    if (!ownLogin || !hasToken) return false;
+
+    const now = Date.now();
+    if (now - this.ownStreamLiveCache.checkedAt < 25000) {
+      return Boolean(this.ownStreamLiveCache.isLive);
+    }
+    try {
+      const info = await this.getLiveStreamInfo();
+      const live = Boolean(info && info.is_live);
+      this.ownStreamLiveCache = { isLive: live, checkedAt: now };
+      return live;
+    } catch (e) {
+      return Boolean(this.ownStreamLiveCache.isLive);
+    }
+  }
+
+  /**
+   * Stellt sicher, dass Events (Sub, Resub, Gift, Raid, Bits) NUR vom eigenen Kanal kommen,
+   * wenn man im Programm mit Twitch angemeldet ist (und optional live ist).
+   */
+  async emitOwnChannelActivity(eventObj) {
+    if (!eventObj) return;
+    if (eventObj.isTest) {
+      this.emit('activity', eventObj);
+      return;
+    }
+    const settings = settingsManager.get();
+    const ownLogin = extractChannelName((this.authInfo && this.authInfo.login) || settings.authUsername || '');
+    const hasAuth = Boolean((this.isAuthenticated || settings.authOAuthToken) && ownLogin);
+
+    // 1. Muss mit Twitch angemeldet sein
+    if (!hasAuth) return;
+
+    // 2. Event muss aus dem eigenen Kanal stammen (nicht aus fremden beobachteten Streams!)
+    const evChan = extractChannelName(eventObj.channel || '');
+    if (!evChan || evChan !== ownLogin.toLowerCase()) return;
+
+    // 3. Wenn "Nur wenn eigener Kanal live ist" aktiv ist (Standard: true), Live-Status prüfen
+    if (settings.activityOnlyWhenLive !== false) {
+      const isLive = await this.isOwnChannelLive();
+      if (!isLive) return;
+    }
+
+    this.emit('activity', eventObj);
   }
 
   getStatus() {
@@ -451,7 +505,7 @@ class TwitchManager extends EventEmitter {
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const tier = (method && method.plan === 'Prime') ? 'Prime' : (method && method.plan === '2000' ? 'Tier 2' : (method && method.plan === '3000' ? 'Tier 3' : 'Tier 1'));
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'sub',
           username: u,
           displayName: dName,
@@ -465,7 +519,7 @@ class TwitchManager extends EventEmitter {
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const tier = (methods && methods.plan === 'Prime') ? 'Prime' : (methods && methods.plan === '2000' ? 'Tier 2' : (methods && methods.plan === '3000' ? 'Tier 3' : 'Tier 1'));
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'resub',
           username: u,
           displayName: dName,
@@ -479,7 +533,7 @@ class TwitchManager extends EventEmitter {
       this.client.on('subgift', (channel, username, streakMonths, recipient, methods, userstate) => {
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'gift',
           username: u,
           displayName: dName,
@@ -491,7 +545,7 @@ class TwitchManager extends EventEmitter {
       this.client.on('submysterygift', (channel, username, numbOfSubs, methods, userstate) => {
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'massgift',
           username: u,
           displayName: dName,
@@ -501,7 +555,7 @@ class TwitchManager extends EventEmitter {
       });
 
       this.client.on('raided', (channel, username, viewers) => {
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'raid',
           username: username || 'Streamer',
           displayName: username || 'Streamer',
@@ -514,7 +568,7 @@ class TwitchManager extends EventEmitter {
         const u = (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const bits = (userstate && Number(userstate.bits)) || 100;
-        this.emit('activity', {
+        this.emitOwnChannelActivity({
           type: 'cheer',
           username: u,
           displayName: dName,
@@ -559,15 +613,7 @@ class TwitchManager extends EventEmitter {
             const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
             await this.handleIncomingMessage(msgChan, tags, message, Boolean(self));
           });
-          this.client.on('subscription', (channel, username, method, message, userstate) => {
-            this.emit('activity', { type: 'sub', username: username || 'Zuschauer', displayName: (userstate && userstate['display-name']) || username || 'Zuschauer', tier: 'Tier 1', message: message || '', channel });
-          });
-          this.client.on('raided', (channel, username, viewers) => {
-            this.emit('activity', { type: 'raid', username, displayName: username, viewers, channel });
-          });
-          this.client.on('cheer', (channel, userstate, message) => {
-            this.emit('activity', { type: 'cheer', username: userstate && userstate.username, displayName: (userstate && userstate['display-name']) || (userstate && userstate.username), bits: Number((userstate && userstate.bits) || 100), message, channel });
-          });
+          // Im anonymen Modus werden keine Kanal-Events (Subs, Raids, Cheers) von beobachteten Kanälen ausgelöst!
           await this.client.connect();
           this.status = 'connected';
           this.errorMsg = null;

@@ -52,24 +52,43 @@ function registerWindowControllers(controllers) {
 
 app.use(express.json());
 
-// Sound file resolver: supports both .mp3 and .wav interchangeably with proper MIME headers
+// Sound file resolver: supports both .mp3 and .wav interchangeably and inspects magic bytes for exact MIME type
+function sendSoundFileWithDetectedMime(res, filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(12);
+    fs.readSync(fd, hdr, 0, 12, 0);
+    fs.closeSync(fd);
+    const ascii4 = hdr.toString('ascii', 0, 4);
+    const wave4 = hdr.toString('ascii', 8, 12);
+    if (ascii4 === 'RIFF' && wave4 === 'WAVE') {
+      res.setHeader('Content-Type', 'audio/wav');
+    } else if (ascii4 === 'OggS') {
+      res.setHeader('Content-Type', 'audio/ogg');
+    } else {
+      res.setHeader('Content-Type', 'audio/mpeg');
+    }
+  } catch (e) {
+    if (filePath.endsWith('.wav')) res.setHeader('Content-Type', 'audio/wav');
+    else res.setHeader('Content-Type', 'audio/mpeg');
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.sendFile(filePath);
+}
+
 app.get('/sounds/:filename', (req, res, next) => {
   const filename = req.params.filename;
   const soundsDir = path.join(__dirname, '..', 'public', 'sounds');
   const directPath = path.join(soundsDir, filename);
   if (fs.existsSync(directPath)) {
-    if (filename.endsWith('.mp3')) res.setHeader('Content-Type', 'audio/mpeg');
-    else if (filename.endsWith('.wav')) res.setHeader('Content-Type', 'audio/wav');
-    return res.sendFile(directPath);
+    return sendSoundFileWithDetectedMime(res, directPath);
   }
   const altFile = filename.endsWith('.mp3')
     ? filename.replace(/\.mp3$/, '.wav')
     : filename.replace(/\.wav$/, '.mp3');
   const altPath = path.join(soundsDir, altFile);
   if (fs.existsSync(altPath)) {
-    if (altFile.endsWith('.mp3')) res.setHeader('Content-Type', 'audio/mpeg');
-    else if (altFile.endsWith('.wav')) res.setHeader('Content-Type', 'audio/wav');
-    return res.sendFile(altPath);
+    return sendSoundFileWithDetectedMime(res, altPath);
   }
   next();
 });
@@ -131,11 +150,19 @@ twitchManager.on('chatMessage', (msg) => {
 
   const msgText = msg.originalText || msg.rawMessage || msg.message || '';
 
-  // Check Soundboard triggers
-  soundboardManager.checkChatForTrigger(msgText, msg);
+  // Soundboard-Trigger & Auto-Befehle dürfen NUR im eigenen Kanal ausgelöst werden (niemals in fremden beobachteten Streams!)
+  const s = settingsManager.get();
+  const ownChannel = String(s.authUsername || s.channel || '').trim().toLowerCase();
+  const msgChannel = String(msg.channel || '').replace(/^#/, '').trim().toLowerCase();
+  const isOwnChannelMessage = !msgChannel || (ownChannel && msgChannel === ownChannel);
 
-  // Check Bot commands
-  botManager.checkMessage(msgText, msg);
+  if (isOwnChannelMessage) {
+    // Check Soundboard triggers
+    soundboardManager.checkChatForTrigger(msgText, msg);
+
+    // Check Bot commands
+    botManager.checkMessage(msgText, msg);
+  }
 
   broadcast('chatMessage', msg);
 });
