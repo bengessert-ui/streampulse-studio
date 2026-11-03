@@ -1210,8 +1210,8 @@ function renderChatTabs(channels, activeTab = 'all') {
       tab.setAttribute('tabindex', '0');
       tab.className = `channel-tab-pill ${activeTab === clean ? 'active' : ''}`;
       tab.dataset.tabChannel = clean;
-      tab.draggable = true;
-      tab.title = `Kanal #${clean} (Ziehen oder ‹ › zum Tauschen/Sortieren)`;
+      tab.draggable = false; // Only draggable when grabbing the grip handle!
+      tab.title = `Kanal #${clean} (Klicken zum Wechseln, ‹ › oder ⠿ zum Sortieren)`;
 
       const isLive = checkIsLive(clean);
 
@@ -1230,7 +1230,7 @@ function renderChatTabs(channels, activeTab = 'all') {
         ? '<span class="close-tab-x" title="Kanal verlassen">✕</span>'
         : '';
 
-      const dragGripHtml = `<span class="tab-drag-grip" title="Ziehen zum Verschieben">⠿</span>`;
+      const dragGripHtml = `<span class="tab-drag-grip" title="⠿ Anfassen zum Verschieben">⠿</span>`;
 
       tab.innerHTML = `
         ${dragGripHtml}
@@ -1239,6 +1239,23 @@ function renderChatTabs(channels, activeTab = 'all') {
         ${reorderHtml}
         ${closeHtml}
       `;
+
+      // Enable drag ONLY when pointer is on the drag grip
+      tab.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.tab-drag-grip')) {
+          tab.draggable = true;
+        } else {
+          tab.draggable = false;
+        }
+      });
+
+      // Immediate rock-solid click handler for switching tabs
+      tab.addEventListener('click', (e) => {
+        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav, .tab-drag-grip')) {
+          return;
+        }
+        switchChatTab(clean);
+      });
 
       // Reorder buttons (left / right)
       const moveLeft = tab.querySelector('.tab-nav-left');
@@ -1256,24 +1273,9 @@ function renderChatTabs(channels, activeTab = 'all') {
         });
       }
 
-      // Drag and Drop (Bulletproof ohne Flackern mit Tiefenzähler & Variable)
+      // Drag and Drop
       let dragDepth = 0;
       let pDownX = 0, pDownY = 0, didDrag = false;
-
-      tab.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav')) return;
-        pDownX = e.clientX;
-        pDownY = e.clientY;
-        didDrag = false;
-      });
-
-      tab.addEventListener('pointerup', (e) => {
-        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav')) return;
-        const dist = Math.hypot(e.clientX - pDownX, e.clientY - pDownY);
-        if (dist < 6 && !didDrag) {
-          switchChatTab(clean);
-        }
-      });
 
       tab.addEventListener('dragstart', (e) => {
         didDrag = true;
@@ -1285,17 +1287,14 @@ function renderChatTabs(channels, activeTab = 'all') {
         } catch (_) {}
         tab.classList.add('is-dragging');
       });
-      tab.addEventListener('dragend', (e) => {
+      tab.addEventListener('dragend', () => {
+        tab.draggable = false;
         tab.classList.remove('is-dragging');
         document.querySelectorAll('#chatTabsBar .channel-tab-pill, #topbarChatTabs .topbar-tab-pill').forEach((el) => {
           el.classList.remove('drag-over-target');
         });
         window.__draggedChannel = null;
         window.__draggedChannelType = null;
-        const dist = Math.hypot(e.clientX - pDownX, e.clientY - pDownY);
-        if (dist < 8) {
-          switchChatTab(clean);
-        }
       });
       tab.addEventListener('dragenter', (e) => {
         e.preventDefault();
@@ -1385,8 +1384,8 @@ function renderChatTabs(channels, activeTab = 'all') {
       const isAct = (activeCh.toLowerCase() === clean.toLowerCase());
       topTab.className = `topbar-tab-pill ${isAct ? 'active' : ''}`;
       topTab.dataset.tabChannel = clean;
-      topTab.draggable = true;
-      topTab.title = `${clean} - Twitch Live (Ziehen oder ‹ › zum Tauschen/Sortieren)`;
+      topTab.draggable = false; // Only draggable when grabbing the grip handle!
+      topTab.title = `${clean} - Twitch Live (Klicken zum Wechseln, ‹ › oder ⠿ zum Sortieren)`;
 
       const isLive = checkIsLive(clean);
 
@@ -1407,7 +1406,7 @@ function renderChatTabs(channels, activeTab = 'all') {
         ? '<span class="topbar-tab-close-x" title="Tab schließen">✕</span>'
         : '';
 
-      const dragGripHtml = `<span class="tab-drag-grip" title="Ziehen zum Verschieben">⠿</span>`;
+      const dragGripHtml = `<span class="tab-drag-grip" title="⠿ Anfassen zum Verschieben">⠿</span>`;
 
       topTab.innerHTML = `
         ${dragGripHtml}
@@ -1417,6 +1416,23 @@ function renderChatTabs(channels, activeTab = 'all') {
         ${reorderHtml}
         ${closeHtml}
       `;
+
+      // Enable drag ONLY when pointer is on the drag grip
+      topTab.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.tab-drag-grip')) {
+          topTab.draggable = true;
+        } else {
+          topTab.draggable = false;
+        }
+      });
+
+      // Immediate rock-solid click handler for switching tabs
+      topTab.addEventListener('click', (e) => {
+        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav, .tab-drag-grip')) {
+          return;
+        }
+        switchChatTab(clean);
+      });
 
       // Reorder buttons (left / right)
       const moveLeft = topTab.querySelector('.tab-nav-left');
@@ -1434,24 +1450,9 @@ function renderChatTabs(channels, activeTab = 'all') {
         });
       }
 
-      // Drag and Drop (Bulletproof ohne Flackern mit Tiefenzähler & Variable)
+      // Drag and Drop
       let dragDepth = 0;
       let topDownX = 0, topDownY = 0, didTopDrag = false;
-
-      topTab.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav')) return;
-        topDownX = e.clientX;
-        topDownY = e.clientY;
-        didTopDrag = false;
-      });
-
-      topTab.addEventListener('pointerup', (e) => {
-        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav')) return;
-        const dist = Math.hypot(e.clientX - topDownX, e.clientY - topDownY);
-        if (dist < 6 && !didTopDrag) {
-          switchChatTab(clean);
-        }
-      });
 
       topTab.addEventListener('dragstart', (e) => {
         didTopDrag = true;
@@ -1463,17 +1464,14 @@ function renderChatTabs(channels, activeTab = 'all') {
         } catch (_) {}
         topTab.classList.add('is-dragging');
       });
-      topTab.addEventListener('dragend', (e) => {
+      topTab.addEventListener('dragend', () => {
+        topTab.draggable = false;
         topTab.classList.remove('is-dragging');
         document.querySelectorAll('#topbarChatTabs .topbar-tab-pill, #chatTabsBar .channel-tab-pill').forEach((el) => {
           el.classList.remove('drag-over-target');
         });
         window.__draggedChannel = null;
         window.__draggedChannelType = null;
-        const dist = Math.hypot(e.clientX - topDownX, e.clientY - topDownY);
-        if (dist < 8) {
-          switchChatTab(clean);
-        }
       });
       topTab.addEventListener('dragenter', (e) => {
         e.preventDefault();
@@ -2433,48 +2431,26 @@ async function loadAudioDevices() {
       defOpt.textContent = '🎤 Automatisch (Alle echten Mikrofone aktiv)';
       vcMicSel.appendChild(defOpt);
 
-      const isVirtMic = (lbl = '') => {
-        const l = String(lbl || '').toLowerCase();
-        return (
-          l.includes('cable') ||
-          l.includes('voicemeeter') ||
-          l.includes('virtual') ||
-          l.includes('steam streaming') ||
-          l.includes('oculus') ||
-          l.includes('stereo mix') ||
-          l.includes('stereomix') ||
-          l.includes('loopback') ||
-          l.includes('vb-audio')
-        );
-      };
-
-      // Auto-heal if saved mic is a virtual cable
-      const savedMicDev = audioInputs.find((d) => d.deviceId === settings.voiceChangerInputDeviceId);
-      if (savedMicDev && isVirtMic(savedMicDev.label)) {
-        console.warn('[VoiceChanger] Auto-Heal: Virtuelles Gerät war als Mikrofon gewählt. Reset auf default.');
-        settings.voiceChangerInputDeviceId = 'default';
-        saveSettingsPatch({ voiceChangerInputDeviceId: 'default' }, true);
-      }
-
       let foundMic = false;
       audioInputs.forEach((dev, idx) => {
         if (dev.deviceId === 'default' || dev.deviceId === 'communications') return;
         const opt = document.createElement('option');
         opt.value = dev.deviceId;
         const label = dev.label || `Mikrofon ${idx + 1}`;
-        if (isVirtMic(label)) {
-          opt.textContent = `🚫 ${label} (Virtuelles Kabel - Kein Mikrofon)`;
-          opt.disabled = true;
-        } else {
-          opt.textContent = `🎤 ${label}`;
-          if (settings.voiceChangerInputDeviceId && settings.voiceChangerInputDeviceId === dev.deviceId) {
-            opt.selected = true;
-            foundMic = true;
-          }
+        opt.textContent = `🎤 ${label}`;
+        if (settings.voiceChangerInputDeviceId && settings.voiceChangerInputDeviceId === dev.deviceId) {
+          opt.selected = true;
+          foundMic = true;
         }
         vcMicSel.appendChild(opt);
       });
-      if (!foundMic) {
+      if (!foundMic && settings.voiceChangerInputDeviceId && settings.voiceChangerInputDeviceId !== 'default') {
+        const customOpt = document.createElement('option');
+        customOpt.value = settings.voiceChangerInputDeviceId;
+        customOpt.textContent = `🎤 Gespeichertes Mikrofon (${settings.voiceChangerInputDeviceId.slice(0, 14)}...)`;
+        customOpt.selected = true;
+        vcMicSel.appendChild(customOpt);
+      } else if (!foundMic) {
         vcMicSel.value = 'default';
       }
     }

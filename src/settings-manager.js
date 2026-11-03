@@ -506,24 +506,35 @@ class SettingsManager {
         } catch (e) {}
       }
 
-      // Atomic write using temp file and renameSync
-      const tmpFile = `${SETTINGS_FILE}.tmp.${Date.now()}`;
-      fs.writeFileSync(tmpFile, jsonStr, 'utf-8');
-      fs.renameSync(tmpFile, SETTINGS_FILE);
+      // Resilient write with copy & direct-write fallback for Windows file-locking/EPERM
+      const writeWithFallback = (targetFile) => {
+        try {
+          const targetDir = path.dirname(targetFile);
+          if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
+          const tmp = `${targetFile}.tmp.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+          fs.writeFileSync(tmp, jsonStr, 'utf-8');
+          try {
+            fs.renameSync(tmp, targetFile);
+          } catch (rErr) {
+            // Windows EPERM / lock fallback: copy over and remove tmp
+            fs.copyFileSync(tmp, targetFile);
+            try { fs.unlinkSync(tmp); } catch (uErr) {}
+          }
+        } catch (wErr) {
+          try { fs.writeFileSync(targetFile, jsonStr, 'utf-8'); } catch (dwErr) {}
+        }
+      };
 
-      // Also ensure settings.update-safe.json is current
-      try {
-        fs.writeFileSync(path.join(dir, 'settings.update-safe.json'), jsonStr, 'utf-8');
-      } catch (ue) {}
+      writeWithFallback(SETTINGS_FILE);
+      writeWithFallback(path.join(dir, 'settings.update-safe.json'));
 
       // Mirror to legacy APPDATA folder if different
       if (process.env.APPDATA) {
         try {
           const altDir = path.join(process.env.APPDATA, 'streampulse-studio');
           if (altDir !== dir) {
-            if (!fs.existsSync(altDir)) fs.mkdirSync(altDir, { recursive: true });
-            fs.writeFileSync(path.join(altDir, 'settings.json'), jsonStr, 'utf-8');
-            fs.writeFileSync(path.join(altDir, 'settings.update-safe.json'), jsonStr, 'utf-8');
+            writeWithFallback(path.join(altDir, 'settings.json'));
+            writeWithFallback(path.join(altDir, 'settings.update-safe.json'));
           }
         } catch (ae) {}
       }
@@ -531,15 +542,21 @@ class SettingsManager {
       // Mirror to portable executable folder if running in portable mode
       if (process.env.PORTABLE_EXECUTABLE_DIR && fs.existsSync(process.env.PORTABLE_EXECUTABLE_DIR)) {
         try {
-          const portableSettings = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json');
-          fs.writeFileSync(portableSettings, jsonStr, 'utf-8');
-          fs.writeFileSync(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.update-safe.json'), jsonStr, 'utf-8');
-
-          const dataDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'streampulse-data');
-          if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-          fs.writeFileSync(path.join(dataDir, 'settings.json'), jsonStr, 'utf-8');
+          writeWithFallback(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.json'));
+          writeWithFallback(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'settings.update-safe.json'));
+          writeWithFallback(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'streampulse-data', 'settings.json'));
         } catch (pe) {}
       }
+
+      // Clean up orphaned tmp files in settings dir
+      try {
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+          if (file.startsWith('settings.json.tmp.')) {
+            try { fs.unlinkSync(path.join(dir, file)); } catch (e) {}
+          }
+        }
+      } catch (cleanErr) {}
     } catch (err) {
       console.error('[SettingsManager] Failed to save settings:', err.message);
     }

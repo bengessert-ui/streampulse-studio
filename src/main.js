@@ -7,6 +7,7 @@ if (app && typeof app.setName === 'function') {
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-ipc-flooding-protection');
 
 const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus, broadcastHotkeyAction } = require('./server');
 const settingsManager = require('./settings-manager');

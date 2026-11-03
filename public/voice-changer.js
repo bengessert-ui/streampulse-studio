@@ -78,7 +78,8 @@ class GranularPitchShifter {
       let lp = this.lpState;
 
       for (let i = 0; i < len; i++) {
-        let inSample = input[i];
+        let inSample = Number(input[i]) || 0;
+        if (!isFinite(inSample)) inSample = 0;
 
         // 1. Envelope Follower & Gentle Expander
         const absVal = Math.abs(inSample);
@@ -87,6 +88,7 @@ class GranularPitchShifter {
         } else {
           env = env + (absVal - env) * 0.0008;
         }
+        if (!isFinite(env)) env = 0;
 
         if (isGateOn) {
           if (env >= gThresh) {
@@ -105,6 +107,7 @@ class GranularPitchShifter {
         // 2. Anti-aliasing filter if pitched up
         if (isPitchUp) {
           lp = lp + aaAlpha * (inSample - lp);
+          if (!isFinite(lp)) lp = 0;
           buf[wIdx] = lp;
         } else {
           buf[wIdx] = inSample;
@@ -142,11 +145,13 @@ class GranularPitchShifter {
           const hIdxB = (Math.floor(phB * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
           const gainB = HANN_TABLE[hIdxB];
 
-          output[i] = sampleA * gainA + sampleB * gainB;
+          const outVal = sampleA * gainA + sampleB * gainB;
+          output[i] = isFinite(outVal) ? outVal : 0;
         }
 
         wIdx = (wIdx + 1) & mask;
         ph += phaseDelta;
+        if (!isFinite(ph) || isNaN(ph)) ph = 0;
         if (ph >= 1.0) ph -= 1.0;
         else if (ph < 0.0) ph += 1.0;
       }
@@ -376,20 +381,11 @@ class StreamPulseVoiceChanger {
   }
 
   /**
-   * Forces Chromium WebRTC MediaStreamTrack to continuously pump audio frames into WebAudio
+   * Connects a hardware microphone MediaStream to the internal DSP Input Bus
    */
   _attachStreamToInputBus(stream, gainBoost = 1.0) {
     if (!this.ctx || !this.inputBus || !stream) return;
     try {
-      // 1. Hidden muted <audio> element (Mandatory Chromium workaround for createMediaStreamSource silence)
-      const pump = document.createElement('audio');
-      pump.muted = true;
-      pump.autoplay = true;
-      pump.srcObject = stream;
-      pump.play().catch(() => {});
-      this._pumpAudios.push(pump);
-
-      // 2. Connect MediaStreamAudioSourceNode -> micGain -> inputBus
       const srcNode = this.ctx.createMediaStreamSource(stream);
       const micGain = this.ctx.createGain();
       micGain.gain.setValueAtTime(gainBoost, this.ctx.currentTime);
@@ -428,93 +424,55 @@ class StreamPulseVoiceChanger {
       ? Math.max(20, Math.min(200, Number(options.monitorVolume)))
       : (this.params.monitorVolume || 100);
 
-    // 1. Always build the complete DSP Audio Graph first so demo preview & routing work 100% even if mic capture fails!
+    // 1. Build DSP Audio Graph first so demo preview & effects are always operational
     this.buildAudioGraph();
 
-    // 2. Discover & open real hardware microphones
-    const capturedStreams = [];
-    const openedDeviceIds = new Set();
-
-    const tryOpenMic = async (devId, exact = false) => {
-      try {
-        const audioConstraint = {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false
-        };
-        if (devId && devId !== 'default') {
-          audioConstraint.deviceId = exact ? { exact: devId } : { ideal: devId };
-        }
-        const s = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint });
-        if (s && s.getAudioTracks().length > 0) {
-          const track = s.getAudioTracks()[0];
-          const settingsId = (track.getSettings && track.getSettings().deviceId) || devId || 'default';
-          openedDeviceIds.add(settingsId);
-          capturedStreams.push(s);
-          return s;
-        }
-      } catch (e) {
-        // Fallback without constraints if exact match failed
-        if (exact && devId) {
-          try {
-            const fallbackS = await navigator.mediaDevices.getUserMedia({
-              audio: { deviceId: { ideal: devId } }
-            });
-            if (fallbackS && fallbackS.getAudioTracks().length > 0) {
-              const track = fallbackS.getAudioTracks()[0];
-              const settingsId = (track.getSettings && track.getSettings().deviceId) || devId || 'default';
-              openedDeviceIds.add(settingsId);
-              capturedStreams.push(fallbackS);
-              return fallbackS;
-            }
-          } catch (_) {}
-        }
-      }
-      return null;
+    // 2. Open microphone with strict timeout (guarantees the app never hangs or freezes)
+    const openWithTimeout = (constraints, ms = 2200) => {
+      return Promise.race([
+        navigator.mediaDevices.getUserMedia(constraints),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Mic device request timed out')), ms))
+      ]);
     };
 
+    let micStream = null;
     try {
-      let allInputs = [];
-      try {
-        const devs = await navigator.mediaDevices.enumerateDevices();
-        allInputs = devs.filter((d) => d.kind === 'audioinput');
-      } catch (e) {}
-
-      // A. Erst das vom Nutzer gewählte Eingabegerät öffnen
+      // A. Try requested device if specific
       if (this.inputDeviceId && this.inputDeviceId !== 'default') {
-        await tryOpenMic(this.inputDeviceId, false);
-      }
-
-      // B. Falls noch kein Mikrofon geöffnet wurde, alle verfügbaren Eingänge durchgehen
-      if (capturedStreams.length === 0) {
-        for (const mic of allInputs) {
-          if (mic.deviceId && !openedDeviceIds.has(mic.deviceId)) {
-            await tryOpenMic(mic.deviceId, false);
-            if (capturedStreams.length > 0) break;
-          }
+        try {
+          micStream = await openWithTimeout({
+            audio: {
+              deviceId: { ideal: this.inputDeviceId },
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          }, 2000);
+        } catch (e1) {
+          console.warn('[VoiceChanger] Preferred mic unavailable, falling back to default:', e1.message);
         }
       }
 
-      // C. Standard-Mikrofon als Fallback
-      if (capturedStreams.length === 0) {
-        try {
-          const fallbackStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (fallbackStream && fallbackStream.getAudioTracks().length > 0) {
-            capturedStreams.push(fallbackStream);
+      // B. Fallback to default Windows microphone
+      if (!micStream) {
+        micStream = await openWithTimeout({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
           }
-        } catch (e) {}
-      }
-
-      if (capturedStreams.length > 0) {
-        this.stream = capturedStreams[0];
-        this.extraStreams = capturedStreams.slice(1);
-        capturedStreams.forEach((st) => this._attachStreamToInputBus(st, 1.0));
-        console.log(`[VoiceChanger] Live gestartet mit ${capturedStreams.length} aktiven Mikrofon-Kanälen!`);
-      } else {
-        console.warn('[VoiceChanger] Kein Mikrofon gefunden (DSP-Graph läuft für Demo-Vorhören).');
+        }, 2200);
       }
     } catch (micErr) {
-      console.warn('[VoiceChanger] Mikrofon-Hinweis:', micErr);
+      console.warn('[VoiceChanger] Microphone capture error:', micErr.message);
+    }
+
+    if (micStream && micStream.getAudioTracks().length > 0) {
+      this.stream = micStream;
+      this._attachStreamToInputBus(micStream, 1.0);
+      console.log('[VoiceChanger] Mikrofon erfolgreich aktiviert!');
+    } else {
+      console.warn('[VoiceChanger] Kein Mikrofon aktiv (DSP-Graph läuft für Demo-Vorhören).');
     }
 
     if (this.ctx && this.ctx.state !== 'running') {
@@ -523,28 +481,19 @@ class StreamPulseVoiceChanger {
 
     this.isActive = true;
 
-    // Sinks sofort verbinden und aktivieren
+    // Connect outputs safely
     await this.updateMonitorSink().catch(() => {});
     await this.updateDiscordSink().catch(() => {});
 
-    // 3. Start 1-second Watchdog to ensure AudioContext and Output Audio Sinks never stall
+    // Watchdog only to resume suspended AudioContext
     this._watchdogInterval = setInterval(() => {
       if (!this.isActive) return;
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
-      if (this.discordAudio && this.outputDeviceId && this.outputDeviceId !== 'default' && this.discordAudio.paused) {
-        this.discordAudio.play().catch(() => {});
-      }
-      if (this.monitorAudio && this.params.monitorEnabled && this.monitorAudio.srcObject && this.monitorAudio.paused) {
-        this.monitorAudio.play().catch(() => {});
-      }
-      this._pumpAudios.forEach((p) => {
-        if (p && p.paused) p.play().catch(() => {});
-      });
-    }, 1000);
+    }, 1500);
 
-    return { ok: true, micCount: capturedStreams.length };
+    return { ok: true, hasMic: Boolean(micStream) };
   }
 
   buildAudioGraph() {
@@ -826,15 +775,18 @@ class StreamPulseVoiceChanger {
         }
         this.discordAudio.volume = 1.0;
         this.discordAudio.muted = false;
-        // CRITICAL CHROMIUM ORDER: await play() FIRST, then await setSinkId() SECOND!
-        await this.discordAudio.play().catch(() => {});
+        try {
+          const p = this.discordAudio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+
         if (typeof this.discordAudio.setSinkId === 'function') {
-          await this.discordAudio.setSinkId(sink).catch((err) => {
-            console.warn('[VoiceChanger] Discord setSinkId warning:', err);
+          await Promise.race([
+            this.discordAudio.setSinkId(sink),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Discord setSinkId timeout')), 1000))
+          ]).catch((err) => {
+            console.warn('[VoiceChanger] Discord setSinkId warning (non-fatal):', err.message);
           });
-        }
-        if (this.discordAudio.paused) {
-          await this.discordAudio.play().catch(() => {});
         }
       } catch (e) {}
     } else {
@@ -853,7 +805,7 @@ class StreamPulseVoiceChanger {
 
     this.monitorGain.gain.setTargetAtTime(isMonEnabled ? monVol : 0, now, 0.04);
 
-    // ALWAYS keep directMonitorGain at 1.0 so ctx.destination (Windows Default Headphones/Speakers) NEVER goes silent!
+    // ALWAYS keep directMonitorGain active so default headset/speakers hear live monitor
     if (this.directMonitorGain) {
       this.directMonitorGain.gain.setTargetAtTime(isMonEnabled ? 1.0 : 0, now, 0.02);
     }
@@ -871,13 +823,16 @@ class StreamPulseVoiceChanger {
         }
         this.monitorAudio.volume = 1.0;
         this.monitorAudio.muted = false;
-        // CRITICAL CHROMIUM ORDER: play() FIRST, then setSinkId() SECOND!
-        await this.monitorAudio.play().catch(() => {});
+        try {
+          const p = this.monitorAudio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+
         if (typeof this.monitorAudio.setSinkId === 'function') {
-          await this.monitorAudio.setSinkId(monSink).catch(() => {});
-        }
-        if (this.monitorAudio.paused) {
-          await this.monitorAudio.play().catch(() => {});
+          await Promise.race([
+            this.monitorAudio.setSinkId(monSink),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Monitor setSinkId timeout')), 1000))
+          ]).catch(() => {});
         }
       } catch (e) {}
     } else if (this.monitorAudio) {
