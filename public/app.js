@@ -2186,14 +2186,16 @@ async function loadAudioDevices() {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
 
-    // Request temporary audio permission so Chromium/Electron reveals real device names
-    try {
-      if (navigator.mediaDevices.getUserMedia) {
-        await navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    // Request temporary audio permission once so Chromium/Electron reveals real device names
+    if (!window.__hasRequestedAudioPermission) {
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           stream.getTracks().forEach((t) => t.stop());
-        });
-      }
-    } catch (e) {}
+          window.__hasRequestedAudioPermission = true;
+        }
+      } catch (e) {}
+    }
 
     const devices = await navigator.mediaDevices.enumerateDevices();
     const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
