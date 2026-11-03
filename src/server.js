@@ -140,6 +140,10 @@ function notifyOverlayStatus(isOpen) {
 }
 
 twitchManager.on('chatMessage', (msg) => {
+  if (!msg) return;
+  if (msg.id && recentMessages.some((m) => m && m.id === msg.id)) {
+    return;
+  }
   recentMessages.push(msg);
   if (recentMessages.length > MAX_RECENT) {
     recentMessages.shift();
@@ -1305,26 +1309,14 @@ app.post('/api/popup/test', (req, res) => {
   res.json({ ok: true, success: true });
 });
 
-// Twitch Official Device Code Flow + Direct Implicit Window Flow
-app.post('/api/auth/device-start', async (req, res) => {
+// Twitch Official Device Code Flow + 1-Click In-App Window Flow
+const handleDeviceStartRequest = async (req, res) => {
   try {
-    const useInAppWindow = Boolean(req.body && (req.body.useInAppWindow || req.body.mode === 'window'));
-    const directOAuth = Boolean(req.body && req.body.directOAuth);
+    const useInAppWindow = Boolean(req.body && (req.body.useInAppWindow || req.body.directOAuth || req.body.mode === 'window'));
 
-    if (directOAuth && windowControllers.openAuthWindow) {
-      const scopes = [
-        'chat:read',
-        'chat:edit',
-        'user:read:follows',
-        'moderator:manage:banned_users',
-        'moderator:manage:chat_messages',
-        'moderator:manage:chat_settings',
-        'moderator:manage:announcements',
-        'moderator:manage:shoutouts'
-      ].join(' ');
-      const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=kimne78kx3ncx6brgo4mv6wki5h1ko&redirect_uri=${encodeURIComponent('https://www.twitch.tv')}&response_type=token&scope=${encodeURIComponent(scopes)}`;
-
-      windowControllers.openAuthWindow(authUrl, async (capturedToken) => {
+    const deviceInfo = await twitchManager.startDeviceAuth();
+    if (useInAppWindow && windowControllers.openAuthWindow) {
+      windowControllers.openAuthWindow(deviceInfo.activateUrl, async (capturedToken) => {
         const val = await twitchManager.validateToken(capturedToken);
         if (val.valid) {
           twitchManager.emit('authSuccess', val);
@@ -1333,28 +1325,13 @@ app.post('/api/auth/device-start', async (req, res) => {
           }
         }
       });
-
-      return res.json({
-        ok: true,
-        success: true,
-        directOAuth: true
-      });
-    }
-
-    const deviceInfo = await twitchManager.startDeviceAuth();
-    if (useInAppWindow && windowControllers.openAuthWindow) {
-      windowControllers.openAuthWindow(deviceInfo.activateUrl, async (capturedToken) => {
-        const val = await twitchManager.validateToken(capturedToken);
-        if (val.valid) {
-          twitchManager.emit('authSuccess', val);
-        }
-      });
     } else if (windowControllers.openExternalUrl) {
       windowControllers.openExternalUrl(deviceInfo.activateUrl);
     }
     res.json({
       ok: true,
       success: true,
+      directOAuth: useInAppWindow,
       userCode: deviceInfo.userCode,
       verificationUri: deviceInfo.activateUrl,
       activateUrl: deviceInfo.activateUrl
@@ -1362,18 +1339,78 @@ app.post('/api/auth/device-start', async (req, res) => {
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
   }
-});
+};
+app.post('/api/auth/device-start', handleDeviceStartRequest);
+app.post('/api/auth/device/start', handleDeviceStartRequest);
 
 app.post('/api/auth/validate', async (req, res) => {
-  const rawToken = req.body && req.body.token;
-  const result = await twitchManager.validateToken(rawToken);
-  if (result.valid) {
-    broadcast('settingsUpdated', settingsManager.get());
-    if (twitchManager.currentChannel) {
-      await twitchManager.connect(twitchManager.currentChannel, true).catch(() => {});
+  try {
+    const rawToken = req.body && req.body.token;
+    const rawUsername = req.body && req.body.username;
+
+    if (rawToken && String(rawToken).trim() && String(rawToken).trim() !== 'manual_user') {
+      const result = await twitchManager.validateToken(rawToken);
+      if (result.valid) {
+        twitchManager.emit('authSuccess', result);
+        const targetCh = twitchManager.currentChannel || result.login;
+        if (targetCh) {
+          await twitchManager.connect(targetCh, true).catch(() => {});
+        }
+      }
+      return res.json(result);
     }
+
+    // Fallback: Wenn nur ein Twitch-Benutzername im manuellen Feld eingegeben wurde, Profil via Twitch GQL laden
+    const cleanUser = twitchManager.extractChannelName(rawUsername);
+    if (cleanUser) {
+      const gqlMap = await twitchManager.fetchGqlUsers([cleanUser]);
+      const gUser = gqlMap.get(cleanUser.toLowerCase()) || {};
+      const displayName = gUser.displayName || cleanUser;
+      const avatarUrl = gUser.avatarUrl || '';
+      const followerCount = gUser.followerCount || 0;
+      const broadcasterType = gUser.isPartner ? 'partner' : (gUser.isAffiliate ? 'affiliate' : 'Streamer');
+
+      twitchManager.isAuthenticated = true;
+      twitchManager.authInfo = {
+        login: cleanUser,
+        displayName,
+        avatarUrl,
+        userId: gUser.id || '',
+        clientId: '',
+        broadcasterType,
+        description: gUser.description || '',
+        viewCount: 0,
+        followerCount,
+        scopes: [],
+        hasFollowsScope: false
+      };
+
+      settingsManager.save({
+        authUsername: cleanUser,
+        authDisplayName: displayName,
+        authAvatarUrl: avatarUrl,
+        authOAuthToken: 'manual_user',
+        authBroadcasterType: broadcasterType,
+        authFollowerCount: followerCount
+      });
+
+      const authData = {
+        valid: true,
+        login: cleanUser,
+        displayName,
+        avatarUrl,
+        followerCount,
+        broadcasterType
+      };
+      twitchManager.emit('authSuccess', authData);
+      await twitchManager.connect(twitchManager.currentChannel || cleanUser, true).catch(() => {});
+      return res.json(authData);
+    }
+
+    res.json({ valid: false, error: 'Bitte OAuth-Token oder Twitch-Benutzernamen eingeben' });
+  } catch (err) {
+    res.status(400).json({ valid: false, error: err.message });
   }
-  res.json(result);
 });
 
 app.post('/api/auth/logout', async (req, res) => {

@@ -41,6 +41,10 @@ class TwitchManager extends EventEmitter {
   constructor() {
     super();
     this.client = null;
+    this.activeClients = new Set();
+    this.connectSeq = 0;
+    this.seenMessageIds = new Set();
+    this.recentMessageSignatures = new Map();
     this.currentChannel = null;
     this.channels = new Set();
     this.currentRoomId = null;
@@ -139,8 +143,13 @@ class TwitchManager extends EventEmitter {
     this.channels.add(clean);
     if (this.client && this.status === 'connected') {
       try {
-        await this.client.join(clean);
-        console.log(`[Twitch] Weiterem Kanal beigetreten: #${clean}`);
+        const joinedNow = typeof this.client.getChannels === 'function'
+          ? this.client.getChannels().map((c) => String(c).replace(/^#/, '').toLowerCase())
+          : [];
+        if (!joinedNow.includes(clean)) {
+          await this.client.join(clean);
+          console.log(`[Twitch] Weiterem Kanal beigetreten: #${clean}`);
+        }
         emotesManager.loadChannelEmotes(clean).catch(() => {});
       } catch (e) {}
     }
@@ -313,6 +322,12 @@ class TwitchManager extends EventEmitter {
         }
       } catch (e) {}
 
+      const isFirstPartyWeb = data.client_id === 'kimne78kx3ncx6brgo4mv6wki5h1ko';
+      const hasFollows = isFirstPartyWeb || (Array.isArray(data.scopes) && data.scopes.includes('user:read:follows'));
+      if (isFirstPartyWeb) {
+        this.sessionToken = token;
+      }
+
       this.authInfo = {
         login: data.login,
         displayName,
@@ -324,12 +339,12 @@ class TwitchManager extends EventEmitter {
         viewCount,
         followerCount,
         scopes: data.scopes || [],
-        hasFollowsScope: Array.isArray(data.scopes) && data.scopes.includes('user:read:follows')
+        hasFollowsScope: hasFollows
       };
       this.isAuthenticated = true;
-      this.hasFollowsScope = Boolean(this.authInfo.hasFollowsScope);
+      this.hasFollowsScope = Boolean(hasFollows);
 
-      settingsManager.save({
+      const savePayload = {
         authUsername: data.login,
         authDisplayName: displayName,
         authAvatarUrl: avatarUrl,
@@ -340,7 +355,11 @@ class TwitchManager extends EventEmitter {
         authDescription: description,
         authViewCount: viewCount,
         authFollowerCount: followerCount
-      });
+      };
+      if (isFirstPartyWeb) {
+        savePayload.authSessionToken = token;
+      }
+      settingsManager.save(savePayload);
 
       this.emit('status', this.getStatus());
       return {
@@ -354,7 +373,8 @@ class TwitchManager extends EventEmitter {
         description,
         viewCount,
         followerCount,
-        scopes: data.scopes || []
+        scopes: data.scopes || [],
+        hasFollowsScope: hasFollows
       };
     } catch (err) {
       return { valid: false, error: err.message };
@@ -365,12 +385,14 @@ class TwitchManager extends EventEmitter {
     this.stopDevicePolling();
     this.isAuthenticated = false;
     this.authInfo = null;
+    this.sessionToken = null;
     this.userModState = { isBroadcaster: false, isMod: false, isVip: false };
     settingsManager.save({
       authUsername: '',
       authDisplayName: '',
       authAvatarUrl: '',
       authOAuthToken: '',
+      authSessionToken: '',
       authClientId: '',
       authUserId: ''
     });
@@ -378,6 +400,23 @@ class TwitchManager extends EventEmitter {
       await this.connect(this.currentChannel, true).catch(() => {});
     } else {
       this.emit('status', this.getStatus());
+    }
+  }
+
+  async _destroyAllClients() {
+    const clientsToKill = new Set(this.activeClients);
+    if (this.client) clientsToKill.add(this.client);
+    this.activeClients.clear();
+    this.client = null;
+    for (const c of clientsToKill) {
+      if (!c) continue;
+      try {
+        c.removeAllListeners();
+        await Promise.race([
+          c.disconnect().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 250))
+        ]);
+      } catch (e) {}
     }
   }
 
@@ -392,11 +431,14 @@ class TwitchManager extends EventEmitter {
     }
 
     if (!forceReconnect && this.client && (this.status === 'connected' || this.status === 'connecting') && this.currentChannel === cleanChannel) {
+      await this.joinChannel(cleanChannel);
       this.emit('status', this.getStatus());
       return;
     }
 
-    await this.disconnect();
+    const mySeq = ++this.connectSeq;
+    await this._destroyAllClients();
+    if (mySeq !== this.connectSeq) return;
 
     const settings = settingsManager.get();
 
@@ -416,8 +458,9 @@ class TwitchManager extends EventEmitter {
 
     const token = cleanOAuthToken(settings.authOAuthToken);
 
-    if (token && !this.authInfo) {
+    if (token && token !== 'manual_user' && !this.authInfo) {
       await this.validateToken(token).catch(() => {});
+      if (mySeq !== this.connectSeq) return;
     }
 
     const loginName = (this.authInfo && this.authInfo.login) || settings.authUsername || '';
@@ -441,26 +484,30 @@ class TwitchManager extends EventEmitter {
         channels: allChannels.length > 0 ? allChannels : [cleanChannel]
       };
 
-      if (token && loginName) {
+      if (token && token !== 'manual_user' && loginName) {
         tmiConfig.identity = {
           username: loginName,
           password: `oauth:${token}`
         };
         this.isAuthenticated = true;
       } else {
-        this.isAuthenticated = false;
+        this.isAuthenticated = Boolean(settings.authUsername && token === 'manual_user');
       }
 
-      this.client = new tmi.Client(tmiConfig);
+      const client = new tmi.Client(tmiConfig);
+      this.client = client;
+      this.activeClients.add(client);
 
-      this.client.on('connected', () => {
+      client.on('connected', () => {
+        if (this.client !== client) return;
         this.status = 'connected';
         this.errorMsg = null;
         console.log(`[Twitch] Verbunden mit Kanal: #${cleanChannel} (${this.isAuthenticated ? 'Angemeldet als ' + loginName : 'Anonym'})`);
         this.emit('status', this.getStatus());
       });
 
-      this.client.on('roomstate', (channel, state) => {
+      client.on('roomstate', (channel, state) => {
+        if (this.client !== client) return;
         const cleanChan = (channel || '').replace(/^#/, '').toLowerCase();
         if (state && state['room-id']) {
           if (cleanChan === this.currentChannel.toLowerCase()) {
@@ -471,7 +518,8 @@ class TwitchManager extends EventEmitter {
         }
       });
 
-      this.client.on('userstate', (channel, state) => {
+      client.on('userstate', (channel, state) => {
+        if (this.client !== client) return;
         if (state) {
           const isMod = Boolean(state.mod) || (state.badges && Boolean(state.badges.broadcaster || state.badges.moderator));
           const isBroad = (state.badges && Boolean(state.badges.broadcaster)) || (loginName && loginName.toLowerCase() === cleanChannel.toLowerCase());
@@ -481,27 +529,32 @@ class TwitchManager extends EventEmitter {
         }
       });
 
-      this.client.on('disconnected', (reason) => {
+      client.on('disconnected', (reason) => {
+        if (this.client !== client) return;
         this.status = 'disconnected';
         this.errorMsg = reason || null;
         this.emit('status', this.getStatus());
       });
 
-      this.client.on('reconnect', () => {
+      client.on('reconnect', () => {
+        if (this.client !== client) return;
         this.status = 'connecting';
         this.emit('status', this.getStatus());
       });
 
-      this.client.on('messagedeleted', (channel, username, deletedMessage, userstate) => {
+      client.on('messagedeleted', (channel, username, deletedMessage, userstate) => {
+        if (this.client !== client) return;
         const targetId = userstate && userstate['target-msg-id'];
         this.emit('messageDeleted', { id: targetId, messageId: targetId, username });
       });
 
-      this.client.on('clearchat', () => {
+      client.on('clearchat', () => {
+        if (this.client !== client) return;
         this.emit('chatCleared', { channel: cleanChannel });
       });
 
-      this.client.on('subscription', (channel, username, method, message, userstate) => {
+      client.on('subscription', (channel, username, method, message, userstate) => {
+        if (this.client !== client) return;
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const tier = (method && method.plan === 'Prime') ? 'Prime' : (method && method.plan === '2000' ? 'Tier 2' : (method && method.plan === '3000' ? 'Tier 3' : 'Tier 1'));
@@ -515,7 +568,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('resub', (channel, username, months, message, userstate, methods) => {
+      client.on('resub', (channel, username, months, message, userstate, methods) => {
+        if (this.client !== client) return;
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const tier = (methods && methods.plan === 'Prime') ? 'Prime' : (methods && methods.plan === '2000' ? 'Tier 2' : (methods && methods.plan === '3000' ? 'Tier 3' : 'Tier 1'));
@@ -530,7 +584,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('subgift', (channel, username, streakMonths, recipient, methods, userstate) => {
+      client.on('subgift', (channel, username, streakMonths, recipient, methods, userstate) => {
+        if (this.client !== client) return;
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         this.emitOwnChannelActivity({
@@ -542,7 +597,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('submysterygift', (channel, username, numbOfSubs, methods, userstate) => {
+      client.on('submysterygift', (channel, username, numbOfSubs, methods, userstate) => {
+        if (this.client !== client) return;
         const u = username || (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         this.emitOwnChannelActivity({
@@ -554,7 +610,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('raided', (channel, username, viewers) => {
+      client.on('raided', (channel, username, viewers) => {
+        if (this.client !== client) return;
         this.emitOwnChannelActivity({
           type: 'raid',
           username: username || 'Streamer',
@@ -564,7 +621,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('cheer', (channel, userstate, message) => {
+      client.on('cheer', (channel, userstate, message) => {
+        if (this.client !== client) return;
         const u = (userstate && userstate.username) || 'Zuschauer';
         const dName = (userstate && userstate['display-name']) || u;
         const bits = (userstate && Number(userstate.bits)) || 100;
@@ -578,7 +636,8 @@ class TwitchManager extends EventEmitter {
         });
       });
 
-      this.client.on('message', async (channel, tags, message, self) => {
+      client.on('message', async (channel, tags, message, self) => {
+        if (this.client !== client) return;
         const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
         if (tags && tags['room-id'] && !this.currentRoomId && msgChan === this.currentChannel.toLowerCase()) {
           this.currentRoomId = tags['room-id'];
@@ -586,35 +645,57 @@ class TwitchManager extends EventEmitter {
         await this.handleIncomingMessage(msgChan, tags, message, Boolean(self));
       });
 
-      await this.client.connect();
+      await client.connect();
+      if (mySeq !== this.connectSeq || this.client !== client) {
+        try {
+          client.removeAllListeners();
+          await client.disconnect().catch(() => {});
+        } catch (e) {}
+        this.activeClients.delete(client);
+        return;
+      }
       this.status = 'connected';
       this.errorMsg = null;
       this.emit('status', this.getStatus());
     } catch (err) {
+      if (mySeq !== this.connectSeq) return;
       console.warn('[Twitch] Verbindungsfehler:', err.message);
 
       // If authenticated login failed because token is expired or invalid, fallback to anonymous connection!
       if (this.isAuthenticated) {
         console.warn('[Twitch] Auth-Login fehlgeschlagen, verbinde anonym...');
         try {
+          await this._destroyAllClients();
+          if (mySeq !== this.connectSeq) return;
           this.isAuthenticated = false;
           const allChannels = Array.from(this.channels);
-          this.client = new tmi.Client({
+          const anonClient = new tmi.Client({
             options: { debug: false },
             connection: { reconnect: true, secure: true },
             channels: allChannels.length > 0 ? allChannels : [cleanChannel]
           });
-          this.client.on('connected', () => {
+          this.client = anonClient;
+          this.activeClients.add(anonClient);
+          anonClient.on('connected', () => {
+            if (this.client !== anonClient) return;
             this.status = 'connected';
             this.errorMsg = null;
             this.emit('status', this.getStatus());
           });
-          this.client.on('message', async (channel, tags, message, self) => {
+          anonClient.on('message', async (channel, tags, message, self) => {
+            if (this.client !== anonClient) return;
             const msgChan = (channel || '').replace(/^#/, '').toLowerCase();
             await this.handleIncomingMessage(msgChan, tags, message, Boolean(self));
           });
-          // Im anonymen Modus werden keine Kanal-Events (Subs, Raids, Cheers) von beobachteten Kanälen ausgelöst!
-          await this.client.connect();
+          await anonClient.connect();
+          if (mySeq !== this.connectSeq || this.client !== anonClient) {
+            try {
+              anonClient.removeAllListeners();
+              await anonClient.disconnect().catch(() => {});
+            } catch (e) {}
+            this.activeClients.delete(anonClient);
+            return;
+          }
           this.status = 'connected';
           this.errorMsg = null;
           this.emit('status', this.getStatus());
@@ -632,26 +713,45 @@ class TwitchManager extends EventEmitter {
   }
 
   async disconnect() {
-    const oldClient = this.client;
-    this.client = null;
+    this.connectSeq++;
     this.status = 'disconnected';
-    if (oldClient) {
-      try {
-        oldClient.removeAllListeners();
-        await Promise.race([
-          oldClient.disconnect().catch(() => {}),
-          new Promise((resolve) => setTimeout(resolve, 350))
-        ]);
-      } catch (err) {}
-    }
+    await this._destroyAllClients();
     this.emit('status', this.getStatus());
   }
 
   async handleIncomingMessage(channel, tags, rawText, isSelf = false) {
+    const cleanChan = (channel || '').replace(/^#/, '').toLowerCase();
+    const username = (tags && (tags['display-name'] || tags.username)) || 'Zuschauer';
+    const lowerUser = ((tags && tags.username) || username).toLowerCase();
+
+    // 1. Strikte Deduplizierung über eindeutige Twitch-Message-ID
+    if (tags && tags.id) {
+      if (this.seenMessageIds.has(tags.id)) {
+        return null;
+      }
+      this.seenMessageIds.add(tags.id);
+      if (this.seenMessageIds.size > 2000) {
+        const firstKey = this.seenMessageIds.values().next().value;
+        this.seenMessageIds.delete(firstKey);
+      }
+    }
+
+    // 2. Zusätzliche Signatur-Deduplizierung (verhindert Mehrfach-Ausgabe derselben Nachricht innerhalb von 750ms)
+    const nowMs = Date.now();
+    const sigKey = `${cleanChan}:${lowerUser}:${String(rawText || '').trim()}`;
+    const prevTime = this.recentMessageSignatures.get(sigKey) || 0;
+    if (nowMs - prevTime < 750) {
+      return null;
+    }
+    this.recentMessageSignatures.set(sigKey, nowMs);
+    if (this.recentMessageSignatures.size > 600) {
+      for (const [k, t] of this.recentMessageSignatures.entries()) {
+        if (nowMs - t > 5000) this.recentMessageSignatures.delete(k);
+      }
+    }
+
     const settings = settingsManager.get();
-    const username = tags['display-name'] || tags.username || 'Zuschauer';
-    const lowerUser = (tags.username || username).toLowerCase();
-    const userId = tags['user-id'] || '';
+    const userId = (tags && tags['user-id']) || '';
 
     if (userId && lowerUser) {
       this.userIdCache.set(lowerUser, userId);
@@ -702,7 +802,6 @@ class TwitchManager extends EventEmitter {
       sourceLang = 'de';
     }
 
-    const cleanChan = (channel || '').replace(/^#/, '').toLowerCase();
     const userColor = tags.color || this.generateUserColor(username);
 
     let messageHtml = rawText;
@@ -1624,8 +1723,9 @@ class TwitchManager extends EventEmitter {
     let channels = [];
     const favorites = Array.isArray(settings.favoriteChannels) ? settings.favoriteChannels.map((c) => String(c).toLowerCase()) : [];
 
-    // 1. If logged in with Twitch token & hasFollowsScope, fetch official followed channels from Helix (mit Pagination bis zu 1.000 Kanäle)
-    if (this.isAuthenticated && this.authInfo && this.authInfo.userId && this.hasFollowsScope !== false) {
+    // 1. If logged in with Twitch token & hasFollowsScope (and not a web-only GQL token), fetch official followed channels from Helix
+    const isWebClientToken = Boolean(this.authInfo && this.authInfo.clientId === 'kimne78kx3ncx6brgo4mv6wki5h1ko');
+    if (this.isAuthenticated && this.authInfo && this.authInfo.userId && !isWebClientToken && this.hasFollowsScope !== false) {
       try {
         const { headers } = await this.getHelixHeaders();
         let cursor = '';
@@ -1654,6 +1754,9 @@ class TwitchManager extends EventEmitter {
           cursor = (data && data.pagination && data.pagination.cursor) || '';
           pages++;
         } while (cursor && pages < 10); // Bis zu 1.000 gefolgte Kanäle laden
+        if (channels.length > 0) {
+          this.hasFollowsScope = true;
+        }
       } catch (err) {
         console.warn('[Twitch] Gefolgte Kanäle via Helix abrufen fehlgeschlagen:', err.message);
       }
@@ -1661,19 +1764,30 @@ class TwitchManager extends EventEmitter {
 
     // 1b. If no channels yet, fetch followed streams directly via Twitch GQL (using webview session auth token)
     if (channels.length === 0) {
-      const sessionTok = this.sessionToken || cleanOAuthToken(settings.authOAuthToken) || (this.authInfo && this.authInfo.token);
-      if (sessionTok) {
+      const candidateTokens = Array.from(new Set([
+        this.sessionToken,
+        cleanOAuthToken(settings.authSessionToken),
+        cleanOAuthToken(settings.authOAuthToken),
+        this.authInfo && this.authInfo.token
+      ].filter((t) => t && t !== 'manual_user')));
+
+      for (const tok of candidateTokens) {
         try {
-          const gqlFollowed = await this.fetchGqlFollowed(sessionTok);
+          const gqlFollowed = await this.fetchGqlFollowed(tok);
           if (Array.isArray(gqlFollowed) && gqlFollowed.length > 0) {
             gqlFollowed.forEach((gf) => {
               gf.isFavorite = favorites.includes(gf.login.toLowerCase());
               channels.push(gf);
             });
+            this.hasFollowsScope = true;
+            break;
           }
         } catch (gqlErr) {
           console.warn('[Twitch] fetchGqlFollowed warning:', gqlErr.message);
         }
+      }
+      if (isWebClientToken) {
+        this.hasFollowsScope = true;
       }
     }
 

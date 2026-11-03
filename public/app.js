@@ -2525,7 +2525,36 @@ function appendLiveChatMessage(msg) {
   const list = document.getElementById('liveChatList');
   if (!list || !msg) return;
 
-  chatVelocityTimestamps.push(Date.now());
+  const rawText = msg.originalText || msg.rawMessage || msg.message || '';
+  const msgChannel = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+  const lowerUser = (msg.username || '').toLowerCase();
+  const nowMs = Date.now();
+
+  // 1. Strikte DOM-Deduplizierung über eindeutige Twitch-Message-ID
+  if (msg.id) {
+    try {
+      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(msg.id)) : String(msg.id).replace(/"/g, '\\"');
+      if (list.querySelector(`.chat-item[data-msg-id="${safeId}"]`)) {
+        return;
+      }
+    } catch (e) {}
+  }
+
+  // 2. Signatur-Deduplizierung gegen direkt aufeinanderfolgende Duplikate innerhalb von 750ms
+  const lastItem = list.lastElementChild;
+  if (
+    lastItem &&
+    lastItem.classList &&
+    lastItem.classList.contains('chat-item') &&
+    lastItem.dataset.channel === msgChannel &&
+    lastItem.dataset.username === lowerUser &&
+    lastItem.dataset.text === rawText.toLowerCase() &&
+    nowMs - Number(lastItem.dataset.addedAt || 0) < 750
+  ) {
+    return;
+  }
+
+  chatVelocityTimestamps.push(nowMs);
   updateChatSpeedometerUI();
 
   const hint = list.querySelector('.empty-chat-hint');
@@ -2535,15 +2564,13 @@ function appendLiveChatMessage(msg) {
     list.removeChild(list.firstElementChild);
   }
 
-  const rawText = msg.originalText || msg.rawMessage || msg.message || '';
-  const msgChannel = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
-
   const item = document.createElement('div');
   item.className = 'chat-item';
   if (msg.id) item.dataset.msgId = msg.id;
-  item.dataset.username = (msg.username || '').toLowerCase();
+  item.dataset.username = lowerUser;
   item.dataset.text = rawText.toLowerCase();
   item.dataset.channel = msgChannel;
+  item.dataset.addedAt = String(nowMs);
 
   // Mention Highlight (z.B. @crew_sun79 oder eigener Name)
   const currentCh = (settings.channel || '').toLowerCase();
@@ -2873,7 +2900,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.7.1';
+let currentAppVersion = '3.7.2';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -6526,19 +6553,36 @@ function bindUIEvents() {
     showToast('📋 OBS Overlay-URL kopiert!');
   });
 
-  // 1-Click Direct OAuth Window Login (No code needed!)
+  // 1-Click Direct OAuth Window Login (Opens official Twitch activation right inside the app window!)
   const directWinBtn = document.getElementById('startDirectWindowAuthBtn');
   if (directWinBtn) {
     directWinBtn.addEventListener('click', async () => {
       try {
-        await fetch('/api/auth/device-start', {
+        directWinBtn.disabled = true;
+        const origTxt = directWinBtn.textContent;
+        directWinBtn.textContent = '⏳ Öffne Twitch-Autorisierung im Fenster...';
+        const res = await fetch('/api/auth/device-start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ directOAuth: true })
+          body: JSON.stringify({ useInAppWindow: true, directOAuth: true })
         });
-        showToast('🪟 Login-Fenster geöffnet! Nach dem Anmelden wirst du automatisch verbunden.', '#00f5d4');
+        const data = await res.json();
+        directWinBtn.disabled = false;
+        directWinBtn.textContent = origTxt;
+        if (data && (data.ok || data.success)) {
+          lastDeviceVerificationUri = data.verificationUri || data.activateUrl;
+          const codeEl = document.getElementById('deviceUserCodeDisplay');
+          const boxEl = document.getElementById('deviceFlowBox');
+          if (codeEl && data.userCode) codeEl.textContent = data.userCode;
+          if (boxEl && data.userCode) boxEl.style.display = 'flex';
+          showToast('🪟 Twitch-Fenster geöffnet! Klicke dort einfach auf Aktivieren / Autorisieren.', '#00f5d4');
+        } else {
+          showToast((data && data.error) || 'Fehler beim Öffnen des Login-Fensters', '#ef4444');
+        }
       } catch (e) {
-        showToast('Fehler beim Öffnen des Login-Fensters', '#ef4444');
+        directWinBtn.disabled = false;
+        directWinBtn.textContent = '🪟 1-Klick OAuth-Autorisierung im Fenster';
+        showToast('Fehler beim Öffnen des Login-Fensters: ' + e.message, '#ef4444');
       }
     });
   }
@@ -6556,7 +6600,7 @@ function bindUIEvents() {
       });
       const data = await res.json();
       btn.disabled = false;
-      btn.textContent = '🔑 Jetzt mit 1-Klick im Browser anmelden (Google / Twitch)';
+      btn.textContent = '🌐 Im Standard-Browser autorisieren (Aktivierungs-Code)';
       if (data.ok || data.success) {
         lastDeviceVerificationUri = data.verificationUri || data.activateUrl;
         document.getElementById('deviceUserCodeDisplay').textContent = data.userCode;
@@ -6569,34 +6613,66 @@ function bindUIEvents() {
       const btn = document.getElementById('startBrowserAuthBtn');
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '🔑 Jetzt mit 1-Klick im Browser anmelden (Google / Twitch)';
+        btn.textContent = '🌐 Im Standard-Browser autorisieren (Aktivierungs-Code)';
       }
       showToast('Login-Start fehlgeschlagen: ' + e.message, '#ef4444');
     }
   });
 
   document.getElementById('reopenDeviceUrlBtn').addEventListener('click', async () => {
-    await fetch('/api/auth/device-start', {
+    const res = await fetch('/api/auth/device-start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ useInAppWindow: false })
     });
+    const data = await res.json().catch(() => ({}));
+    if (data && data.userCode) {
+      document.getElementById('deviceUserCodeDisplay').textContent = data.userCode;
+      document.getElementById('deviceFlowBox').style.display = 'flex';
+    }
   });
 
   document.getElementById('openInAppChromeBtn').addEventListener('click', async () => {
-    await fetch('/api/auth/device-start', {
+    const res = await fetch('/api/auth/device-start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ useInAppWindow: true })
     });
+    const data = await res.json().catch(() => ({}));
+    if (data && data.userCode) {
+      document.getElementById('deviceUserCodeDisplay').textContent = data.userCode;
+      document.getElementById('deviceFlowBox').style.display = 'flex';
+    }
   });
 
-  document.getElementById('saveManualAuthBtn').addEventListener('click', () => {
+  document.getElementById('saveManualAuthBtn').addEventListener('click', async () => {
     const u = document.getElementById('authUsernameInput').value.trim();
     const t = document.getElementById('authTokenInput').value.trim();
-    saveSettingsPatch({ authUsername: u, authDisplayName: u, authOAuthToken: t }, true);
-    updateAuthProfileUI();
-    showToast('🔑 Manuelle Zugangsdaten gespeichert!');
+    if (!u && !t) {
+      return showToast('Bitte OAuth-Token oder Twitch-Benutzernamen eingeben!', '#f59e0b');
+    }
+    try {
+      const res = await fetch('/api/auth/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, token: t })
+      });
+      const data = await res.json();
+      if (data && data.valid) {
+        settings.authUsername = data.login || u;
+        settings.authDisplayName = data.displayName || data.login || u;
+        if (data.avatarUrl) settings.authAvatarUrl = data.avatarUrl;
+        if (data.followerCount !== undefined) settings.authFollowerCount = data.followerCount;
+        settings.authOAuthToken = t || 'manual_user';
+        updateAuthProfileUI();
+        loadFollowedChannels(true);
+        showToast(`🎉 Erfolgreich angemeldet als @${settings.authDisplayName}!`, '#10b981');
+      } else {
+        showToast((data && data.error) || 'Token konnte nicht verifiziert werden', '#ef4444');
+      }
+    } catch (err) {
+      showToast('Fehler beim Prüfen der Zugangsdaten', '#ef4444');
+    }
   });
 
   document.getElementById('logoutTwitchBtn').addEventListener('click', async () => {
@@ -8563,10 +8639,25 @@ function initWorkspaceResizers() {
 
 // WEBSOCKET CONNECTION
 function connectWebSocket() {
+  if (window._wsReconnectTimer) {
+    clearTimeout(window._wsReconnectTimer);
+    window._wsReconnectTimer = null;
+  }
+  if (window._activeAppWs) {
+    try {
+      window._activeAppWs.onclose = null;
+      window._activeAppWs.onmessage = null;
+      window._activeAppWs.close();
+    } catch (e) {}
+    window._activeAppWs = null;
+  }
+
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${protocol}//${location.host}`);
+  window._activeAppWs = ws;
 
   ws.onmessage = (event) => {
+    if (window._activeAppWs !== ws) return;
     try {
       const payload = JSON.parse(event.data);
       if (payload.type === 'init') {
@@ -8767,8 +8858,10 @@ function connectWebSocket() {
         if (payload.data && payload.data.settings) {
           populateSettingsUI(payload.data.settings);
         }
+        updateAuthProfileUI();
         showToast(`🎉 Erfolgreich angemeldet als @${payload.data.displayName || payload.data.username}!`, '#10b981');
         loadStreamerDashboard();
+        loadFollowedChannels(true);
       } else if (payload.type === 'chatMessage') {
         appendLiveChatMessage(payload.data);
         if (shouldReadMessage(payload.data)) {
@@ -8789,7 +8882,13 @@ function connectWebSocket() {
     }
   };
 
-  ws.onclose = () => setTimeout(connectWebSocket, 2500);
+  ws.onclose = () => {
+    if (window._activeAppWs === ws) {
+      window._activeAppWs = null;
+    }
+    if (window._wsReconnectTimer) clearTimeout(window._wsReconnectTimer);
+    window._wsReconnectTimer = setTimeout(connectWebSocket, 2500);
+  };
 }
 
 function updateStatusUI(st) {
@@ -9388,9 +9487,8 @@ function bindV357UIEvents() {
   if (followedReAuth) {
     followedReAuth.addEventListener('click', () => {
       switchToTab('tab-auth');
-      const startBtn = document.getElementById('startDeviceAuthBtn');
+      const startBtn = document.getElementById('startDirectWindowAuthBtn') || document.getElementById('startBrowserAuthBtn');
       if (startBtn) startBtn.click();
-      showToast('🔑 Twitch-Anmeldevorgang gestartet...', '#9146ff');
     });
   }
 

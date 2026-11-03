@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.7.1 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.7.2 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.1</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.2</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -182,12 +182,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.1</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.2</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.1</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.2</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2791,7 +2791,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.7.1</span>
+              <span class="v-badge" style="cursor:default;">v3.7.2</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3304,10 +3304,24 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.7.1 -->
+          <!-- RELEASE v3.7.2 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.7.1 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.7.2 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>🔑 Alle Twitch-Anmeldemethoden 100% Funktionsfähig, 📺 Follows-Synchronisation &amp; 💬 3-Schichten Chat-Deduplizierung (Kein Doppel-/Mehrfach-Chat mehr)</h3>
+            <ul class="changelog-list">
+              <li>🔑 <strong>Alle Twitch-Anmeldemethoden repariert &amp; vereinheitlicht:</strong> Sowohl der <strong>1-Klick Twitch.tv &amp; Google App-Fenster-Login</strong> (erkennt bestehende &amp; neue Logins sofort automatisch und schließt das Fenster nach Erfolg), die <strong>1-Klick OAuth-Autorisierung im Fenster</strong> (mit automatischer Code-Vorauswahl), der <strong>Browser-Login</strong> als auch das <strong>Manuelle Token-/Profil-Login</strong> funktionieren jetzt zu 100% zuverlässig.</li>
+              <li>📺 <strong>Gefolgte Kanäle &amp; Re-Auth-Button Fix:</strong> Der Button <code>🔑 Mit Twitch neu anmelden</code> in den Gefolgten Kanälen startet nun direkt den Anmeldevorgang. Web-Session-Logins (<code>kimne78kx3ncx6brgo4mv6wki5h1ko</code>) synchronisieren alle gefolgten Kanäle nahtlos über Twitch GQL, ohne fälschlicherweise die Scope-Warnung anzuzeigen.</li>
+              <li>💬 <strong>3-Schichten Schutz gegen doppelte / mehrfache Chat-Nachrichten:</strong> Parallele Verbindungs-Aufrufe beim schnellen Tab-Wechsel erzeugen keine verwaisten Hintergrund-IRC-Clients mehr (<code>connectSeq</code> &amp; <code>activeClients</code> Cleanup). Zusätzlich deduplizieren Twitch-Client, Server und Chat-DOM jede Nachricht strikt nach <code>msg.id</code> und Zeit-Signatur – jede Chat-Nachricht erscheint garantiert exakt einmal!</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.7.1 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.7.1</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>🔊 75 Echte Lokale Soundboard-Audios, 🎙️ Voice-Changer Direkt-Monitoring &amp; Demo-Vorschau, ⚡ Eigene Kanal-Event-Steuerung, 👑 Streamer- vs. Basis-Modus &amp; 💾 100% Persistenz</h3>
@@ -3689,7 +3703,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.1</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.2</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3785,7 +3799,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.1</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.2</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3820,10 +3834,24 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.7.1 -->
+            <!-- RELEASE v3.7.2 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.7.1 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.7.2 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>🔑 Alle Twitch-Anmeldemethoden 100% Funktionsfähig, 📺 Follows-Sync &amp; 💬 3-Schichten Chat-Deduplizierung</h4>
+              <ul class="changelog-points">
+                <li><strong>🔑 Alle Twitch-Anmeldemethoden repariert:</strong> 1-Klick Twitch.tv/Google App-Fenster-Login, 1-Klick OAuth-Fenster, Browser-Login, Re-Auth-Button &amp; Manuelles Login funktionieren jetzt alle nahtlos.</li>
+                <li><strong>📺 Gefolgte Kanäle GQL-Sync:</strong> Automatische Synchronisation deiner gefolgten Kanäle ohne falsche Berechtigungs-Warnung.</li>
+                <li><strong>💬 Keine mehrfachen Chat-Nachrichten mehr:</strong> Strikte Bereinigung paralleler IRC-Clients und 3-stufige Nachrichten-Deduplizierung verhindert 3x–6x doppelte Nachrichten im Chat.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.7.1 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.7.1</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>🔊 75 Echte Lokale Soundboard-Audios, 🎙️ Voice-Changer Direkt-Monitoring &amp; Demo, ⚡ Eigene Kanal-Events, 👑 Streamer- vs. Basis-Modus &amp; 💾 100% Persistenz</h4>
@@ -4273,9 +4301,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.1</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.2</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.1</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.2</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>

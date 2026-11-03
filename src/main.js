@@ -214,7 +214,7 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1040,
     minHeight: 720,
-    title: 'StreamPulse Studio v3.7.1 - Next-Gen Twitch Audio & Stream Suite',
+    title: 'StreamPulse Studio v3.7.2 - Next-Gen Twitch Audio & Stream Suite',
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
@@ -696,16 +696,20 @@ function setPopupDragMode(enabled) {
 
 function openAuthWindow(url, onTokenCaptured) {
   if (authWindow && !authWindow.isDestroyed()) {
-    authWindow.loadURL(url);
-    authWindow.focus();
-    return;
+    try {
+      authWindow.destroy();
+    } catch (e) {}
+    authWindow = null;
   }
+
+  const targetInitialUrl = url || 'https://www.twitch.tv/login';
+  const isActivateFlow = String(targetInitialUrl).includes('/activate');
 
   const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
   authWindow = new BrowserWindow({
     width: 680,
     height: 800,
-    title: 'Twitch Anmeldung & Profil (Google / Twitch)',
+    title: 'Twitch Anmeldung & Autorisierung (Google / Twitch)',
     icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: {
@@ -721,61 +725,163 @@ function openAuthWindow(url, onTokenCaptured) {
   );
 
   const userSession = session.fromPartition('persist:twitch_user');
-  const onCookieChanged = async (event, cookie) => {
+  let tokenHandled = false;
+
+  const handleCapturedWebToken = async (tokenValue, shouldClose = true) => {
+    if (!tokenValue || tokenHandled) return;
+    if (typeof twitchManager.setSessionToken === 'function') {
+      twitchManager.setSessionToken(tokenValue);
+    }
+    settingsManager.save({ authSessionToken: tokenValue });
+
+    // Falls wir im Device-Activate-Flow sind, speichere das Session-Cookie schon mal als Fallback,
+    // aber lass den Nutzer im Fenster auf "Aktivieren / Autorisieren" klicken (oder nutze es sofort, falls noch nicht eingeloggt)
+    if (!shouldClose) {
+      if (!twitchManager.isAuthenticated) {
+        const val = await twitchManager.validateToken(tokenValue);
+        if (val && val.valid) {
+          twitchManager.emit('status', twitchManager.getStatus());
+        }
+      }
+      return;
+    }
+
+    const val = await twitchManager.validateToken(tokenValue);
+    if (val && val.valid) {
+      tokenHandled = true;
+      if (typeof onTokenCaptured === 'function') {
+        onTokenCaptured(tokenValue);
+      } else {
+        twitchManager.emit('authSuccess', val);
+        const targetCh = twitchManager.currentChannel || val.login;
+        if (targetCh) {
+          await twitchManager.connect(targetCh, true).catch(() => {});
+        }
+      }
+      setTimeout(() => closeAuthWindow(), 350);
+    }
+  };
+
+  const onCookieChanged = async (event, cookie, cause, removed) => {
+    if (removed) return;
     if (cookie && cookie.domain && cookie.domain.includes('twitch.tv') && cookie.name === 'auth-token') {
       if (cookie.value) {
         console.log('[Twitch] auth-token Cookie erfasst!');
-        await twitchManager.validateToken(cookie.value);
-        if (twitchManager.currentChannel) {
-          await twitchManager.connect(twitchManager.currentChannel, true);
-        }
+        await handleCapturedWebToken(cookie.value, !isActivateFlow);
       }
     }
   };
   userSession.cookies.on('changed', onCookieChanged);
+
+  const checkExistingCookiesOnNav = async (navUrl) => {
+    try {
+      if (!navUrl || tokenHandled) return;
+      const u = String(navUrl).toLowerCase();
+      if (!u.includes('twitch.tv')) return;
+      const isLoginPage = u.includes('/login') || u.includes('/signup') || u.includes('passport.twitch.tv');
+      if (isLoginPage) return;
+
+      const cookies = await userSession.cookies.get({ name: 'auth-token' });
+      const authCookie = Array.isArray(cookies)
+        ? cookies.find((c) => c.domain && c.domain.includes('twitch.tv') && c.value)
+        : null;
+
+      if (authCookie && authCookie.value) {
+        const currentlyOnActivate = u.includes('/activate');
+        await handleCapturedWebToken(authCookie.value, !currentlyOnActivate);
+      }
+
+      // Komfort-Helfer auf twitch.tv/activate: Wenn der 8-stellige Code bereits in der URL steht,
+      // automatisch auf den ersten "Aktivieren"-Button klicken, damit direkt "Autorisieren" erscheint
+      if (u.includes('/activate') && authWindow && !authWindow.isDestroyed()) {
+        authWindow.webContents.executeJavaScript(`
+          (function() {
+            try {
+              const btn = document.querySelector('button[data-a-target="activate-device-button"]') ||
+                          document.querySelector('form button[type="submit"]');
+              const inp = document.querySelector('input[name="user-code"], input[data-a-target="user-code-input"], input[type="text"]');
+              if (btn && (!inp || (inp.value && inp.value.trim().length >= 6)) && !window.__spAutoActivated) {
+                window.__spAutoActivated = true;
+                setTimeout(() => btn.click(), 300);
+              }
+            } catch (e) {}
+          })();
+        `).catch(() => {});
+      }
+    } catch (e) {}
+  };
 
   const checkUrlForToken = (navUrl) => {
     if (!navUrl) return;
     const match = String(navUrl).match(/[#?&]access_token=([^&]+)/i);
     if (match && match[1]) {
       const token = decodeURIComponent(match[1]);
+      tokenHandled = true;
       if (typeof onTokenCaptured === 'function') {
         onTokenCaptured(token);
+      } else {
+        handleCapturedWebToken(token, true);
       }
       setTimeout(() => closeAuthWindow(), 250);
+      return;
     }
+    checkExistingCookiesOnNav(navUrl);
   };
 
   authWindow.webContents.on('will-redirect', (event, navUrl) => checkUrlForToken(navUrl));
   authWindow.webContents.on('did-redirect-navigation', (event, navUrl) => checkUrlForToken(navUrl));
   authWindow.webContents.on('did-navigate', (event, navUrl) => checkUrlForToken(navUrl));
   authWindow.webContents.on('did-navigate-in-page', (event, navUrl) => checkUrlForToken(navUrl));
+  authWindow.webContents.on('did-finish-load', () => {
+    if (authWindow && !authWindow.isDestroyed()) {
+      checkExistingCookiesOnNav(authWindow.webContents.getURL());
+    }
+  });
 
-  authWindow.loadURL(url || 'https://www.twitch.tv/login');
+  authWindow.loadURL(targetInitialUrl);
 
   authWindow.on('closed', () => {
     authWindow = null;
     userSession.cookies.removeListener('changed', onCookieChanged);
-    checkTwitchSessionCookies();
+    checkTwitchSessionCookies(true);
   });
 }
 
-async function checkTwitchSessionCookies() {
+async function checkTwitchSessionCookies(emitSuccessIfNew = false) {
   try {
     const s = settingsManager.get();
+    const userSession = session.fromPartition('persist:twitch_user');
+    const cookies = await userSession.cookies.get({ name: 'auth-token' });
+    const authCookie = Array.isArray(cookies)
+      ? cookies.find((c) => c.domain && c.domain.includes('twitch.tv') && c.value)
+      : null;
+
+    if (authCookie && authCookie.value) {
+      if (typeof twitchManager.setSessionToken === 'function') {
+        twitchManager.setSessionToken(authCookie.value);
+      }
+      if (!s.authSessionToken) {
+        settingsManager.save({ authSessionToken: authCookie.value });
+      }
+    }
+
     // Überschreibe niemals einen bereits gültigen offiziellen Device/API-Token mit dem Web-Browser-Cookie!
-    if (s.authOAuthToken && s.authClientId && s.authClientId !== 'kimne78kx3ncx6brgo4mv6wki5h1ko') {
+    if (s.authOAuthToken && s.authOAuthToken !== 'manual_user' && s.authClientId && s.authClientId !== 'kimne78kx3ncx6brgo4mv6wki5h1ko') {
       await twitchManager.validateToken(s.authOAuthToken).catch(() => {});
       return;
     }
-    const userSession = session.fromPartition('persist:twitch_user');
-    const cookies = await userSession.cookies.get({ domain: '.twitch.tv', name: 'auth-token' });
-    if (cookies && cookies.length > 0 && cookies[0].value) {
+
+    if (authCookie && authCookie.value) {
       console.log('[Twitch] Gespeicherter auth-token Cookie gefunden');
-      if (typeof twitchManager.setSessionToken === 'function') {
-        twitchManager.setSessionToken(cookies[0].value);
+      const wasAuthed = twitchManager.isAuthenticated;
+      const val = await twitchManager.validateToken(authCookie.value);
+      if (val && val.valid && (emitSuccessIfNew || !wasAuthed)) {
+        twitchManager.emit('authSuccess', val);
+        const targetCh = twitchManager.currentChannel || val.login;
+        if (targetCh) {
+          await twitchManager.connect(targetCh, true).catch(() => {});
+        }
       }
-      await twitchManager.validateToken(cookies[0].value);
     }
   } catch (e) {}
 }

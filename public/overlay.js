@@ -147,6 +147,12 @@ if (toggleFrameBtn) {
 
 function appendOverlayMessage(msg) {
   if (!msg) return;
+  if (msg.id) {
+    try {
+      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(msg.id)) : String(msg.id).replace(/"/g, '\\"');
+      if (overlayMessages.querySelector(`[data-msg-id="${safeId}"]`)) return;
+    } catch (e) {}
+  }
 
   // Strikte Filterung: Overlay NUR für den aktuell geöffneten Tab anzeigen!
   const activeTab = (settings.activeChatTab || '').toLowerCase().replace(/^#/, '');
