@@ -238,8 +238,8 @@ body.density-relaxed .card {
   color: #94a3b8;
   font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: grab;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   white-space: nowrap;
   user-select: none;
   position: relative;
@@ -251,8 +251,7 @@ body.density-relaxed .card {
 .topbar-tab-pill:not(.active):hover {
   background: rgba(255, 255, 255, 0.1);
   color: #f8fafc;
-  border-color: rgba(255, 255, 255, 0.18);
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.22);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
@@ -263,7 +262,6 @@ body.density-relaxed .card {
   border: 1px solid rgba(145, 70, 255, 0.7);
   border-top: 2.5px solid var(--accent, #00f5d4);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 0 14px rgba(145, 70, 255, 0.22);
-  transform: translateY(-0.5px);
 }
 
 .topbar-tab-pill .tab-favicon {
@@ -272,6 +270,8 @@ body.density-relaxed .card {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
 }
 
 .topbar-tab-pill .tab-text {
@@ -280,6 +280,8 @@ body.density-relaxed .card {
   text-overflow: ellipsis;
   white-space: nowrap;
   letter-spacing: 0.15px;
+  pointer-events: none;
+  user-select: none;
 }
 
 .tab-stream-pip-btn {
@@ -296,6 +298,7 @@ body.density-relaxed .card {
   margin-left: 2px;
   transition: all 0.15s ease;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .tab-stream-pip-btn:hover {
@@ -303,7 +306,6 @@ body.density-relaxed .card {
   background: rgba(0, 245, 212, 0.25);
   border-color: #00f5d4;
   color: #00f5d4;
-  transform: scale(1.15);
 }
 
 .topbar-tab-live-dot,
@@ -316,6 +318,8 @@ body.density-relaxed .card {
   display: inline-block;
   flex-shrink: 0;
   animation: tabLiveGlow 1.3s infinite ease-in-out;
+  pointer-events: none;
+  user-select: none;
 }
 
 @keyframes tabLiveGlow {
@@ -336,6 +340,7 @@ body.density-relaxed .card {
   cursor: pointer;
   transition: all 0.15s ease;
   color: #94a3b8;
+  pointer-events: auto;
 }
 
 .topbar-tab-pill:hover .topbar-tab-close-x {
@@ -346,7 +351,6 @@ body.density-relaxed .card {
   opacity: 1 !important;
   background: rgba(239, 68, 68, 0.3) !important;
   color: #ef4444 !important;
-  transform: scale(1.18);
 }
 
 .topbar-tab-add-btn {
@@ -1875,17 +1879,18 @@ input:checked + .slider:before {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #94a3b8;
-  cursor: pointer;
+  cursor: grab;
   white-space: nowrap;
-  transition: all 0.16s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   font-family: inherit;
   user-select: none;
 }
 
 .channel-tab-pill:not(.active):hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.1);
   color: #f1f5f9;
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(145, 70, 255, 0.4);
+  box-shadow: 0 0 8px rgba(145, 70, 255, 0.2);
 }
 
 .channel-tab-pill.active {
@@ -1903,6 +1908,8 @@ input:checked + .slider:before {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
 }
 
 .channel-tab-pill .tab-text {
@@ -1910,6 +1917,8 @@ input:checked + .slider:before {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
 .close-tab-x {
@@ -1923,7 +1932,8 @@ input:checked + .slider:before {
   justify-content: center;
   margin-left: 2px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  pointer-events: auto;
 }
 
 .channel-tab-pill:hover .close-tab-x {
@@ -5007,8 +5017,8 @@ input:checked + .slider:before {
   color: #94a3b8;
   font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: grab;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   white-space: nowrap;
   user-select: none;
   position: relative;
@@ -5018,10 +5028,10 @@ input:checked + .slider:before {
 }
 
 .topbar-tab-pill:not(.active):hover {
-  background: rgba(43, 36, 90, 0.45);
+  background: rgba(43, 36, 90, 0.65);
   color: #f1f5f9;
-  border-color: rgba(145, 70, 255, 0.35);
-  transform: translateY(-1px);
+  border-color: rgba(145, 70, 255, 0.5);
+  box-shadow: 0 0 10px rgba(145, 70, 255, 0.2);
 }
 
 .topbar-tab-pill.active {
@@ -5031,11 +5041,12 @@ input:checked + .slider:before {
   border: 1px solid #5a42a0 !important;
   border-bottom: 2px solid #9146ff !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 16px rgba(145, 70, 255, 0.3);
-  transform: translateY(-0.5px);
 }
 
 .topbar-tab-pill .tab-twitch-icon {
   flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
 }
 
 .topbar-tab-pill .topbar-tab-close-x {
@@ -5049,8 +5060,9 @@ input:checked + .slider:before {
   line-height: 1;
   color: #94a3b8;
   margin-left: 2px;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   opacity: 0.6;
+  pointer-events: auto;
 }
 
 .topbar-tab-pill:hover .topbar-tab-close-x,
@@ -5059,10 +5071,9 @@ input:checked + .slider:before {
 }
 
 .topbar-tab-pill .topbar-tab-close-x:hover {
-  background: rgba(239, 68, 68, 0.25);
+  background: rgba(239, 68, 68, 0.35);
   color: #ef4444;
   opacity: 1;
-  transform: scale(1.15);
 }
 
 /* MINIMIZED TTS QUEUE BOX */
@@ -5165,16 +5176,15 @@ input:checked + .slider:before {
   color: #cbd5e1;
   font-size: 11.5px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
+  cursor: grab;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   user-select: none;
 }
 
 .quick-ch-chip:hover {
-  background: rgba(145, 70, 255, 0.2);
+  background: rgba(145, 70, 255, 0.25);
   border-color: #9146ff;
   color: #ffffff;
-  transform: translateY(-1px);
 }
 
 .quick-ch-chip.active {
@@ -5183,28 +5193,35 @@ input:checked + .slider:before {
   border-color: #a855f7;
 }
 
+.quick-ch-chip .quick-ch-name {
+  pointer-events: none;
+  user-select: none;
+}
+
 .quick-ch-chip .quick-ch-move {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
-  height: 14px;
+  width: 14px;
+  height: 15px;
   border-radius: 3px;
   font-size: 10px;
-  color: #94a3b8;
-  background: rgba(255, 255, 255, 0.08);
-  opacity: 0;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 0.65;
   transition: opacity 0.12s ease, background 0.12s ease;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .quick-ch-chip:hover .quick-ch-move,
 .quick-ch-chip:hover .quick-ch-del {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .quick-ch-chip .quick-ch-move:hover {
   opacity: 1;
-  background: rgba(145, 70, 255, 0.8);
+  background: rgba(145, 70, 255, 0.9);
   color: #fff;
 }
 
@@ -5212,19 +5229,21 @@ input:checked + .slider:before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
-  height: 14px;
+  width: 14px;
+  height: 15px;
   border-radius: 3px;
   font-size: 9px;
   color: #ef4444;
-  opacity: 0;
+  opacity: 0.55;
   margin-left: 2px;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s ease, background 0.12s ease;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .quick-ch-chip .quick-ch-del:hover {
   opacity: 1;
-  background: rgba(239, 68, 68, 0.25);
+  background: rgba(239, 68, 68, 0.35);
   color: #ff6b6b;
 }
 
@@ -5253,54 +5272,58 @@ input:checked + .slider:before {
 .channel-tab-pill.is-dragging,
 .topbar-tab-pill.is-dragging,
 .quick-ch-chip.is-dragging {
-  opacity: 0.35 !important;
-  transform: scale(0.95);
+  opacity: 0.45 !important;
   border-style: dashed !important;
+  border-color: #9146ff !important;
+  cursor: grabbing !important;
 }
 
 .channel-tab-pill.drag-over-target,
 .topbar-tab-pill.drag-over-target,
 .quick-ch-chip.drag-over-target {
   border-color: #00f5d4 !important;
-  box-shadow: 0 0 10px rgba(0, 245, 212, 0.45) !important;
-  background: rgba(0, 245, 212, 0.15) !important;
-  transform: scale(1.03);
+  box-shadow: 0 0 12px rgba(0, 245, 212, 0.6), inset 0 0 8px rgba(0, 245, 212, 0.2) !important;
+  background: rgba(0, 245, 212, 0.18) !important;
+  outline: 1px dashed #00f5d4;
 }
 
 .tab-reorder-nav {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  opacity: 0;
+  gap: 2px;
+  opacity: 0.6;
   transition: opacity 0.15s ease;
-  margin-left: 2px;
+  margin-left: 3px;
+  pointer-events: auto;
 }
 
 .channel-tab-pill:hover .tab-reorder-nav,
 .topbar-tab-pill:hover .tab-reorder-nav {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .tab-nav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
+  width: 15px;
   height: 16px;
   border-radius: 3px;
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
-  color: #94a3b8;
+  color: #cbd5e1;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.08);
-  transition: all 0.12s ease;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  pointer-events: auto;
 }
 
 .tab-nav-btn:hover {
   color: #ffffff;
-  background: rgba(145, 70, 255, 0.6);
-  transform: scale(1.1);
+  background: #9146ff;
+  border-color: #a855f7;
 }
 
 /* ==========================================================================
