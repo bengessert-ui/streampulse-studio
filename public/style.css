@@ -6338,3 +6338,296 @@ body.rgb-border-enabled .sidebar {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* ==========================================================================
+   v3.7.0 NEXT-GEN OVERHAUL: COMMAND PALETTE, AMBILIGHT, DUAL-STREAM & SPEEDOMETER
+   ========================================================================== */
+
+/* Topbar Command Palette Button */
+.cmd-palette-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(145, 70, 255, 0.22), rgba(0, 245, 212, 0.14)) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  color: #f8fafc !important;
+  font-weight: 700;
+  padding: 5px 11px !important;
+  box-shadow: 0 0 12px rgba(145, 70, 255, 0.25);
+}
+
+.cmd-palette-trigger-btn:hover {
+  background: linear-gradient(135deg, rgba(145, 70, 255, 0.4), rgba(0, 245, 212, 0.28)) !important;
+  border-color: #00f5d4 !important;
+  box-shadow: 0 0 18px rgba(0, 245, 212, 0.45);
+  transform: translateY(-1px);
+}
+
+.cmd-k-hint {
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #00f5d4;
+}
+
+/* Live Chat Speedometer Badge */
+.chat-speed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(0, 245, 212, 0.12);
+  border: 1px solid rgba(0, 245, 212, 0.3);
+  color: #00f5d4;
+  margin-left: 6px;
+  transition: all 0.25s ease;
+}
+
+.chat-speed-badge.high-activity {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fbbf24;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+
+/* Ambilight Cinema Glow on Twitch Stage */
+@keyframes ambilightPulse {
+  0% {
+    box-shadow: 0 0 38px rgba(145, 70, 255, 0.42), 0 0 80px rgba(0, 245, 212, 0.18), inset 0 0 20px rgba(145, 70, 255, 0.15);
+    border-color: rgba(168, 85, 247, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 52px rgba(0, 245, 212, 0.38), 0 0 95px rgba(145, 70, 255, 0.28), inset 0 0 25px rgba(0, 245, 212, 0.15);
+    border-color: rgba(0, 245, 212, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 38px rgba(145, 70, 255, 0.42), 0 0 80px rgba(0, 245, 212, 0.18), inset 0 0 20px rgba(145, 70, 255, 0.15);
+    border-color: rgba(168, 85, 247, 0.55);
+  }
+}
+
+.twitch-stage-container.ambilight-active .twitch-stage-player-box {
+  animation: ambilightPulse 6s ease-in-out infinite;
+  border: 1px solid rgba(168, 85, 247, 0.5);
+}
+
+#twitchTabAmbilightBtn.active,
+#twitchTabDualStreamBtn.active {
+  background: linear-gradient(135deg, rgba(145, 70, 255, 0.35), rgba(0, 245, 212, 0.22));
+  border-color: #00f5d4;
+  color: #fff;
+  box-shadow: 0 0 14px rgba(0, 245, 212, 0.35);
+}
+
+/* Dual-Stream Split-View (Multi-Twitch) */
+.twitch-stage-container.dual-stream-active {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 1200px) {
+  .twitch-stage-container.dual-stream-active {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dual-second-box {
+  display: flex;
+  flex-direction: column;
+  background: #070911;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 245, 212, 0.3);
+}
+
+.dual-stream-control-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(14, 17, 29, 0.95);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.dual-stream-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #00f5d4;
+  white-space: nowrap;
+}
+
+.dual-stream-input {
+  flex: 1;
+  min-width: 100px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.small-btn {
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  height: 28px !important;
+}
+
+/* Global Command Palette (Ctrl+K) */
+.cmd-palette-overlay {
+  backdrop-filter: blur(10px);
+  background: rgba(5, 7, 14, 0.72);
+  z-index: 99999;
+  align-items: flex-start;
+  padding-top: 10vh;
+}
+
+.cmd-palette-box {
+  width: 640px;
+  max-width: 92vw;
+  background: linear-gradient(165deg, rgba(18, 22, 38, 0.97), rgba(10, 12, 22, 0.98));
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8), 0 0 40px rgba(145, 70, 255, 0.28);
+  overflow: hidden;
+  animation: fadeInDown 0.16s ease-out;
+}
+
+.cmd-palette-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.cmd-palette-search-icon {
+  font-size: 18px;
+}
+
+.cmd-palette-input {
+  flex: 1;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cmd-palette-esc-badge {
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.cmd-palette-esc-badge:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fff;
+  border-color: #ef4444;
+}
+
+.cmd-palette-results {
+  max-height: 390px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cmd-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid transparent;
+  transition: all 0.12s ease;
+}
+
+.cmd-palette-item:hover,
+.cmd-palette-item.selected {
+  background: linear-gradient(90deg, rgba(145, 70, 255, 0.25), rgba(0, 245, 212, 0.12));
+  border-color: rgba(168, 85, 247, 0.45);
+  transform: translateX(3px);
+}
+
+.cmd-item-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.cmd-item-icon {
+  font-size: 18px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.cmd-item-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.cmd-item-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.cmd-item-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(168, 85, 247, 0.2);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  white-space: nowrap;
+}
+
+.cmd-palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 16px;
+  background: rgba(0, 0, 0, 0.45);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.cmd-palette-footer kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #e2e8f0;
+  font-size: 10px;
+}

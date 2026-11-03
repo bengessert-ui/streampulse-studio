@@ -120,6 +120,11 @@
       <span id="channelNameLabel">📺 Live Stream</span>
     </div>
     <div class="pip-actions">
+      <!-- Quick Channel Switcher -->
+      <select class="opacity-dropdown" id="pipChannelSelect" title="Kanal im PiP-Fenster direkt wechseln" style="max-width:115px;color:#00f5d4;border-color:rgba(0,245,212,0.35);">
+        <option value="">Kanal wechseln...</option>
+      </select>
+
       <!-- Pin / Always on top -->
       <button class="pip-btn" id="pinBtn" title="Immer im Vordergrund anpinnen">📌 Pin</button>
 
@@ -163,6 +168,7 @@
     let isMuted = false;
 
     const label = document.getElementById('channelNameLabel');
+    const pipChannelSelect = document.getElementById('pipChannelSelect');
     const pinBtn = document.getElementById('pinBtn');
     const opacitySelect = document.getElementById('opacitySelect');
     const clickThroughBtn = document.getElementById('clickThroughBtn');
@@ -172,8 +178,38 @@
     function updateLabel(ch) {
       if (label) label.textContent = `📺 #${ch}`;
       document.title = `Twitch PiP - #${ch}`;
+      if (pipChannelSelect) pipChannelSelect.value = ch;
     }
     updateLabel(currentChannel);
+
+    function populatePipChannels(s) {
+      if (!pipChannelSelect || !s) return;
+      const list = new Set();
+      if (currentChannel) list.add(currentChannel);
+      if (s.channel) list.add(String(s.channel).toLowerCase());
+      if (Array.isArray(s.joinedChannels)) s.joinedChannels.forEach(c => list.add(String(c).toLowerCase()));
+      if (Array.isArray(s.streamQuickChannels)) s.streamQuickChannels.forEach(c => list.add(String(c).toLowerCase()));
+      pipChannelSelect.innerHTML = '';
+      list.forEach(ch => {
+        if (!ch || ch === 'all') return;
+        const opt = document.createElement('option');
+        opt.value = ch;
+        opt.textContent = `#${ch}`;
+        if (ch === currentChannel) opt.selected = true;
+        pipChannelSelect.appendChild(opt);
+      });
+    }
+
+    if (pipChannelSelect) {
+      pipChannelSelect.addEventListener('change', (e) => {
+        const val = (e.target.value || '').trim().toLowerCase();
+        if (val && val !== currentChannel) {
+          currentChannel = val;
+          updateLabel(currentChannel);
+          loadPlayer(currentChannel, isMuted);
+        }
+      });
+    }
 
     function loadPlayer(ch, muted = false) {
       if (!frame) return;
@@ -189,6 +225,7 @@
         const res = await fetch('/api/settings');
         if (res.ok) {
           const s = await res.json();
+          populatePipChannels(s);
           if (s.streamPipAlwaysOnTop !== undefined) {
             isPinned = s.streamPipAlwaysOnTop !== false;
             updatePinUI();
@@ -271,8 +308,17 @@
       ws.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
+          if (payload.type === 'streamPipStatus' && payload.data && payload.data.channel) {
+            const targetCh = String(payload.data.channel).toLowerCase().replace(/^#/, '');
+            if (targetCh && targetCh !== currentChannel) {
+              currentChannel = targetCh;
+              updateLabel(currentChannel);
+              loadPlayer(currentChannel, isMuted);
+            }
+          }
           if (payload.type === 'settingsUpdated') {
             const s = payload.data;
+            populatePipChannels(s);
             if (s.streamPipAlwaysOnTop !== undefined) {
               isPinned = s.streamPipAlwaysOnTop !== false;
               updatePinUI();

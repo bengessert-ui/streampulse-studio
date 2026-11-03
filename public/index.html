@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v3.6.6 - Next-Gen Twitch Audio &amp; Stream Suite</title>
+  <title>StreamPulse Studio v3.7.0 - Next-Gen Twitch Audio &amp; Stream Suite</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,7 +23,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.6.6</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v3.7.0</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -50,6 +50,9 @@
         <span class="dot"></span>
         <span id="connText">Nicht verbunden</span>
       </div>
+      <button type="button" id="topbarCommandPaletteBtn" class="top-btn cmd-palette-trigger-btn" title="Schnellbefehle &amp; Globale Suche öffnen (Strg+K)">
+        ⚡ <span class="cmd-k-hint">Strg+K</span>
+      </button>
       <button type="button" id="topbarEmergencyMuteBtn" class="top-btn-emergency" title="Notfall-Mute (F8): Sprachausgabe &amp; Soundboard sofort stoppen">
         🛑 Notfall-Stop (F8)
       </button>
@@ -164,12 +167,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.6.6</span>
+        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.0</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.6.6</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.0</span>
       </button>
 
       <div class="sidebar-footer">
@@ -225,6 +228,8 @@
             </div>
           </div>
           <div class="twitch-channel-quick-actions">
+            <button type="button" id="twitchTabAmbilightBtn" class="btn secondary active" title="Dynamische Ambilight Neon-Beleuchtung hinter dem Video-Player ein-/ausschalten">✨ Ambilight</button>
+            <button type="button" id="twitchTabDualStreamBtn" class="btn secondary" title="Multi-Twitch Modus: Zweiten Stream nebeneinander im Split-Screen öffnen">📺📺 Dual-Stream</button>
             <button type="button" id="twitchTabPipBtn" class="btn secondary" title="Stream als schwebendes Fenster (Always-on-Top) öffnen">🪟 In PiP öffnen</button>
             <button type="button" id="twitchTabReloadBtn" class="btn secondary" title="Stream neu laden falls er puffert">🔄 Stream neu laden</button>
             <a id="twitchTabExternalLink" href="https://twitch.tv/crew_sun79" target="_blank" class="btn primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
@@ -234,10 +239,20 @@
           </div>
         </div>
 
-        <!-- FULL-STAGE BIG TWITCH STREAM PLAYER (OHNE DOPPELTEN CHAT LINKS) -->
-        <div class="twitch-stage-container" id="twitchStageContainer">
-          <div class="twitch-stage-player-box">
+        <!-- FULL-STAGE BIG TWITCH STREAM PLAYER (INKL. DUAL-STREAM MULTI-TWITCH & AMBILIGHT GLOW) -->
+        <div class="twitch-stage-container ambilight-active" id="twitchStageContainer">
+          <div class="twitch-stage-player-box" id="twitchStagePrimaryBox">
             <iframe id="twitchTabMainPlayerIframe" allowfullscreen src="about:blank"></iframe>
+          </div>
+          <div class="twitch-stage-player-box dual-second-box" id="twitchStageSecondBox" style="display:none;">
+            <div class="dual-stream-control-bar">
+              <span class="dual-stream-badge">📺 Stream #2:</span>
+              <input type="text" id="dualStreamSecondInput" class="dual-stream-input" placeholder="2. Kanal (z.B. papaplatte)..." value="papaplatte">
+              <button type="button" id="dualStreamLoadBtn" class="btn primary small-btn">Laden</button>
+              <button type="button" id="dualStreamSwapBtn" class="btn secondary small-btn" title="Stream 1 und Stream 2 tauschen">⇄ Tauschen</button>
+              <button type="button" id="dualStreamCloseBtn" class="btn secondary small-btn" title="Dual-Stream schließen">✕</button>
+            </div>
+            <iframe id="twitchTabSecondPlayerIframe" allowfullscreen src="about:blank"></iframe>
           </div>
         </div>
       </section>
@@ -2650,7 +2665,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.6.6</span>
+              <span class="v-badge" style="cursor:default;">v3.7.0</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3103,10 +3118,26 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.6.6 -->
+          <!-- RELEASE v3.7.0 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.6.6 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.7.0 (Aktuell)</div>
+              <span class="changelog-date">3. November 2026</span>
+            </div>
+            <h3>⚡ Next-Gen Overhaul: Globale Command Palette (Strg+K), Dual-Stream Multi-Twitch, Ambilight Glow, Live-Speedometer &amp; Hotkey-Präzision</h3>
+            <ul class="changelog-list">
+              <li>⚡ <strong>Globale Command Palette (<code>Strg+K</code>):</strong> Über den neuen <code>⚡ Strg+K</code>-Button in der Topbar oder per Tastenkombination <code>Strg+K</code> öffnet sich von überall aus eine blitzschnelle Schnellbefehls-Suche. Wechsle sofort zu jedem beliebigen Twitch-Kanal, springe zu allen 21 Tabs, aktiviere Voice-Changer-Stimmen oder schalte TTS, Overlay und Dual-Stream per Tastatur (<code>↑</code> <code>↓</code> <code>Enter</code>) um!</li>
+              <li>📺📺 <strong>Dual-Stream Split-View (Multi-Twitch Modus):</strong> Im Twitch-Live-Tab können jetzt über den Button <code>📺📺 Dual-Stream</code> zwei Twitch-Streams gleichzeitig nebeneinander im Split-Screen geschaut werden – inklusive Direkt-Kanalwahl und 1-Klick-Tausch (<code>⇄ Tauschen</code>) zwischen Stream #1 und Stream #2!</li>
+              <li>✨ <strong>Ambilight Cinema Glow &amp; 30s Live-Refresh:</strong> Die neue umschaltbare <code>✨ Ambilight</code>-Beleuchtung taucht den Twitch-Live-Player in eine sanft pulsierende Neon-Kino-Aura. Zuschauerzahlen, Live-Status, Titel und Spielkategorie aktualisieren sich im Hintergrund alle 30 Sekunden vollautomatisch.</li>
+              <li>⚡ <strong>Live Chat-Speedometer &amp; PiP-Kanalwechsler:</strong> Im Chat-Header zeigt das neue Echtzeit-Tacho (<code>⚡ X/Min</code>) die aktuelle Chat-Geschwindigkeit an. Das schwebende Stream-PiP-Fenster verfügt nun über ein eigenes Kanal-Dropdown zum direkten Umschalten des Streams im Mini-Fenster.</li>
+              <li>🛠️ <strong>100% Hotkey- &amp; Aktions-Reparatur:</strong> Alle Hotkey-Aktionen für Voice-Changer-Start/Stopp, Mikrofon-Mute, Voice-Preset-Wechsel (Vor/Zurück), TTS-Lautstärke, Überspringen, Leeren und Soundboard-Slots greifen nun direkt und verzögerungsfrei auf die Engine zu.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.6.6 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.6.6</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>🖱️ Mausrad-Scrollen in Tab-Leisten, Echte Twitch Live-Metadaten, Garantierte Stream-Synchronisation &amp; TTS-Standard-Aus</h3>
@@ -3456,7 +3487,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.6.6</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.0</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3552,7 +3583,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.6.6</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.0</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3587,10 +3618,26 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.6.6 -->
+            <!-- RELEASE v3.7.0 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.6.6 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.7.0 (Aktuell)</div>
+                <div class="changelog-date">3. November 2026</div>
+              </div>
+              <h4>⚡ Next-Gen Overhaul: Command Palette (Strg+K), Dual-Stream Multi-Twitch, Ambilight Glow, Live-Speedometer &amp; Hotkey-Präzision</h4>
+              <ul class="changelog-points">
+                <li><strong>⚡ Globale Command Palette (Strg+K):</strong> Blitzschnelle Suche nach Kanälen, Tabs, Voice-Presets und Schnellaktionen von überall aus per Tastatur oder Topbar-Button.</li>
+                <li><strong>📺📺 Dual-Stream Split-View (Multi-Twitch):</strong> Zwei Twitch-Streams gleichzeitig nebeneinander schauen und mit einem Klick tauschen.</li>
+                <li><strong>✨ Ambilight Cinema Glow &amp; 30s Auto-Refresh:</strong> Pulsierende Neon-Hintergrundbeleuchtung für den Stream-Player und automatische 30s Aktualisierung der Live-Metadaten.</li>
+                <li><strong>⚡ Live Chat-Speedometer &amp; PiP-Kanalwechsler:</strong> Echtzeit Nachrichten/Minute-Anzeige im Chat-Header sowie direkter Kanalwechsel im schwebenden PiP-Fenster.</li>
+                <li><strong>🛠️ 100% Hotkey-Präzision:</strong> Alle Hotkeys (Voice Changer, Mic Mute, Preset-Wechsel, TTS-Steuerung &amp; Sound-Slots) komplett überarbeitet.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.6.6 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.6.6</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>🖱️ Mausrad-Scrollen in Tab-Leisten, Echte Twitch Live-Metadaten, Garantierte Stream-Synchronisation &amp; TTS-Standard-Aus</h4>
@@ -3897,6 +3944,7 @@
               <svg viewBox="0 0 24 24" width="16" height="16" fill="#9146ff"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>
               <strong>STREAM-CHAT</strong>
               <span id="chatChannelBadge" class="channel-tag" style="display:none;">#crew_sun79</span>
+              <span id="chatSpeedBadge" class="chat-speed-badge" title="Aktuelle Chat-Geschwindigkeit (Nachrichten pro Minute)">⚡ 0/Min</span>
             </div>
             <div class="chat-size-quick-btns">
               <button type="button" class="mini-tag-btn" id="toggleInAppStreamBtn" title="Twitch-Stream über dem Chat ein- oder ausblenden">📺 Stream</button>
@@ -4007,9 +4055,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.6.6</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.0</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.6.6</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.0</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>
@@ -4196,6 +4244,25 @@
       <div class="modal-actions" style="margin-top:16px;">
         <button type="button" id="cancelBotTimerBtn" class="btn secondary">Abbrechen</button>
         <button type="button" id="saveBotTimerBtn" class="btn primary">Timer speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GLOBAL COMMAND PALETTE / QUICK-SWITCHER (STRG+K) -->
+  <div id="commandPaletteModal" class="modal-overlay cmd-palette-overlay" style="display:none;">
+    <div class="cmd-palette-box">
+      <div class="cmd-palette-search-row">
+        <span class="cmd-palette-search-icon">⚡</span>
+        <input type="text" id="commandPaletteInput" class="cmd-palette-input" placeholder="Befehl, Streamer-Kanal, Tab, Voice-Preset oder Sound suchen... (z.B. 'papaplatte', 'voice', 'tts', 'dual')" autocomplete="off">
+        <span class="cmd-palette-esc-badge" id="closeCommandPaletteBtn" title="Schließen (ESC)">ESC</span>
+      </div>
+      <div class="cmd-palette-results" id="commandPaletteResults">
+        <!-- Dynamisch gefüllt -->
+      </div>
+      <div class="cmd-palette-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> Navigieren</span>
+        <span><kbd>↵ Enter</kbd> Ausführen</span>
+        <span><kbd>Strg+K</kbd> / <kbd>ESC</kbd> Schließen</span>
       </div>
     </div>
   </div>
