@@ -119,15 +119,26 @@ class SoundEngine {
     return false;
   }
 
+  isValidSinkId(sinkId) {
+    if (!sinkId || sinkId === 'default') return false;
+    if (typeof window !== 'undefined' && window.__validOutputDeviceIds instanceof Set && window.__validOutputDeviceIds.size > 0) {
+      return window.__validOutputDeviceIds.has(sinkId);
+    }
+    return true;
+  }
+
+  safeSetSinkId(audioEl, sinkId, timeoutMs = 1500) {
+    if (!audioEl || typeof audioEl.setSinkId !== 'function' || !this.isValidSinkId(sinkId)) {
+      return Promise.resolve(false);
+    }
+    return Promise.race([
+      audioEl.setSinkId(sinkId).then(() => true).catch(() => false),
+      new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs))
+    ]);
+  }
+
   setMainSinkId(sinkId) {
     this.mainSinkId = String(sinkId || 'default');
-    if (this.ctx && typeof this.ctx.setSinkId === 'function') {
-      // SHIELD: Never set WebAudio destination to virtual cable, so streamer can always hear local audio!
-      const target = (this.mainSinkId && this.mainSinkId !== 'default' && !this.isVirtualCable(this.mainSinkId))
-        ? this.mainSinkId
-        : '';
-      this.ctx.setSinkId(target).catch(() => {});
-    }
     this.updateDiscordBridge();
   }
 
@@ -155,11 +166,12 @@ class SoundEngine {
   updateDiscordBridge() {
     if (!this.ctx || !this.discordGain) return;
 
-    // Dedicated sink must be enabled, set, non-default
+    // Dedicated sink must be enabled, set, non-default, and connected
     const hasDedicatedSink = Boolean(
       this.discordRoutingEnabled &&
       this.discordSinkId &&
-      this.discordSinkId !== 'default'
+      this.discordSinkId !== 'default' &&
+      this.isValidSinkId(this.discordSinkId)
     );
 
     const targetGain = hasDedicatedSink ? Math.min(1.0, this.discordVolume) : 0;
@@ -172,11 +184,11 @@ class SoundEngine {
           this.discordAudioEl.srcObject = this.discordStreamDest.stream;
         }
       }
-      if (typeof this.discordAudioEl.setSinkId === 'function') {
-        this.discordAudioEl.setSinkId(this.discordSinkId).then(() => {
+      this.safeSetSinkId(this.discordAudioEl, this.discordSinkId, 1500).then((ok) => {
+        if (ok && this.discordAudioEl) {
           this.discordAudioEl.play().catch(() => {});
-        }).catch(() => {});
-      }
+        }
+      });
     } else if (this.discordAudioEl) {
       try {
         this.discordAudioEl.pause();
@@ -187,18 +199,19 @@ class SoundEngine {
   }
 
   initContext() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        if (this.mainSinkId && typeof this.ctx.setSinkId === 'function') {
-          const target = (this.mainSinkId && this.mainSinkId !== 'default' && !this.isVirtualCable(this.mainSinkId))
-            ? this.mainSinkId
-            : '';
-          if (target) {
-            this.ctx.setSinkId(target).catch(() => {});
+    if (!this.ctx || this.ctx.state === 'closed') {
+      if (typeof window !== 'undefined' && window.__sharedAudioContext && window.__sharedAudioContext.state !== 'closed') {
+        this.ctx = window.__sharedAudioContext;
+      } else {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+          if (typeof window !== 'undefined') {
+            window.__sharedAudioContext = this.ctx;
           }
         }
+      }
+      if (this.ctx) {
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
         this.masterGain.connect(this.ctx.destination);
@@ -781,7 +794,7 @@ class SoundEngine {
 
       default: {
         // Unique deterministic multi-note synth signature based on soundId so NO two sounds ever sound the same!
-        const seedStr = String(id || 'chime');
+        const seedStr = String(sid || type || 'chime');
         let h = 2166136261;
         for (let i = 0; i < seedStr.length; i++) {
           h ^= seedStr.charCodeAt(i);
@@ -820,11 +833,15 @@ class SoundEngine {
       return;
     }
     try {
-      this.initContext();
+      // NOTE: Do NOT call this.initContext() here! HTMLAudioElement (new Audio(src))
+      // does not use WebAudio AudioContext and calling new AudioContext() on multi-driver
+      // Windows audio stacks blocks the main thread for 5-10 seconds.
 
       // Local Playback Sink Resolution (Shield against virtual cables: streamer MUST hear the sound!)
       const isMainVirtual = this.isVirtualCable(this.mainSinkId);
-      const localSink = (!isMainVirtual && this.mainSinkId && this.mainSinkId !== 'default') ? this.mainSinkId : '';
+      const localSink = (!isMainVirtual && this.mainSinkId && this.mainSinkId !== 'default' && this.isValidSinkId(this.mainSinkId))
+        ? this.mainSinkId
+        : '';
 
       // Primary playback on the streamer's local audio device (Headphones / Speakers)
       const audio = new Audio(src);
@@ -865,8 +882,10 @@ class SoundEngine {
       audio.onerror = () => onEndOrErr();
 
       if (localSink && typeof audio.setSinkId === 'function') {
-        audio.setSinkId(localSink).catch(() => {
-          return audio.setSinkId('');
+        this.safeSetSinkId(audio, localSink, 1200).then((ok) => {
+          if (!ok) {
+            return audio.setSinkId('').catch(() => {});
+          }
         }).then(() => {
           return audio.play();
         }).catch((err) => {
@@ -888,7 +907,7 @@ class SoundEngine {
         discordSink = this.mainSinkId;
       }
 
-      if (discordSink) {
+      if (discordSink && this.isValidSinkId(discordSink)) {
         try {
           const discordAudio = new Audio(src);
           discordAudio.volume = Math.max(0, Math.min(1.0, this.discordVolume));
@@ -921,9 +940,13 @@ class SoundEngine {
           discordAudio.onended = onDiscordEnd;
           discordAudio.onerror = onDiscordEnd;
           if (typeof discordAudio.setSinkId === 'function') {
-            discordAudio.setSinkId(discordSink).then(() => {
-              discordAudio.play().catch(onDiscordEnd);
-            }).catch(onDiscordEnd);
+            this.safeSetSinkId(discordAudio, discordSink, 1500).then((ok) => {
+              if (ok) {
+                discordAudio.play().catch(onDiscordEnd);
+              } else {
+                onDiscordEnd();
+              }
+            });
           } else {
             discordAudio.play().catch(onDiscordEnd);
           }

@@ -270,10 +270,33 @@ class StreamPulseVoiceChanger {
     );
   }
 
+  isValidOutputDevice(sinkId) {
+    if (!sinkId || sinkId === 'default') return false;
+    if (typeof window !== 'undefined' && window.__validOutputDeviceIds instanceof Set && window.__validOutputDeviceIds.size > 0) {
+      return window.__validOutputDeviceIds.has(sinkId);
+    }
+    return true;
+  }
+
+  isValidInputDevice(deviceId) {
+    if (!deviceId || deviceId === 'default') return false;
+    if (typeof window !== 'undefined' && window.__validInputDeviceIds instanceof Set && window.__validInputDeviceIds.size > 0) {
+      return window.__validInputDeviceIds.has(deviceId);
+    }
+    return true;
+  }
+
   async initAudioContext() {
     if (!this.ctx || this.ctx.state === 'closed') {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+      if (typeof window !== 'undefined' && window.__sharedAudioContext && window.__sharedAudioContext.state !== 'closed') {
+        this.ctx = window.__sharedAudioContext;
+      } else {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+        if (typeof window !== 'undefined') {
+          window.__sharedAudioContext = this.ctx;
+        }
+      }
     }
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => {});
@@ -319,7 +342,7 @@ class StreamPulseVoiceChanger {
     return buffer;
   }
 
-  cleanupStreamsAndGraph() {
+  cleanupStreamsAndGraph(keepMicStream = false) {
     if (this._watchdogInterval) {
       clearInterval(this._watchdogInterval);
       this._watchdogInterval = null;
@@ -343,15 +366,17 @@ class StreamPulseVoiceChanger {
       });
       this._pumpAudios = [];
     }
-    if (this.stream) {
-      try { this.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-      this.stream = null;
-    }
-    if (this.extraStreams && this.extraStreams.length > 0) {
-      this.extraStreams.forEach((s) => {
-        try { s.getTracks().forEach((t) => t.stop()); } catch (e) {}
-      });
-      this.extraStreams = [];
+    if (!keepMicStream) {
+      if (this.stream) {
+        try { this.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+        this.stream = null;
+      }
+      if (this.extraStreams && this.extraStreams.length > 0) {
+        this.extraStreams.forEach((s) => {
+          try { s.getTracks().forEach((t) => t.stop()); } catch (e) {}
+        });
+        this.extraStreams = [];
+      }
     }
     if (this.shifter && this.shifter.node) {
       try {
@@ -397,6 +422,84 @@ class StreamPulseVoiceChanger {
     }
   }
 
+  _hasLiveStream() {
+    if (!this.stream) return false;
+    const tracks = this.stream.getAudioTracks();
+    return tracks.length > 0 && tracks.some((t) => t.readyState === 'live');
+  }
+
+  async _acquireMicrophoneInBackground(requestedDeviceId) {
+    if (this._micAcquirePromise) return this._micAcquirePromise;
+    this._micAcquirePromise = (async () => {
+      // Reuse existing live stream if same deviceId
+      if (this._hasLiveStream() && this._activeStreamDeviceId === requestedDeviceId) {
+        if (this.isActive && this.sourceNodes.length === 0) {
+          this._attachStreamToInputBus(this.stream, 1.0);
+        }
+        return this.stream;
+      }
+
+      if (this.stream) {
+        try { this.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+        this.stream = null;
+      }
+
+      const openWithTimeout = (constraints, ms = 10000) => {
+        return Promise.race([
+          navigator.mediaDevices.getUserMedia(constraints),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Mic device request timed out')), ms))
+        ]);
+      };
+
+      let micStream = null;
+      try {
+        // A. Try requested device if specific AND verified to exist in connected inputs
+        if (requestedDeviceId && requestedDeviceId !== 'default' && this.isValidInputDevice(requestedDeviceId)) {
+          try {
+            micStream = await openWithTimeout({
+              audio: {
+                deviceId: { exact: requestedDeviceId },
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false
+              }
+            }, 8000);
+          } catch (e1) {
+            console.warn('[VoiceChanger] Preferred mic unavailable, falling back to default:', e1.message);
+          }
+        }
+
+        // B. Fallback to default Windows microphone (10s timeout for multi-driver Windows audio stacks)
+        if (!micStream) {
+          micStream = await openWithTimeout({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          }, 10000);
+        }
+      } catch (micErr) {
+        console.warn('[VoiceChanger] Microphone capture error:', micErr.message);
+      }
+
+      if (micStream && micStream.getAudioTracks().length > 0) {
+        this.stream = micStream;
+        this._activeStreamDeviceId = requestedDeviceId;
+        if (this.isActive && this.ctx && this.inputBus) {
+          this._attachStreamToInputBus(micStream, 1.0);
+        }
+        console.log('[VoiceChanger] Mikrofon erfolgreich aktiviert!');
+      } else {
+        console.warn('[VoiceChanger] Kein Mikrofon aktiv (DSP-Graph läuft für Demo-Vorhören).');
+      }
+      return micStream;
+    })().finally(() => {
+      this._micAcquirePromise = null;
+    });
+    return this._micAcquirePromise;
+  }
+
   async start(options = {}) {
     if (this._startPromise) {
       return this._startPromise;
@@ -408,10 +511,13 @@ class StreamPulseVoiceChanger {
   }
 
   async _doStart(options = {}) {
-    await this.initAudioContext();
-    this.cleanupStreamsAndGraph();
+    const nextInputId = options.inputDeviceId || this.inputDeviceId || 'default';
+    const canKeepStream = this._hasLiveStream() && this._activeStreamDeviceId === nextInputId;
 
-    this.inputDeviceId = options.inputDeviceId || this.inputDeviceId || 'default';
+    await this.initAudioContext();
+    this.cleanupStreamsAndGraph(canKeepStream);
+
+    this.inputDeviceId = nextInputId;
     this.outputDeviceId = options.outputDeviceId !== undefined ? options.outputDeviceId : this.outputDeviceId;
     this.monitorDeviceId = options.monitorDeviceId || this.monitorDeviceId || 'default';
 
@@ -424,62 +530,23 @@ class StreamPulseVoiceChanger {
       ? Math.max(20, Math.min(200, Number(options.monitorVolume)))
       : (this.params.monitorVolume || 100);
 
-    // 1. Build DSP Audio Graph first so demo preview & effects are always operational
+    // 1. Build DSP Audio Graph first so demo preview & effects are immediately operational
     this.buildAudioGraph();
-
-    // 2. Open microphone with strict timeout (guarantees the app never hangs or freezes)
-    const openWithTimeout = (constraints, ms = 2200) => {
-      return Promise.race([
-        navigator.mediaDevices.getUserMedia(constraints),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Mic device request timed out')), ms))
-      ]);
-    };
-
-    let micStream = null;
-    try {
-      // A. Try requested device if specific
-      if (this.inputDeviceId && this.inputDeviceId !== 'default') {
-        try {
-          micStream = await openWithTimeout({
-            audio: {
-              deviceId: { ideal: this.inputDeviceId },
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false
-            }
-          }, 2000);
-        } catch (e1) {
-          console.warn('[VoiceChanger] Preferred mic unavailable, falling back to default:', e1.message);
-        }
-      }
-
-      // B. Fallback to default Windows microphone
-      if (!micStream) {
-        micStream = await openWithTimeout({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
-          }
-        }, 2200);
-      }
-    } catch (micErr) {
-      console.warn('[VoiceChanger] Microphone capture error:', micErr.message);
-    }
-
-    if (micStream && micStream.getAudioTracks().length > 0) {
-      this.stream = micStream;
-      this._attachStreamToInputBus(micStream, 1.0);
-      console.log('[VoiceChanger] Mikrofon erfolgreich aktiviert!');
-    } else {
-      console.warn('[VoiceChanger] Kein Mikrofon aktiv (DSP-Graph läuft für Demo-Vorhören).');
-    }
 
     if (this.ctx && this.ctx.state !== 'running') {
       await this.ctx.resume().catch(() => {});
     }
 
     this.isActive = true;
+
+    // 2. Attach cached live mic stream immediately OR acquire mic in background/foreground
+    if (canKeepStream && this.stream) {
+      this._attachStreamToInputBus(this.stream, 1.0);
+    } else if (options.nonBlockingMic) {
+      this._acquireMicrophoneInBackground(this.inputDeviceId).catch(() => {});
+    } else {
+      await this._acquireMicrophoneInBackground(this.inputDeviceId);
+    }
 
     // Connect outputs safely
     await this.updateMonitorSink().catch(() => {});
@@ -493,7 +560,7 @@ class StreamPulseVoiceChanger {
       }
     }, 1500);
 
-    return { ok: true, hasMic: Boolean(micStream) };
+    return { ok: true, hasMic: this._hasLiveStream() };
   }
 
   buildAudioGraph() {
@@ -765,7 +832,7 @@ class StreamPulseVoiceChanger {
     if (!this.ctx || !this.discordGain || !this.discordAudio) return;
     const now = this.ctx.currentTime;
     const sink = String(this.outputDeviceId || '').trim();
-    const isVirtual = Boolean(sink && sink !== 'default');
+    const isVirtual = Boolean(sink && sink !== 'default' && this.isValidOutputDevice(sink));
     this.discordGain.gain.setTargetAtTime(isVirtual ? 1.2 : 0, now, 0.05);
 
     if (isVirtual && this.discordDest) {
@@ -783,7 +850,7 @@ class StreamPulseVoiceChanger {
         if (typeof this.discordAudio.setSinkId === 'function') {
           await Promise.race([
             this.discordAudio.setSinkId(sink),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Discord setSinkId timeout')), 1000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Discord setSinkId timeout')), 1200))
           ]).catch((err) => {
             console.warn('[VoiceChanger] Discord setSinkId warning (non-fatal):', err.message);
           });
@@ -810,7 +877,9 @@ class StreamPulseVoiceChanger {
       this.directMonitorGain.gain.setTargetAtTime(isMonEnabled ? 1.0 : 0, now, 0.02);
     }
 
-    let monSink = (this.monitorDeviceId && this.monitorDeviceId !== 'default') ? this.monitorDeviceId : '';
+    let monSink = (this.monitorDeviceId && this.monitorDeviceId !== 'default' && this.isValidOutputDevice(this.monitorDeviceId))
+      ? this.monitorDeviceId
+      : '';
     // LOOP PROTECTION: Never send monitor audio to the Discord virtual cable!
     if (monSink && (monSink === this.outputDeviceId || (window.settings && monSink === window.settings.discordAudioDeviceId))) {
       monSink = '';
@@ -831,7 +900,7 @@ class StreamPulseVoiceChanger {
         if (typeof this.monitorAudio.setSinkId === 'function') {
           await Promise.race([
             this.monitorAudio.setSinkId(monSink),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Monitor setSinkId timeout')), 1000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Monitor setSinkId timeout')), 1200))
           ]).catch(() => {});
         }
       } catch (e) {}
@@ -982,7 +1051,8 @@ class StreamPulseVoiceChanger {
         outputDeviceId: this.outputDeviceId,
         monitorDeviceId: this.monitorDeviceId,
         monitorEnabled: true,
-        monitorVolume: Math.max(90, this.params.monitorVolume || 100)
+        monitorVolume: Math.max(90, this.params.monitorVolume || 100),
+        nonBlockingMic: true
       });
     } else {
       // Ensure monitor is enabled so user hears the demo
@@ -1030,9 +1100,9 @@ class StreamPulseVoiceChanger {
     }
   }
 
-  stop() {
+  stop(releaseMic = false) {
     this.isActive = false;
-    this.cleanupStreamsAndGraph();
+    this.cleanupStreamsAndGraph(!releaseMic);
     if (this.discordAudio) {
       try {
         this.discordAudio.pause();

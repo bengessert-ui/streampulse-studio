@@ -2279,7 +2279,8 @@ async function loadDisplays() {
   } catch (e) {}
 }
 
-async function loadAudioDevices() {
+let _audioDevicesLoadPromise = null;
+async function loadAudioDevices(forceRefresh = false) {
   const mainSel = document.getElementById('audioDeviceSelect');
   const sbMainSel = document.getElementById('soundboardAudioDeviceSelect');
   const settingsSbSel = document.getElementById('settingsSoundboardDeviceSelect');
@@ -2291,20 +2292,26 @@ async function loadAudioDevices() {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
 
-    // Request temporary audio permission once so Chromium/Electron reveals real device names
-    if (!window.__hasRequestedAudioPermission) {
-      try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          stream.getTracks().forEach((t) => t.stop());
-          window.__hasRequestedAudioPermission = true;
-        }
-      } catch (e) {}
+    //NOTE: Do NOT call getUserMedia({ audio: true }) here! Electron already grants
+    // media permissions in main.js, so enumerateDevices() returns full device labels
+    // without opening/closing the microphone driver on startup.
+    let devices = window.__cachedEnumeratedDevices;
+    if (!devices || forceRefresh) {
+      if (!_audioDevicesLoadPromise) {
+        _audioDevicesLoadPromise = navigator.mediaDevices.enumerateDevices().then((d) => {
+          window.__cachedEnumeratedDevices = d;
+          return d;
+        }).finally(() => {
+          _audioDevicesLoadPromise = null;
+        });
+      }
+      devices = await _audioDevicesLoadPromise;
     }
 
-    const devices = await navigator.mediaDevices.enumerateDevices();
     const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
     const audioInputs = devices.filter((d) => d.kind === 'audioinput');
+    window.__validOutputDeviceIds = new Set(audioOutputs.map((d) => d.deviceId));
+    window.__validInputDeviceIds = new Set(audioInputs.map((d) => d.deviceId));
 
     // Auto-heal virtual cable leaks
     const isVirtualDev = (id) => {
@@ -4401,7 +4408,8 @@ function renderVoicePresetsGrid(customList = null) {
               outputDeviceId: outId,
               monitorDeviceId: monId,
               monitorEnabled: true,
-              monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100
+              monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100,
+              nonBlockingMic: true
             });
             window.voiceChanger.applyPreset(p);
             updateVoiceMasterButtonUI(true);
@@ -4587,7 +4595,8 @@ async function initVoiceChangerUI() {
           outputDeviceId: outId,
           monitorDeviceId: monId,
           monitorEnabled: true,
-          monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100
+          monitorVolume: Number(document.getElementById('vcMonitorVolSlider')?.value) || settings.voiceChangerMonitorVolume || 100,
+          nonBlockingMic: true
         });
       }
       if (activeP) {
@@ -6737,7 +6746,7 @@ function bindUIEvents() {
     }
     saveSettingsPatch({ audioDeviceId: val }, true);
   });
-  document.getElementById('refreshAudioBtn').addEventListener('click', loadAudioDevices);
+  document.getElementById('refreshAudioBtn').addEventListener('click', () => loadAudioDevices(true));
   document.getElementById('readUsernameToggle').addEventListener('change', (e) => saveSettingsPatch({ readUsername: e.target.checked }, true));
   document.getElementById('usernameTemplateInput').addEventListener('input', (e) => saveSettingsPatch({ usernameTemplate: e.target.value }));
 
@@ -8155,7 +8164,6 @@ function bindUIEvents() {
   if (btnTestDiscord) {
     btnTestDiscord.addEventListener('click', () => {
       if (window.soundEngine) {
-        window.soundEngine.initContext();
         window.soundEngine.setDiscordRouting(true, settings.discordAudioDeviceId || 'default', (settings.discordVolume ?? 80) / 100);
         window.soundEngine.playSound({ id: 'airhorn', audioSrc: '/sounds/airhorn.mp3' });
       }
@@ -8166,7 +8174,7 @@ function bindUIEvents() {
   const btnRefreshAudio = document.getElementById('btnRefreshAudioDevices');
   if (btnRefreshAudio) {
     btnRefreshAudio.addEventListener('click', async () => {
-      await loadAudioDevices();
+      await loadAudioDevices(true);
       showToast('Audiogeräte aktualisiert!', '#10b981');
     });
   }
