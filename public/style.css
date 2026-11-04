@@ -390,13 +390,6 @@ body.density-relaxed .card {
   outline: none;
   -webkit-app-region: no-drag;
 }
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.16s ease;
-  flex-shrink: 0;
-  outline: none;
-}
 
 .topbar-tab-add-btn:hover {
   background: rgba(145, 70, 255, 0.35);
@@ -404,9 +397,6 @@ body.density-relaxed .card {
   color: #fff;
   transform: scale(1.08);
   box-shadow: 0 0 10px rgba(145, 70, 255, 0.45);
-}
-  transform: scale(1.08);
-  box-shadow: 0 0 10px rgba(145, 70, 255, 0.4);
 }
 
 /* TOPBAR STREAM POPUP BUTTON */
@@ -5732,10 +5722,6 @@ input:checked + .slider:before {
   color: #94a3b8;
   font-style: italic;
   font-weight: 500;
-}
-  background: rgba(255, 255, 255, 0.05);
-  padding: 2px 5px;
-  border-radius: 4px;
 }
 
 .category-card-btn {

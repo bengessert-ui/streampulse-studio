@@ -991,7 +991,7 @@ function populateSettingsUI(s) {
 
   // Persistente UI-Zustände (Kategorien, Sortierung, Ambilight, Dual-Stream, Stream-Mute)
   if (s.categoriesSort) setVal('categoriesSortSelect', s.categoriesSort);
-  if (s.categoriesLayout) setCategoriesLayout(s.categoriesLayout);
+  if (s.categoriesLayout) setCategoriesLayout(s.categoriesLayout, false);
   if (s.followedSortOrder) {
     followedSortOrder = s.followedSortOrder;
     setVal('followedSortSelect', s.followedSortOrder);
@@ -1179,6 +1179,8 @@ function applySidebarWidth(w, save = false) {
 }
 
 // MULTI-CHANNEL TABS & STREAM HELPER
+let lastRenderedJoinedKey = '';
+
 function renderChatTabs(channels, activeTab = 'all') {
   const bar = document.getElementById('chatTabsBar');
   const topbar = document.getElementById('topbarChatTabs');
@@ -1188,6 +1190,30 @@ function renderChatTabs(channels, activeTab = 'all') {
     : (Array.isArray(settings.joinedChannels) && settings.joinedChannels.length > 0
         ? settings.joinedChannels
         : [cleanChannelInput(settings.channel || 'crew_sun79')]);
+
+  const cleanActive = cleanChannelInput(activeTab || settings.activeChatTab || 'all');
+  const joinedKey = chList.map((c) => cleanChannelInput(c)).join('|');
+
+  // Fast path: wenn die Kanalliste unverändert ist, aktualisiere nur die CSS-Klassen
+  const hasBarPills = bar && bar.querySelectorAll('.channel-tab-pill').length === chList.length;
+  const hasTopPills = topbar && topbar.querySelectorAll('.topbar-tab-pill').length === chList.length;
+  if (joinedKey === lastRenderedJoinedKey && hasBarPills && hasTopPills) {
+    if (bar) {
+      bar.querySelectorAll('.channel-tab-pill').forEach((el) => {
+        el.classList.toggle('active', el.dataset.tabChannel === cleanActive);
+      });
+    }
+    if (topbar) {
+      topbar.querySelectorAll('.topbar-tab-pill').forEach((el) => {
+        const isAct = (el.dataset.tabChannel === cleanActive);
+        el.classList.toggle('active', isAct);
+        const svg = el.querySelector('.tab-twitch-icon');
+        if (svg) svg.setAttribute('fill', isAct ? '#ffffff' : '#a855f7');
+      });
+    }
+    return;
+  }
+  lastRenderedJoinedKey = joinedKey;
 
   const checkIsLive = (name) => {
     try {
@@ -1247,14 +1273,6 @@ function renderChatTabs(channels, activeTab = 'all') {
         } else {
           tab.draggable = false;
         }
-      });
-
-      // Immediate rock-solid click handler for switching tabs
-      tab.addEventListener('click', (e) => {
-        if (e.target.closest('.close-tab-x, .tab-nav-btn, .topbar-tab-close-x, .tab-reorder-nav, .tab-drag-grip')) {
-          return;
-        }
-        switchChatTab(clean);
       });
 
       // Reorder buttons (left / right)
@@ -1424,14 +1442,6 @@ function renderChatTabs(channels, activeTab = 'all') {
         } else {
           topTab.draggable = false;
         }
-      });
-
-      // Immediate rock-solid click handler for switching tabs
-      topTab.addEventListener('click', (e) => {
-        if (e.target.closest('.topbar-tab-close-x, .tab-nav-btn, .close-tab-x, .tab-reorder-nav, .tab-drag-grip')) {
-          return;
-        }
-        switchChatTab(clean);
       });
 
       // Reorder buttons (left / right)
@@ -1841,32 +1851,40 @@ function addQuickStreamer(chName) {
 }
 
 function switchChatTab(targetChannel) {
-  settings.activeChatTab = targetChannel;
-  saveSettingsPatch({ activeChatTab: targetChannel }, true);
+  const clean = cleanChannelInput(targetChannel);
+  if (!clean) return;
+
+  const prev = settings.activeChatTab;
+  settings.activeChatTab = clean;
+  if (prev !== clean) {
+    saveSettingsPatch({ activeChatTab: clean }, true);
+  }
 
   document.querySelectorAll('#chatTabsBar .channel-tab-pill').forEach((btn) => {
-    const isActive = btn.dataset.tabChannel === targetChannel;
+    const isActive = btn.dataset.tabChannel === clean;
     btn.classList.toggle('active', isActive);
     if (isActive) {
       try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (e) {}
     }
   });
   document.querySelectorAll('#topbarChatTabs .topbar-tab-pill').forEach((btn) => {
-    const isActive = btn.dataset.tabChannel === targetChannel;
+    const isActive = btn.dataset.tabChannel === clean;
     btn.classList.toggle('active', isActive);
+    const svg = btn.querySelector('.tab-twitch-icon');
+    if (svg) svg.setAttribute('fill', isActive ? '#ffffff' : '#a855f7');
     if (isActive) {
       try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (e) {}
     }
   });
 
-  filterChatMessagesByTab(targetChannel);
+  filterChatMessagesByTab(clean);
 
   // AUTOMATIC STREAM ON TAB SWITCH (Nur ein Player gleichzeitig!):
   const isTwitchLiveTabActive = document.getElementById('tab-twitch-player')?.classList.contains('active');
-  if (targetChannel && targetChannel !== 'all') {
-    currentTwitchPlayerChannel = targetChannel;
+  if (clean && clean !== 'all') {
+    currentTwitchPlayerChannel = clean;
     if (!isTwitchLiveTabActive) {
-      updateInAppStreamState(true, targetChannel, true);
+      updateInAppStreamState(true, clean, true);
       settings.showStreamInApp = true;
     }
   } else {
@@ -1875,13 +1893,13 @@ function switchChatTab(targetChannel) {
     }
   }
 
-  if (targetChannel && typeof loadTwitchPlayerChannel === 'function') {
-    loadTwitchPlayerChannel(targetChannel, false);
+  if (clean && typeof loadTwitchPlayerChannel === 'function') {
+    loadTwitchPlayerChannel(clean, false);
   }
 
   updateChatTabTtsButtonUI();
   updateChatSpeedometerUI();
-  showToast(`Chat-Ansicht: #${targetChannel}`, '#9146ff');
+  showToast(`Chat-Ansicht: #${clean}`, '#9146ff');
 }
 
 function updateChatTabTtsButtonUI() {
@@ -9449,7 +9467,7 @@ async function loadCategories(genre = selectedCategoryGenre, query = '') {
   }
 }
 
-function setCategoriesLayout(layout, persist = true) {
+function setCategoriesLayout(layout, persist = false) {
   const container = document.getElementById('categoriesGridContainer');
   const toggle = document.getElementById('categoriesLayoutToggle');
   if (!container) return;
@@ -9463,7 +9481,7 @@ function setCategoriesLayout(layout, persist = true) {
   try {
     localStorage.setItem('streampulse_categories_layout', layout);
   } catch (e) {}
-  if (persist) {
+  if (persist && settings.categoriesLayout !== layout) {
     settings.categoriesLayout = layout;
     saveSettingsPatch({ categoriesLayout: layout }, true);
   }
@@ -9762,9 +9780,11 @@ function bindV357UIEvents() {
   const catLayoutToggle = document.getElementById('categoriesLayoutToggle');
   if (catLayoutToggle) {
     catLayoutToggle.querySelectorAll('.layout-toggle-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         const layout = btn.dataset.layout || 'grid';
-        setCategoriesLayout(layout);
+        setCategoriesLayout(layout, true);
         playUiCyberSound('click');
       });
     });
