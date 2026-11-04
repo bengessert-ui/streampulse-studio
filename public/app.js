@@ -3220,7 +3220,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.7.4';
+let currentAppVersion = '3.7.6';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
@@ -3254,6 +3254,9 @@ function updateAppVersionUI(ver) {
   if (navInfoSubtext && !navInfoSubtext.dataset.hasUpdate) {
     navInfoSubtext.textContent = vText;
   }
+
+  const navChangelogBadge = document.getElementById('navChangelogBadge');
+  if (navChangelogBadge) navChangelogBadge.textContent = vText;
 }
 
 function setUpdatePipelineStep(stepNum) {
@@ -3392,6 +3395,7 @@ function handleUpdateStatus(status) {
   const infoStatePill = document.getElementById('infoUpdateStatePill');
   const infoFoundBox = document.getElementById('infoUpdateFoundBox');
   const infoUpToDateBox = document.getElementById('infoUpToDateBox');
+  const infoEcho = document.getElementById('infoCurrentVerEcho');
   const infoFoundTitle = document.getElementById('infoFoundVersionTitle');
   const infoFoundDate = document.getElementById('infoFoundVersionDate');
   const infoFoundChangelog = document.getElementById('infoFoundChangelog');
@@ -5015,7 +5019,7 @@ function initAppSettingsUI() {
       btnCheckUpdate.disabled = true;
       btnCheckUpdate.textContent = '⏳ Prüfe Updates...';
       try {
-        await checkAppUpdate(true);
+        await triggerUpdateCheck(true);
       } finally {
         btnCheckUpdate.disabled = false;
         btnCheckUpdate.textContent = '🔍 Jetzt nach Updates suchen';
@@ -5026,8 +5030,7 @@ function initAppSettingsUI() {
   const btnOpenWizard = document.getElementById('btnOpenUpdateWizard');
   if (btnOpenWizard) {
     btnOpenWizard.addEventListener('click', () => {
-      const modal = document.getElementById('appUpdateModal');
-      if (modal) modal.style.display = 'flex';
+      showUpdateModal(null, false);
     });
   }
 

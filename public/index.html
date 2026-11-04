@@ -182,12 +182,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.2</span>
+        <span class="nav-badge-pill" id="navChangelogBadge" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v3.7.6</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.2</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v3.7.6</span>
       </button>
 
       <div class="sidebar-footer">
@@ -2791,7 +2791,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" style="cursor:default;">v3.7.2</span>
+              <span class="v-badge" id="appCurrentVersionBadge" style="cursor:default;">v3.7.6</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -3304,10 +3304,25 @@
         </div>
 
         <div class="changelog-container">
-          <!-- RELEASE v3.7.5 -->
+          <!-- RELEASE v3.7.6 -->
           <div class="changelog-release-card highlight-release">
             <div class="changelog-release-header">
-              <div class="changelog-tag-badge current">v3.7.5 (Aktuell)</div>
+              <div class="changelog-tag-badge current">v3.7.6 (Aktuell)</div>
+              <span class="changelog-date">4. November 2026</span>
+            </div>
+            <h3>⚡ Zero-Freeze Soundboard &amp; Voice Changer Engine, 🎙️ Smart Mic-Capture, 🖱️ Flackerfreie Tabs &amp; 🔄 Update-Prüfung Fix</h3>
+            <ul class="changelog-list">
+              <li>⚡ <strong>Zero-Freeze Audio-Architektur:</strong> Komplette Entkopplung von MP3-Soundboard-Wiedergabe und WebAudio-DSP. Kein Einfrieren mehr auf Systemen mit vielen virtuellen Audiokabeln (Voicemeeter, VB-Cable, FxSound, Steam/Oculus).</li>
+              <li>🎙️ <strong>Voice Changer &amp; Sofort-Demo:</strong> 1-Klick Stimm-Vorschau ohne Warten auf Mikrofon-Treiber, intelligentes Mikrofon-Stream-Caching (~5 ms Stimmwechsel) und automatische Filterung nicht verbundener Geräte-IDs.</li>
+              <li>🖱️ <strong>Flackerfreie Tabs &amp; Drag-Grip:</strong> Konstante Rahmen-Geometrie ohne Layout-Shift beim Hovern und direkte 1-Klick-Umschaltung auf allen Kanal-Tabs.</li>
+              <li>🔄 <strong>Update-Assistent Fix:</strong> Fehlerfreie Live-Prüfung (<code>infoEcho</code>-Fix) im Info-Tab, Update-Fenster und in den Einstellungen.</li>
+            </ul>
+          </div>
+
+          <!-- RELEASE v3.7.5 -->
+          <div class="changelog-release-card">
+            <div class="changelog-release-header">
+              <div class="changelog-tag-badge">v3.7.5</div>
               <span class="changelog-date">3. November 2026</span>
             </div>
             <h3>🖱️ 1-Klick Tab-Wechsel &amp; Drag-Grip, 💬 Chat-Ringbuffer (kein Verschwinden), 🔊 Soundboard MP3-Transport &amp; 🎙️ Voice Changer</h3>
@@ -3746,7 +3761,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.2</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v3.7.6</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Streamer, Neural Chat-TTS, 100.000+ Online-Soundboard &amp; Live-Regie.</p>
               <div class="info-tags-row">
@@ -3842,7 +3857,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.2</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">3.7.6</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -3877,10 +3892,25 @@
         <div class="card" style="margin-top: 16px;">
           <h3>📜 Versionen &amp; Update-Verlauf</h3>
           <div class="changelog-list">
-            <!-- RELEASE v3.7.5 -->
+            <!-- RELEASE v3.7.6 -->
             <div class="changelog-item latest">
               <div class="changelog-header">
-                <div class="changelog-tag-badge current">v3.7.5 (Aktuell)</div>
+                <div class="changelog-tag-badge current">v3.7.6 (Aktuell)</div>
+                <div class="changelog-date">4. November 2026</div>
+              </div>
+              <h4>⚡ Zero-Freeze Soundboard &amp; Voice Changer Engine, 🎙️ Smart Mic-Capture, 🖱️ Flackerfreie Tabs &amp; 🔄 Update-Check Fix</h4>
+              <ul class="changelog-points">
+                <li><strong>⚡ Zero-Freeze Soundboard:</strong> Sofortige MP3-Wiedergabe (~2 ms) ohne WebAudio-Blockade auf Multi-Treiber-Systemen (Voicemeeter, VB-Cable, FxSound).</li>
+                <li><strong>🎙️ Voice Changer &amp; Sofort-Demo:</strong> Gemeinsamer <code>AudioContext</code>, 1-Klick Demo ohne Mikrofon-Blockade und gecachter Mikrofon-Stream für verzögerungsfreien Stimmwechsel.</li>
+                <li><strong>🖱️ Flackerfreie Tabs:</strong> Stabilisierte Tab-Rahmen beim Hovern und sofortiger 1-Klick-Wechsel.</li>
+                <li><strong>🔄 Update-Assistent Fix:</strong> Behobener <code>infoEcho</code>-Referenzfehler bei der Update-Prüfung.</li>
+              </ul>
+            </div>
+
+            <!-- RELEASE v3.7.5 -->
+            <div class="changelog-item">
+              <div class="changelog-header">
+                <div class="changelog-tag-badge">v3.7.5</div>
                 <div class="changelog-date">3. November 2026</div>
               </div>
               <h4>🖱️ 1-Klick Tab-Wechsel &amp; Drag-Grip, 💬 Chat-Ringbuffer (kein Verschwinden mehr), 🔊 Soundboard MP3-Fix &amp; 🎙️ Voice Changer Routing</h4>
@@ -4387,9 +4417,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.2</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v3.7.6</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.2</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v3.7.6</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>
