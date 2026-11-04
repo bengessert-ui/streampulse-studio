@@ -3220,7 +3220,7 @@ async function performCategorySearch(query) {
 // ==========================================================================
 // IN-APP AUTO-UPDATE SYSTEM & VERSION DYNAMICS
 // ==========================================================================
-let currentAppVersion = '3.7.6';
+let currentAppVersion = '3.7.7';
 let currentAvailableUpdate = null;
 let downloadedUpdateFilePath = null;
 let autoInstallAfterDownload = true;
