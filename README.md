@@ -1,77 +1,154 @@
-# 🎮 Twitch Chat TTS & Übersetzer (Streamer Edition)
+<div align="center">
+  <img src="public/icon.svg" alt="StreamPulse Studio Logo" width="96" height="96" />
 
-Ein leistungsstarkes, modernes Windows-Programm für Twitch-Streamer und Chat-Leser mit:
-- 🔊 **Echtzeit-Text-to-Speech (TTS)** mit ultra-natürlichen Microsoft Edge KI-Stimmen (Katja, Conrad, Killian, Amala, Florian, etc.).
-- 🌐 **Automatische Übersetzung ins Deutsche** (erkennt z.B. englische Chat-Nachrichten und übersetzt sie blitzschnell ins Deutsche – sowohl zum Vorlesen als auch im Chat-Fenster).
-- 🎧 **Frei wählbare Audio-Ausgänge** (z.B. dein Gaming-Headset, damit nur du es hörst, oder ein *Virtual Audio Cable / Voicemeeter* für OBS).
-- 🖥️ **Einstellbares Chat-Fenster / On-Screen Overlay** (Frei platzierbar, Always-on-Top, transparente Glass-Optik, einstellbare Schriftgröße & OBS Browser-Source Support).
-- 🛡️ **Spam- und Bot-Schutz** (ignoriert Befehle wie `!points`, `!lurk` und schaltet Bots wie Nightbot stumm; einstellbare Maximallänge).
+  <h1>StreamPulse Studio</h1>
+  <p>
+    <strong>All-in-One Windows Desktop-Suite für Twitch, Discord &amp; Ome.tv</strong><br />
+    Neural Chat-TTS &amp; Echtzeit-Übersetzer · Pro Soundboard &amp; YouTube-Deck · Live Voice Changer &amp; KI-Stimmen · 3D Face-AR (478 Punkte) · Multi-Cam Discord Split-Cam mit Anti-Echo · OBS Regie &amp; Lite-Modus
+  </p>
 
----
+  <p>
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest">
+      <img src="https://img.shields.io/github/v/release/bengessert-ui/streampulse-studio?style=for-the-badge&color=9146ff&label=Download" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078d4?style=for-the-badge&logo=windows" alt="Windows 10 / 11" />
+    <img src="https://img.shields.io/badge/Electron-45-47848f?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 45" />
+    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
+  </p>
 
-## 🚀 Schnellstart
-
-Das Programm liegt im Ordner:
-`C:\Users\benge\.gemini\antigravity\scratch\twitch-tts-reader`
-
-### Starten mit einem Klick:
-1. Mache einen Doppelklick auf die Datei **`Start-TwitchTTS.bat`**
-   - Dies startet die native Desktop-App.
-2. Alternativ: Doppelklick auf **`Start-Browser-Mode.bat`** (öffnet die App direkt im schlanken Microsoft Edge App-Fenster).
-
----
-
-## 🎯 Funktionen & Bedienung
-
-### 1. Twitch-Kanal verbinden
-- Gib in das Eingabefeld oben einfach den Namen des Twitch-Kanals ein (z.B. deinen eigenen Kanal oder einen anderen Streamer).
-- Klicke auf **Verbinden**.
-- *Hinweis:* Du brauchst **keinen** Login oder Twitch-API-Schlüssel – das Tool liest den öffentlichen Chat direkt und anonym.
-
-### 2. Audio-Ausgang wählen (z.B. Headset oder Virtual Cable)
-- Im Dashboard findest du das Feld **Audio-Ausgang (Gerät)**.
-- Wähle aus dem Dropdown-Menü genau das Gerät aus, über das die Stimme ausgegeben werden soll:
-  - **Headset / Kopfhörer:** Nur du hörst das Vorlesen beim Zocken.
-  - **CABLE Input / Voicemeeter / Line:** Für getrenntes Audio-Routing in OBS Studio.
-  - **Standard-Audiogerät:** Normaler Windows-Sound.
-- Klicke auf **🔊 Sound testen**, um die Ausgabe sofort auf dem gewählten Gerät zu überprüfen.
-
-### 3. Automatische Übersetzung nach Deutsch
-- **Aktiviert:** Erkennt fremdsprachige Nachrichten (z.B. Englisch) automatisch.
-- **TTS-Modus:** Du kannst wählen, ob das englische Original oder die deutsche Übersetzung vorgelesen werden soll.
-- **Anzeige:** Im Chat-Fenster und im Overlay wird das Original zusammen mit der deutschen Übersetzung angezeigt.
-
-### 4. Text-To-Speech (Stimmen & Feineinstellung)
-- **Stimmenauswahl:** Wähle zwischen den besten natürlichen Stimmen:
-  - *Katja (Weiblich - Deutsch)*
-  - *Conrad (Männlich - Deutsch)*
-  - *Killian (Männlich - Deutsch)*
-  - *Amala (Weiblich - Deutsch)*
-  - *Florian (Männlich - Multilingual)*
-  - *Seraphina (Weiblich - Multilingual)*
-- **Regler:**
-  - Lautstärke (0% bis 100%)
-  - Sprechgeschwindigkeit (-30% bis +60%)
-- **Filter:**
-  - *Chatter-Name vorlesen:* z.B. *"Max sagt: Hallo"*
-  - *Befehle ignorieren:* Überspringt Nachrichten mit `!`, `/`, `.`
-  - *Bots stummschalten:* Filtert Nightbot, StreamElements, Streamlabs etc.
-  - *Max-Länge:* Schneidet ellenlange Chat-Texte ab, um Vorlese-Spam zu verhindern.
-- **Warteschlange:**
-  - Bei schnellem Chat werden Nachrichten geordnet nacheinander vorgelesen.
-  - Du hast jederzeit Buttons zum **Überspringen** oder **Leeren** der Queue.
-
-### 5. Chat-Fenster & OBS Overlay
-- **Separates Overlay-Fenster:**
-  - Klicke auf **🖥️ Overlay-Fenster öffnen**.
-  - Ein rahmenloses, schwebendes Fenster öffnet sich, das du frei auf deinem Bildschirm oder zweiten Monitor platzieren kannst.
-- **OBS Studio Einbindung:**
-  - Füge in OBS eine neue **Browser-Quelle** hinzu.
-  - URL: `http://localhost:3333/overlay.html`
-  - Breite: `400` / Höhe: `600`
-  - Fertig! Der Chat erscheint transparent mit Animationen in deinem Stream.
+  <p>
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest"><strong>⬇️ Setup-Installer &amp; Portable herunterladen</strong></a>
+    &nbsp;•&nbsp;
+    <a href="#-screenshots">📸 Screenshots</a>
+    &nbsp;•&nbsp;
+    <a href="#-features">✨ Features</a>
+    &nbsp;•&nbsp;
+    <a href="#-installation--schnellstart">🚀 Schnellstart</a>
+  </p>
+</div>
 
 ---
 
-## 🧪 Sofort-Test ohne Live-Chat
-Klicke im Dashboard einfach auf den Button **💬 Test-Nachricht senden**. Das Programm generiert sofort eine simulierte englische oder deutsche Nachricht, übersetzt sie, zeigt sie im Overlay an und liest sie über das ausgewählte Audiogerät vor.
+## ✨ Was ist StreamPulse Studio?
+
+**StreamPulse Studio** bündelt alle modernen Audio-, Video-, Chat- und Fun-Tools für **Streamer**, **Moderatoren**, **Zuschauer** und **Ome.tv / Discord Sessions** in einer einzigen, aufgeräumten Windows-App mit **klar getrennter 2-Welten-Architektur**:
+
+- 👀 **Schauen:** Fremde Twitch-Streams schauen, Chats live übersetzen & vorlesen lassen, Pop-out Mod-Fenster nutzen und eigene Sounds/Stimmen abspielen — ohne jemals deinen eigenen Stream zu beeinflussen.
+- 🔴 **Streamen:** Fix auf deinen eigenen Twitch-Kanal verknüpft — OBS Studio Live-Regie, Browser-Source Overlays, On-Screen Popups, Chat-Bot, Aktivitäten-Feed & Moderations-Dashboard.
+- 🌐 **Apps Hub (Ome.tv & Web-Apps):** Direktes Ome.tv Live-Cockpit mit 1-Klick-Filtern, Stimmen, Soundboard-Pads & **Multi-Cam Discord Split-Cam** (bis zu 3 Discord-Partner gleichzeitig + Echtzeit-Anti-Echo).
+- ⚡ **StreamPulse Lite Modus:** Ultrakompakter 1-Klick-Modus für reines Chat-Übersetzen, getrenntes Vorlesen + Nachrichtenton und transparente On-Screen-Popups.
+
+---
+
+## 📸 Screenshots
+
+### 👥 Apps Hub: Ome.tv Live-Cockpit & Multi-Cam Discord Split-Cam (1–3 Partner + Echtzeit Anti-Echo)
+<p align="center">
+  <img src="docs/screenshots/01-apps-splitcam.png" alt="Ome.tv & Multi-Cam Discord Split-Cam" width="100%" />
+</p>
+
+### 🎛️ Pro Soundboard, YouTube-Deck & 100.000+ Online-Sounds
+<p align="center">
+  <img src="docs/screenshots/02-soundboard-pro.png" alt="Pro Soundboard & YouTube-Deck" width="100%" />
+</p>
+
+### 🎙️ Echtzeit Voice Changer Studio (70+ Presets & Lokale KI-Stimmen)
+<p align="center">
+  <img src="docs/screenshots/03-voice-changer.png" alt="Echtzeit Voice Changer Studio" width="100%" />
+</p>
+
+### 🎭 3D Face-AR & Snapchat-Style Filter Studio (478 Punkte GPU-Tracking)
+<p align="center">
+  <img src="docs/screenshots/04-face-filter-studio.png" alt="3D Face-AR & Filter Studio" width="100%" />
+</p>
+
+### 🔊 Neural Chat-TTS, Live-Übersetzer & StreamPulse Lite Modus
+<table>
+  <tr>
+    <td width="56%">
+      <img src="docs/screenshots/06-tts-dashboard.png" alt="Neural Chat-TTS & Live-Übersetzer" width="100%" />
+      <p align="center"><sub><strong>Studio TTS &amp; Übersetzer:</strong> Getrennte Profile für geschaute Kanäle &amp; eigenen Stream</sub></p>
+    </td>
+    <td width="44%">
+      <img src="docs/screenshots/05-lite-mode.png" alt="StreamPulse Lite Modus" width="100%" />
+      <p align="center"><sub><strong>StreamPulse Lite:</strong> Kompakter Chat-Übersetzer mit getrenntem TTS &amp; Hinweiston</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Features im Überblick
+
+| Bereich | Highlights |
+| :--- | :--- |
+| **🔊 Neural TTS & Live-Übersetzer** | Microsoft Edge Neural Stimmen (Katja, Conrad, Florian, Amala u. v. m.), automatische Spracherkennung & Echtzeit-Übersetzung ins Deutsche, echte Twitch/7TV/BTTV/FFZ-Emotes (nie falsch übersetzt oder als Text vorgelesen), getrennte Audio-Ausgänge für Headset & OBS/VoiceMeeter |
+| **🎛️ Pro Soundboard & YouTube** | 75+ integrierte Meme-, Gaming-, Anime- & Twitch-Sounds, **100.000+ Online-Sounds**, eigener **YouTube-Clip-Cutter**, Direkt-Aufnahme, Drag-&-Drop-Upload, Hotkeys, Chat-Trigger (`!airhorn`), FX-Speed/Pitch & doppeltonfreies Discord-/VoiceMeeter-Routing |
+| **🎙️ Echtzeit Voice Changer & KI** | 70+ sofort spielbare DSP-Stimmen (Gaming, Studio, Monster, Sci-Fi, Anime, Meme), Custom-FX-Labor (Pitch, Formant, Robot, Hall, Echo, 3-Band-EQ), automatisches **VoiceMeeter Banana B1-Routing** sowie optional installierbare lokale GPU/CPU KI-Stimmen |
+| **🎭 3D Face-AR Studio (478 Punkte)** | 104 interaktive WebGL2 3D-UV-Masken, Snapchat-Style GPU-Verzerrungen & AR-Props mit MediaPipe 478-Punkt-Tracking (Mund, Lächeln, Blinzeln, Brauen & Stimme), 1-Klick Bokeh-Hintergrund-Blur, Live-Reaktionen (Feuer, Laser, Regenbogen, Geldregen) & OBS Virtual Camera Integration |
+| **👥 Multi-Cam Discord Split-Cam** | Zeige **dich + 1, 2 oder 3 Discord-Partner** gleichzeitig im Split-Screen in Ome.tv (`50/50`, `Trio Hero`, `3 Spalten`, `2×2 Quad-Grid`), 1-Klick **„Cams automatisch erkennen“** (160×90 Kachel-Scanner), Standard/Popout-Modus & **Echtzeit Far-End Anti-Echo (-32 dB mit 12 ms Lookahead)** + **Doppelton-Schutz (-18 dB)** |
+| **🔴 Streamer-Regie, Mod & OBS** | OBS WebSocket Live-Steuerung, transparente Browser-Source Overlays (`http://127.0.0.1:3333/overlay.html`), On-Screen Popups ohne Windows-Tray-Blockade, Chat-Bot (`!commands`, Timer, Rollen-Filter), Twitch-Moderation & Pop-out Mod-Fenster |
+| **⚡ StreamPulse Lite & Gast-Modus** | Ohne Twitch-Login sofort nutzbar (Gast-Modus), 1-Klick-Wechsel in den aufgeräumten **Lite-Modus** mit getrennt wählbarem Ausgabegerät für Vorlesen & 12 Nachrichtentöne, konfigurierbarer Anzeigedauer und voller Transparenz |
+
+---
+
+## ⬇️ Installation & Schnellstart
+
+### Option 1: Windows Installer / Portable (Empfohlen)
+1. Lade die neueste Version auf der **[Releases-Seite](https://github.com/bengessert-ui/streampulse-studio/releases/latest)** herunter:
+   - **`StreamPulse-Studio-Setup-x.x.x.exe`** — 1-Klick Windows Installer (ohne Admin-Rechte, inkl. automatischer Updates)
+   - **`StreamPulse-Studio-Portable.exe`** — direkt ohne Installation startbar
+2. Starte **StreamPulse Studio**, wähle im oberen Tab einen Twitch-Kanal oder öffne direkt **Soundboard / Voice / Face / Apps**.
+
+### Option 2: Aus dem Quellcode starten (Entwickler)
+Voraussetzung: **Node.js 20+** auf Windows 10/11.
+
+```bash
+git clone https://github.com/bengessert-ui/streampulse-studio.git
+cd streampulse-studio
+npm install
+npm start
+```
+
+### Tests & Release-Build
+```bash
+# Alle Unit-Tests ausführen (108+ Tests)
+npm test
+
+# Windows Installer (NSIS) & Portable bauen
+npm run build:all
+
+# Gebautes Release-Paket verifizieren
+node scripts/verify-release.js
+```
+
+---
+
+## 🗂️ Projektstruktur
+
+```text
+streampulse-studio/
+├── src/
+│   ├── main.js                   # Electron Main-Prozess, Fenster, Tray, DisplayMedia & IPC
+│   ├── server.js                 # Lokaler Express + WebSocket-Server (Port 3333)
+│   ├── apps-webview-preload.js   # Ome.tv Compositor, Multi-Cam Split-Cam & Anti-Echo DSP
+│   ├── twitch-client.js          # Twitch Chat, Moderation & Multi-Channel-Client
+│   ├── emotes-manager.js         # Twitch, 7TV, BTTV & FFZ Emote-Schutz für Übersetzer/TTS
+│   ├── translator.js             # Echtzeit-Spracherkennung & Übersetzung
+│   ├── soundboard-manager.js     # Soundboard-Katalog, Uploads & Online-Suche
+│   ├── voice-changer-library.js  # 70+ Voice-Changer-Presets
+│   ├── voicemeeter-manager.js    # Sicheres VoiceMeeter B1-Routing & Auto-Rollback
+│   ├── obs-manager.js            # OBS Studio WebSocket-Integration
+│   ├── update-manager.js         # GitHub Release Auto-Updater (mit Redirect-Support)
+│   └── lite-controller.js        # StreamPulse Lite Modus Controller
+├── public/                       # Modern Studio UI, Lite UI, Overlays, Popups & WebGL2 Engines
+├── docs/screenshots/             # App-Screenshots für diese README
+├── scripts/                      # Automatisierte Unit- & Electron-UI-Test-Suites
+└── build/                        # Installer-Icons & NSIS-Konfiguration
+```
+
+---
+
+<div align="center">
+  <sub>Entwickelt für Creator, Streamer & Community-Sessions · <strong>StreamPulse Studio</strong></sub>
+</div>

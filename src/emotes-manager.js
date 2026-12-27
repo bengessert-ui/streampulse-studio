@@ -162,61 +162,160 @@ class EmotesManager {
     return result;
   }
 
-  parseTextToHtml(rawText, channel = '', twitchEmotes = null) {
-    if (!rawText) return '';
+  extractEmotes(rawText, channel = '', twitchEmotes = null, includeThirdParty = true) {
+    const str = String(rawText || '');
+    if (!str) {
+      return { textForTranslate: '', textWithoutEmotes: '', emoteMap: {}, emotes: [], hasEmotes: false, isOnlyEmotes: false };
+    }
 
-    // If Twitch native emotes exist in tmi tags
-    // e.g. { "25": ["0-4"], "1902": ["6-10"] }
-    const twitchEmoteRanges = [];
+    const spans = [];
     if (twitchEmotes && typeof twitchEmotes === 'object') {
       for (const [id, ranges] of Object.entries(twitchEmotes)) {
-        if (Array.isArray(ranges)) {
-          for (const r of ranges) {
-            const [startStr, endStr] = r.split('-');
-            const start = parseInt(startStr, 10);
-            const end = parseInt(endStr, 10);
-            if (!isNaN(start) && !isNaN(end)) {
-              twitchEmoteRanges.push({
-                start,
-                end: end + 1,
-                id,
-                url: `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`
-              });
-            }
+        if (!Array.isArray(ranges)) continue;
+        const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '');
+        if (!safeId) continue;
+        const url = `https://static-cdn.jtvnw.net/emoticons/v2/${safeId}/default/dark/2.0`;
+        for (const r of ranges) {
+          const [startStr, endStr] = String(r).split('-');
+          const start = parseInt(startStr, 10);
+          const end = parseInt(endStr, 10);
+          if (!isNaN(start) && !isNaN(end) && start >= 0 && end >= start && end < str.length) {
+            spans.push({ start, end: end + 1, code: str.slice(start, end + 1), url, provider: 'Twitch' });
           }
         }
       }
     }
 
-    // Sort ranges descending so replacements don't offset index
-    twitchEmoteRanges.sort((a, b) => b.start - a.start);
-
-    let html = rawText;
-    for (const em of twitchEmoteRanges) {
-      const code = rawText.slice(em.start, em.end);
-      const img = `<img class="chat-emote" src="${em.url}" alt="${code}" title="${code}" loading="lazy">`;
-      html = html.slice(0, em.start) + img + html.slice(em.end);
+    // Sort ascending & deduplicate overlapping spans
+    spans.sort((a, b) => a.start - b.start);
+    const cleanSpans = [];
+    for (const sp of spans) {
+      if (!cleanSpans.length || sp.start >= cleanSpans[cleanSpans.length - 1].end) {
+        cleanSpans.push(sp);
+      }
     }
 
-    // Now parse words for 7TV, BTTV, FFZ
-    const tokens = html.split(/(\s+|<[^>]+>)/);
-    const parsedTokens = tokens.map((t) => {
-      if (!t || t.startsWith('<') || /^\s+$/.test(t)) return t;
-      const emote = this.getEmote(t, channel);
-      if (emote) {
-        return `<img class="chat-emote" src="${emote.url}" alt="${t}" title="${t} (${emote.provider})" loading="lazy">`;
-      }
-      return escapeHtml(t);
-    });
+    // Build chunks of plain text + emote spans, then scan plain chunks for 7TV/BTTV/FFZ if enabled
+    const parts = [];
+    let cursor = 0;
+    for (const sp of cleanSpans) {
+      if (sp.start > cursor) parts.push({ type: 'text', value: str.slice(cursor, sp.start) });
+      parts.push({ type: 'emote', code: sp.code, url: sp.url, provider: sp.provider });
+      cursor = sp.end;
+    }
+    if (cursor < str.length) parts.push({ type: 'text', value: str.slice(cursor) });
 
-    return parsedTokens.join('');
+    const finalParts = [];
+    for (const p of parts) {
+      if (p.type === 'emote' || !includeThirdParty) {
+        finalParts.push(p);
+        continue;
+      }
+      const words = p.value.split(/(\s+)/);
+      for (const w of words) {
+        if (!w) continue;
+        if (/^\s+$/.test(w)) {
+          finalParts.push({ type: 'text', value: w });
+          continue;
+        }
+        const em = this.getEmote(w, channel);
+        if (em && em.url) {
+          finalParts.push({ type: 'emote', code: w, url: em.url, provider: em.provider || 'Emote' });
+        } else {
+          finalParts.push({ type: 'text', value: w });
+        }
+      }
+    }
+
+    const emoteMap = {};
+    const seenCodes = new Map();
+    let idx = 0;
+    let hasEmotes = false;
+    let hasNonEmptyText = false;
+    const forTranslate = [];
+    const withoutEmotes = [];
+
+    for (const p of finalParts) {
+      if (p.type === 'emote') {
+        hasEmotes = true;
+        const token = `EMOTE${idx++}X`;
+        emoteMap[token] = { code: p.code, url: p.url, provider: p.provider };
+        if (!seenCodes.has(p.code)) seenCodes.set(p.code, { code: p.code, url: p.url, provider: p.provider });
+        forTranslate.push(token);
+      } else {
+        if (p.value.trim().length > 0) hasNonEmptyText = true;
+        forTranslate.push(p.value);
+        withoutEmotes.push(p.value);
+      }
+    }
+
+    return {
+      textForTranslate: hasEmotes ? forTranslate.join('') : str,
+      textWithoutEmotes: withoutEmotes.join('').replace(/\s{2,}/g, ' ').trim(),
+      emoteMap,
+      emotes: Array.from(seenCodes.values()),
+      hasEmotes,
+      isOnlyEmotes: hasEmotes && !hasNonEmptyText
+    };
   }
 
-  isOnlyEmotes(text, channel = '') {
+  restoreEmotes(text, emoteMap = {}) {
+    const str = String(text || '');
+    const keys = Object.keys(emoteMap || {});
+    if (!keys.length) {
+      return {
+        plainText: str,
+        html: escapeHtml(str),
+        spokenText: str.trim()
+      };
+    }
+
+    // Match placeholder tokens case-insensitively (some translators change casing like "emote0x")
+    const re = /\b(EMOTE\d+X)\b/gi;
+    let plainText = '';
+    let html = '';
+    let spoken = '';
+    let last = 0;
+    let match;
+    while ((match = re.exec(str)) !== null) {
+      const before = str.slice(last, match.index);
+      plainText += before;
+      html += escapeHtml(before);
+      spoken += before;
+      const key = match[1].toUpperCase();
+      const em = emoteMap[key];
+      if (em) {
+        plainText += em.code;
+        html += `<img class="chat-emote" src="${escapeHtml(em.url)}" alt="${escapeHtml(em.code)}" title="${escapeHtml(em.code)}" loading="lazy">`;
+      } else {
+        plainText += match[0];
+        html += escapeHtml(match[0]);
+        spoken += match[0];
+      }
+      last = match.index + match[0].length;
+    }
+    const tail = str.slice(last);
+    plainText += tail;
+    html += escapeHtml(tail);
+    spoken += tail;
+
+    return {
+      plainText,
+      html,
+      spokenText: spoken.replace(/\s{2,}/g, ' ').trim()
+    };
+  }
+
+  parseTextToHtml(rawText, channel = '', twitchEmotes = null, includeThirdParty = true) {
+    if (!rawText) return '';
+    const info = this.extractEmotes(rawText, channel, twitchEmotes, includeThirdParty);
+    if (!info.hasEmotes) return escapeHtml(rawText);
+    return this.restoreEmotes(info.textForTranslate, info.emoteMap).html;
+  }
+
+  isOnlyEmotes(text, channel = '', twitchEmotes = null) {
     if (!text) return false;
-    const words = text.trim().split(/\s+/);
-    if (words.length === 0) return false;
-    return words.every((w) => Boolean(this.getEmote(w, channel)));
+    return this.extractEmotes(text, channel, twitchEmotes, true).isOnlyEmotes;
   }
 }
 

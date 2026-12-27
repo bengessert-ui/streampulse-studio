@@ -43,6 +43,8 @@ class TwitchManager extends EventEmitter {
     this.client = null;
     this.activeClients = new Set();
     this.connectSeq = 0;
+    this.messageEpoch = 0;
+    this.deletedMessageIds = new Set();
     this.seenMessageIds = new Set();
     this.recentMessageSignatures = new Map();
     this.currentChannel = null;
@@ -53,6 +55,7 @@ class TwitchManager extends EventEmitter {
     this.isAuthenticated = false;
     this.authInfo = null;
     this.userModState = { isBroadcaster: false, isMod: false, isVip: false };
+    this.channelModStates = new Map(); // channel -> { isBroadcaster, isMod, isVip }
     this.userCooldowns = new Map();
     this.userIdCache = new Map();
     this.devicePollTimer = null;
@@ -87,6 +90,7 @@ class TwitchManager extends EventEmitter {
    * wenn man im Programm mit Twitch angemeldet ist (und optional live ist).
    */
   async emitOwnChannelActivity(eventObj) {
+    if (settingsManager.get().liteMode) return;
     if (!eventObj) return;
     if (eventObj.isTest) {
       this.emit('activity', eventObj);
@@ -127,6 +131,8 @@ class TwitchManager extends EventEmitter {
       authDisplayName: this.authInfo ? this.authInfo.displayName : (settings.authDisplayName || settings.authUsername || ''),
       authAvatarUrl: this.authInfo ? this.authInfo.avatarUrl : (settings.authAvatarUrl || ''),
       authUserId: this.authInfo ? this.authInfo.userId : (settings.authUserId || ''),
+      gameName: this.lastStreamGame || '',
+      streamTitle: this.lastStreamTitle || '',
       authBroadcasterType: this.authInfo ? this.authInfo.broadcasterType : (settings.authBroadcasterType || ''),
       authDescription: this.authInfo ? this.authInfo.description : (settings.authDescription || ''),
       authViewCount: this.authInfo ? this.authInfo.viewCount : (settings.authViewCount || 0),
@@ -513,7 +519,7 @@ class TwitchManager extends EventEmitter {
           if (cleanChan === this.currentChannel.toLowerCase()) {
             this.currentRoomId = state['room-id'];
           }
-          emotesManager.loadChannelEmotes(cleanChan, state['room-id']).catch(() => {});
+          if (!settingsManager.get().liteMode) emotesManager.loadChannelEmotes(cleanChan, state['room-id']).catch(() => {});
           this.emit('status', this.getStatus());
         }
       });
@@ -521,10 +527,15 @@ class TwitchManager extends EventEmitter {
       client.on('userstate', (channel, state) => {
         if (this.client !== client) return;
         if (state) {
+          const chName = extractChannelName(channel || cleanChannel);
           const isMod = Boolean(state.mod) || (state.badges && Boolean(state.badges.broadcaster || state.badges.moderator));
-          const isBroad = (state.badges && Boolean(state.badges.broadcaster)) || (loginName && loginName.toLowerCase() === cleanChannel.toLowerCase());
+          const isBroad = (state.badges && Boolean(state.badges.broadcaster)) || (loginName && chName && loginName.toLowerCase() === chName);
           const isVip = state.badges && Boolean(state.badges.vip);
-          this.userModState = { isBroadcaster: isBroad, isMod: isMod || isBroad, isVip: Boolean(isVip) };
+          const chState = { isBroadcaster: isBroad, isMod: isMod || isBroad, isVip: Boolean(isVip) };
+          if (chName) this.channelModStates.set(chName, chState);
+          if (!chName || chName === extractChannelName(this.currentChannel || cleanChannel)) {
+            this.userModState = chState;
+          }
           this.emit('status', this.getStatus());
         }
       });
@@ -545,11 +556,16 @@ class TwitchManager extends EventEmitter {
       client.on('messagedeleted', (channel, username, deletedMessage, userstate) => {
         if (this.client !== client) return;
         const targetId = userstate && userstate['target-msg-id'];
+        if (targetId) {
+          this.deletedMessageIds.add(targetId);
+          if (this.deletedMessageIds.size > 2000) this.deletedMessageIds.delete(this.deletedMessageIds.values().next().value);
+        }
         this.emit('messageDeleted', { id: targetId, messageId: targetId, username });
       });
 
       client.on('clearchat', () => {
         if (this.client !== client) return;
+        this.messageEpoch++;
         this.emit('chatCleared', { channel: cleanChannel });
       });
 
@@ -720,7 +736,12 @@ class TwitchManager extends EventEmitter {
   }
 
   async handleIncomingMessage(channel, tags, rawText, isSelf = false) {
+    const arrivalSeq = this.connectSeq;
+    const arrivalEpoch = this.messageEpoch;
+    const arrivalMode = Boolean(settingsManager.get().liteMode);
+    const arrivalTime = new Date().toISOString();
     const cleanChan = (channel || '').replace(/^#/, '').toLowerCase();
+    if (arrivalMode && cleanChan !== settingsManager.get().channel) return null;
     const username = (tags && (tags['display-name'] || tags.username)) || 'Zuschauer';
     const lowerUser = ((tags && tags.username) || username).toLowerCase();
 
@@ -768,48 +789,81 @@ class TwitchManager extends EventEmitter {
       if (tags.badges.moderator) { badges.push('MOD'); isMod = true; }
       if (tags.badges.vip) { badges.push('VIP'); isVip = true; }
       if (tags.badges.subscriber || tags.badges.founder) { badges.push('SUB'); isSub = true; }
+      if (tags.badges.premium) { badges.push('PRIME'); }
+      if (tags.badges.turbo) { badges.push('TURBO'); }
     }
     if (tags.mod && !badges.includes('MOD')) {
       badges.push('MOD');
       isMod = true;
     }
 
+    const escapePlain = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    let emoteInfo = { textForTranslate: rawText, textWithoutEmotes: rawText, emoteMap: {}, emotes: [], hasEmotes: false, isOnlyEmotes: false };
+    try {
+      if (typeof emotesManager.extractEmotes === 'function') {
+        // In Lite mode (arrivalMode=true), use ONLY native Twitch tags.emotes (0 extra network calls!), in Studio also 7TV/BTTV/FFZ!
+        emoteInfo = emotesManager.extractEmotes(rawText, cleanChan, tags.emotes, !arrivalMode);
+      }
+    } catch (_) {}
+
     let translatedText = rawText;
     let isTranslated = false;
     let sourceLang = 'de';
     const targetLang = settings.targetLanguage || 'de';
 
-    if (settings.translateEnabled !== false) {
+    let translatedWithTokens = emoteInfo.textForTranslate;
+    if (settings.translateEnabled !== false && !emoteInfo.isOnlyEmotes) {
       try {
-        const translation = await translateToGerman(rawText, targetLang);
+        const translation = await translateToGerman(emoteInfo.textForTranslate, targetLang, { detectRemotely: arrivalMode });
         sourceLang = translation.sourceLang || 'de';
         isTranslated = Boolean(translation.isTranslated && sourceLang !== 'de');
         // If German or translation not triggered, preserve rawText 100%
-        translatedText = isTranslated ? (translation.translated || rawText) : rawText;
+        translatedWithTokens = isTranslated ? (translation.translated || emoteInfo.textForTranslate) : emoteInfo.textForTranslate;
 
         if (Array.isArray(settings.ignoredLanguages) && settings.ignoredLanguages.includes(sourceLang)) {
-          translatedText = rawText;
+          translatedWithTokens = emoteInfo.textForTranslate;
           isTranslated = false;
         }
       } catch (e) {
-        translatedText = rawText;
+        translatedWithTokens = emoteInfo.textForTranslate;
         isTranslated = false;
         sourceLang = 'de';
       }
     } else {
-      translatedText = rawText;
+      translatedWithTokens = emoteInfo.textForTranslate;
       isTranslated = false;
       sourceLang = 'de';
     }
 
     const userColor = tags.color || this.generateUserColor(username);
 
-    let messageHtml = rawText;
-    let isOnlyEmotes = false;
+    let messageHtml = escapePlain(rawText);
+    let translatedHtml = escapePlain(translatedText);
+    let spokenText = translatedText;
+    let isOnlyEmotes = Boolean(emoteInfo.isOnlyEmotes);
+
     try {
-      messageHtml = emotesManager.parseTextToHtml(rawText, cleanChan, tags.emotes);
-      isOnlyEmotes = emotesManager.isOnlyEmotes(rawText, cleanChan);
-    } catch (e) {}
+      if (emoteInfo.hasEmotes && typeof emotesManager.restoreEmotes === 'function') {
+        const origRestored = emotesManager.restoreEmotes(emoteInfo.textForTranslate, emoteInfo.emoteMap);
+        const transRestored = emotesManager.restoreEmotes(translatedWithTokens, emoteInfo.emoteMap);
+        messageHtml = origRestored.html;
+        translatedText = isTranslated ? transRestored.plainText : rawText;
+        translatedHtml = isTranslated ? transRestored.html : origRestored.html;
+        spokenText = isTranslated ? transRestored.spokenText : origRestored.spokenText;
+      } else {
+        translatedText = isTranslated ? translatedWithTokens : rawText;
+        if (!arrivalMode && typeof emotesManager.parseTextToHtml === 'function') {
+          messageHtml = emotesManager.parseTextToHtml(rawText, cleanChan, tags.emotes, true);
+          isOnlyEmotes = typeof emotesManager.isOnlyEmotes === 'function' ? emotesManager.isOnlyEmotes(rawText, cleanChan, tags.emotes) : false;
+        }
+        translatedHtml = isTranslated ? escapePlain(translatedText) : messageHtml;
+        spokenText = translatedText;
+      }
+    } catch (e) {
+      translatedText = isTranslated ? translatedWithTokens : rawText;
+      translatedHtml = escapePlain(translatedText);
+      spokenText = translatedText;
+    }
 
     const payload = {
       id: tags.id || `msg-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
@@ -827,6 +881,9 @@ class TwitchManager extends EventEmitter {
       originalText: rawText,
       rawMessage: rawText,
       messageHtml,
+      translatedHtml,
+      spokenText,
+      emotes: emoteInfo.emotes || [],
       isOnlyEmotes,
       translatedText,
       translatedMessage: translatedText,
@@ -835,10 +892,14 @@ class TwitchManager extends EventEmitter {
       detectedLang: sourceLang,
       sourceLang,
       targetLang,
+      rewardId: (tags && tags['custom-reward-id']) || '',
+      bits: Number((tags && tags.bits) || 0),
       isSelf: Boolean(isSelf),
-      timestamp: new Date().toISOString()
+      timestamp: arrivalTime
     };
 
+    if (arrivalSeq !== this.connectSeq || arrivalMode !== Boolean(settingsManager.get().liteMode)) return null;
+    if (arrivalMode && (arrivalEpoch !== this.messageEpoch || this.deletedMessageIds.has(payload.id))) return null;
     this.emit('chatMessage', payload);
     return payload;
   }
@@ -869,17 +930,45 @@ class TwitchManager extends EventEmitter {
     };
   }
 
-  async resolveBroadcasterId() {
-    if (this.currentRoomId) return this.currentRoomId;
-    if (!this.currentChannel) throw new Error('Mit keinem Kanal verbunden.');
+  async resolveBroadcasterId(targetChannel = '') {
+    const cleanTarget = extractChannelName(targetChannel);
+    const activeClean = extractChannelName(this.currentChannel || '');
+    if (!cleanTarget || cleanTarget === activeClean) {
+      if (this.currentRoomId) return this.currentRoomId;
+    }
+    const lookupLogin = cleanTarget || activeClean;
+    if (!lookupLogin) throw new Error('Mit keinem Kanal verbunden.');
+    if (this.userIdCache.has(lookupLogin)) {
+      return this.userIdCache.get(lookupLogin);
+    }
     const { headers } = await this.getHelixHeaders();
-    const res = await fetch(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(this.currentChannel)}`, { headers });
+    const res = await fetch(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(lookupLogin)}`, { headers });
     const data = await res.json();
     if (data && data.data && data.data[0]) {
-      this.currentRoomId = data.data[0].id;
-      return this.currentRoomId;
+      const id = data.data[0].id;
+      this.userIdCache.set(lookupLogin, id);
+      if (lookupLogin === activeClean) this.currentRoomId = id;
+      return id;
     }
-    throw new Error('Konnte Kanal-ID (Broadcaster ID) nicht ermitteln.');
+    throw new Error(`Konnte Kanal-ID für #${lookupLogin} nicht ermitteln.`);
+  }
+
+  getModeratedChannelsInfo() {
+    const s = settingsManager.get();
+    const ownChannel = extractChannelName((this.authInfo && this.authInfo.login) || s.authUsername || '');
+    const joined = Array.from(this.channels || []);
+    const allNames = Array.from(new Set([...joined, ...(s.joinedChannels || []), s.activeChatTab, ownChannel].map(extractChannelName).filter(Boolean)));
+    return allNames.map((ch) => {
+      const st = this.channelModStates.get(ch) || {};
+      const isOwn = Boolean(ownChannel && ch === ownChannel);
+      return {
+        channel: ch,
+        isOwnChannel: isOwn,
+        isBroadcaster: Boolean(st.isBroadcaster || isOwn),
+        isMod: Boolean(st.isMod || st.isBroadcaster || isOwn),
+        isJoined: this.channels.has(ch)
+      };
+    });
   }
 
   async resolveUserId(username) {
@@ -897,7 +986,7 @@ class TwitchManager extends EventEmitter {
     throw new Error(`Twitch-Nutzer "${clean}" nicht gefunden.`);
   }
 
-  async sendChatMessage(text) {
+  async sendChatMessage(text, targetChannel = '') {
     if (!this.client || this.status !== 'connected') {
       throw new Error('Nicht mit einem Twitch-Chat verbunden.');
     }
@@ -905,23 +994,25 @@ class TwitchManager extends EventEmitter {
     if (!msg) return;
 
     const settings = settingsManager.get();
+    const sendToChannel = extractChannelName(targetChannel) || extractChannelName(this.currentChannel || settings.channel || '');
     const emitLocalChatMessage = (fallbackUser) => {
       const username = fallbackUser || (this.authInfo && this.authInfo.displayName) || settings.authDisplayName || settings.authUsername || 'Ich';
+      const chMod = this.channelModStates.get(sendToChannel) || this.userModState;
       const badges = [];
-      if (this.userModState.isBroadcaster) badges.push('BROADCASTER');
-      else if (this.userModState.isMod) badges.push('MOD');
+      if (chMod.isBroadcaster) badges.push('BROADCASTER');
+      else if (chMod.isMod) badges.push('MOD');
       else badges.push('VIP');
 
       const payload = {
         id: `self-${Date.now()}`,
-        channel: (this.currentChannel || settings.channel || '').toLowerCase(),
+        channel: sendToChannel,
         username,
         login: username.toLowerCase(),
         userId: (this.authInfo && this.authInfo.userId) || 'local-user',
         color: '#00f5d4',
         badges,
-        isBroadcaster: Boolean(this.userModState.isBroadcaster || !this.isAuthenticated),
-        isMod: Boolean(this.userModState.isMod || !this.isAuthenticated),
+        isBroadcaster: Boolean(chMod.isBroadcaster || !this.isAuthenticated),
+        isMod: Boolean(chMod.isMod || !this.isAuthenticated),
         message: msg,
         originalText: msg,
         rawMessage: msg,
@@ -946,7 +1037,7 @@ class TwitchManager extends EventEmitter {
     }
 
     try {
-      await this.client.say(this.currentChannel, msg);
+      await this.client.say(sendToChannel || this.currentChannel, msg);
     } catch (err) {
       if (msg.startsWith('!')) {
         emitLocalChatMessage();
@@ -955,33 +1046,36 @@ class TwitchManager extends EventEmitter {
       throw err;
     }
 
-    emitLocalChatMessage();
+    // Note: tmi.js already emits its own 'message' event (self=true) on client.say() with real
+    // Twitch color, badges & message ID. Calling emitLocalChatMessage() here caused every own
+    // chat message to appear twice (cyan fake + real Twitch echo).
   }
 
-  async deleteChatMessage(messageId) {
+  async deleteChatMessage(messageId, targetChannel = '') {
     if (!messageId) throw new Error('Keine Nachrichten-ID angegeben.');
+    const ch = extractChannelName(targetChannel) || this.currentChannel;
     try {
       const { headers, moderatorId } = await this.getHelixHeaders();
-      const broadcasterId = await this.resolveBroadcasterId();
+      const broadcasterId = await this.resolveBroadcasterId(ch);
       const url = `https://api.twitch.tv/helix/moderation/chat?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}&message_id=${encodeURIComponent(messageId)}`;
       const res = await fetch(url, { method: 'DELETE', headers });
       if (!res.ok && this.client) {
-        await this.client.deletemessage(this.currentChannel, messageId);
+        await this.client.deletemessage(ch, messageId);
       }
     } catch (err) {
       if (this.client && this.isAuthenticated) {
-        await this.client.deletemessage(this.currentChannel, messageId);
+        await this.client.deletemessage(ch, messageId);
       } else {
         throw err;
       }
     }
-    this.emit('messageDeleted', { id: messageId, messageId });
+    this.emit('messageDeleted', { id: messageId, messageId, channel: ch });
   }
 
-  async timeoutUser(username, durationSeconds = 600, reason = 'Timeout via Twitch TTS Mod') {
+  async timeoutUser(username, durationSeconds = 600, reason = 'Timeout via StreamPulse Mod', targetChannel = '') {
     const targetUserId = await this.resolveUserId(username);
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const broadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/moderation/bans?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}`;
     const res = await fetch(url, {
@@ -1003,10 +1097,10 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
-  async banUser(username, reason = 'Ban via Twitch TTS Mod') {
+  async banUser(username, reason = 'Ban via StreamPulse Mod', targetChannel = '') {
     const targetUserId = await this.resolveUserId(username);
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const broadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/moderation/bans?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}`;
     const res = await fetch(url, {
@@ -1027,10 +1121,10 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
-  async unbanUser(username) {
+  async unbanUser(username, targetChannel = '') {
     const targetUserId = await this.resolveUserId(username);
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const broadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/moderation/bans?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}&user_id=${targetUserId}`;
     const res = await fetch(url, { method: 'DELETE', headers });
@@ -1041,9 +1135,10 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
-  async clearChat() {
+  async clearChat(targetChannel = '') {
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const ch = extractChannelName(targetChannel) || this.currentChannel;
+    const broadcasterId = await this.resolveBroadcasterId(ch);
 
     const url = `https://api.twitch.tv/helix/moderation/chat?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}`;
     const res = await fetch(url, { method: 'DELETE', headers });
@@ -1051,13 +1146,13 @@ class TwitchManager extends EventEmitter {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.message || `Chat leeren fehlgeschlagen (HTTP ${res.status})`);
     }
-    this.emit('chatCleared', { channel: this.currentChannel });
+    this.emit('chatCleared', { channel: ch });
     return true;
   }
 
-  async updateChatSettings(patchBody) {
+  async updateChatSettings(patchBody, targetChannel = '') {
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const broadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/chat/settings?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}`;
     const res = await fetch(url, {
@@ -1072,15 +1167,18 @@ class TwitchManager extends EventEmitter {
     return await res.json();
   }
 
-  async sendAnnouncement(message, color = 'purple') {
+  async sendAnnouncement(message, color = 'purple', targetChannel = '') {
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const broadcasterId = await this.resolveBroadcasterId();
+    const broadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/chat/announcements?broadcaster_id=${broadcasterId}&moderator_id=${moderatorId}`;
+    const cleanColor = ['blue', 'green', 'orange', 'purple', 'primary'].includes(String(color || '').toLowerCase())
+      ? String(color).toLowerCase()
+      : 'purple';
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message: String(message).trim(), color })
+      body: JSON.stringify({ message: String(message).trim(), color: cleanColor })
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
@@ -1089,10 +1187,10 @@ class TwitchManager extends EventEmitter {
     return true;
   }
 
-  async shoutoutUser(username) {
+  async shoutoutUser(username, targetChannel = '') {
     const toBroadcasterId = await this.resolveUserId(username);
     const { headers, moderatorId } = await this.getHelixHeaders();
-    const fromBroadcasterId = await this.resolveBroadcasterId();
+    const fromBroadcasterId = await this.resolveBroadcasterId(targetChannel);
 
     const url = `https://api.twitch.tv/helix/chat/shoutouts?from_broadcaster_id=${fromBroadcasterId}&to_broadcaster_id=${toBroadcasterId}&moderator_id=${moderatorId}`;
     const res = await fetch(url, { method: 'POST', headers });

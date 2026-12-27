@@ -160,6 +160,15 @@ class BotManager extends EventEmitter {
     const cmd = commands.find((c) => c.enabled !== false && String(c.trigger).toLowerCase() === triggerWord);
     if (!cmd) return null;
 
+    // Enforce configured role gate (everyone | subscriber | moderator | broadcaster)
+    const reqRole = String(cmd.role || 'everyone').toLowerCase();
+    const isBroadcaster = Boolean(userObj.isBroadcaster);
+    const isMod = isBroadcaster || Boolean(userObj.isMod);
+    const isSubOrVip = isMod || Boolean(userObj.isSub || userObj.isVip);
+    if (reqRole === 'broadcaster' && !isBroadcaster) return null;
+    if (reqRole === 'moderator' && !isMod) return null;
+    if (reqRole === 'subscriber' && !isSubOrVip) return null;
+
     // Check Cooldown
     const now = Date.now();
     const cdMs = (Number(cmd.cooldown) || 5) * 1000;

@@ -3,6 +3,7 @@ const statusDot = document.getElementById('statusDot');
 const overlayChannelLabel = document.getElementById('overlayChannelLabel');
 const toggleFrameBtn = document.getElementById('toggleFrameBtn');
 const pinOverlayBtn = document.getElementById('pinOverlayBtn');
+const overlayTimers=new MessageTimer({exitClass:'ov-fade-out',fadeMs:380});
 
 const urlParams = new URLSearchParams(window.location.search);
 const isObsMode = urlParams.get('obs') === '1';
@@ -51,7 +52,10 @@ function hexToRgba(hex, alphaPercent) {
 }
 
 function applyOverlaySettings(newSettings) {
+  const previousAutoHide=settings.overlayAutoHide;
   settings = { ...settings, ...newSettings };
+  document.body.classList.toggle('lite-mode', Boolean(settings.liteMode));
+  for(const [name,key] of [['original','overlayShowOriginal'],['username','overlayShowUsername'],['time','overlayShowTimestamp']])document.body.classList.toggle(`lite-hide-${name}`,Boolean(settings.liteMode&&settings[key]===false));
   const root = document.documentElement;
 
   // Topbar mode ('hover' | 'hidden' | 'visible')
@@ -64,11 +68,12 @@ function applyOverlaySettings(newSettings) {
   const outerGlow = isObsMode ? 0 : Number(settings.overlayOuterGlow ?? 0);
   const outerBorderColor = settings.overlayOuterBorderColor || '#9146ff';
 
-  document.body.classList.toggle('ov-frame-transparent', bgOpacity <= 5);
+  const invisibleThreshold=settings.liteMode?0:5;
+  document.body.classList.toggle('ov-frame-transparent', bgOpacity <= invisibleThreshold);
   document.body.classList.toggle('ov-frame-no-shadow', outerGlow <= 0);
   document.body.classList.toggle('ov-frame-no-border', outerBorderW <= 0);
 
-  root.style.setProperty('--ov-bg', bgOpacity <= 5 ? 'transparent' : hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity));
+  root.style.setProperty('--ov-bg', bgOpacity <= invisibleThreshold ? 'transparent' : hexToRgba(settings.overlayBgColor || '#0c0e14', bgOpacity));
   root.style.setProperty('--ov-outer-border-w', `${outerBorderW}px`);
   root.style.setProperty('--ov-outer-border-color', outerBorderColor);
   root.style.setProperty('--ov-outer-glow', `${outerGlow}px`);
@@ -79,7 +84,7 @@ function applyOverlaySettings(newSettings) {
   const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
   const bubbleBorderColor = settings.overlayBubbleBorderColor || '#9146ff';
 
-  root.style.setProperty('--ov-bubble-bg', bubbleOpacity <= 5 ? 'transparent' : hexToRgba(settings.overlayBubbleBgColor || '#121622', bubbleOpacity));
+  root.style.setProperty('--ov-bubble-bg', bubbleOpacity <= invisibleThreshold ? 'transparent' : hexToRgba(settings.overlayBubbleBgColor || '#121622', bubbleOpacity));
   root.style.setProperty('--ov-bubble-border-w', `${bubbleBorderW}px`);
   root.style.setProperty('--ov-bubble-border-color', bubbleBorderColor);
   root.style.setProperty('--ov-bubble-radius', `${settings.overlayBorderRadius ?? 10}px`);
@@ -97,11 +102,14 @@ function applyOverlaySettings(newSettings) {
     shadowVal = '0 1px 3px rgba(0, 0, 0, 0.75)';
   }
   root.style.setProperty('--ov-text-shadow', shadowVal);
+  root.style.setProperty('--lite-overlay-accent',settings.overlayAccentColor||'#72e2c2');
 
   // Direction
   overlayMessages.className = `overlay-messages dir-${settings.overlayDirection || 'bottom-up'}`;
 
   updatePinButtonUI();
+  if(settings.liteMode)for(const item of overlayMessages.querySelectorAll('.ov-msg'))applyOverlayMessageAppearance(item,item._message||{});
+  if(previousAutoHide!==settings.overlayAutoHide)for(const item of overlayMessages.querySelectorAll('.ov-msg'))overlayTimers.set(item,settings.overlayAutoHide);
 }
 
 function updatePinButtonUI() {
@@ -163,7 +171,7 @@ function appendOverlayMessage(msg) {
     }
   }
 
-  const maxMsgs = Math.max(5, Number(settings.overlayMaxMessages) || 30);
+  const maxMsgs = Math.max(1, Number(settings.overlayMaxMessages) || 30);
   while (overlayMessages.children.length >= maxMsgs) {
     if (settings.overlayDirection === 'top-down') {
       overlayMessages.removeChild(overlayMessages.lastElementChild);
@@ -174,33 +182,14 @@ function appendOverlayMessage(msg) {
 
   const item = document.createElement('div');
   if (msg.id) item.dataset.msgId = msg.id;
-
-  const bubbleOpacity = Number(settings.overlayBubbleBgOpacity ?? 82);
-  const bubbleBorderW = Number(settings.overlayBubbleBorderWidth ?? 0);
-  const isBubbleTransparent = bubbleOpacity <= 5;
-
-  const animClass = `anim-${settings.overlayAnimation || 'slide'}`;
-  const glassClass = (!isBubbleTransparent && bubbleOpacity > 15) ? 'bubble-glass' : '';
-  const transClass = isBubbleTransparent ? 'is-transparent' : '';
-  const noBorderClass = (isBubbleTransparent && bubbleBorderW <= 0) ? 'no-border' : '';
-  item.className = `ov-msg ${animClass} ${glassClass} ${transClass} ${noBorderClass}`.trim();
-
-  if (isBubbleTransparent) {
-    item.style.background = 'transparent';
-    item.style.backdropFilter = 'none';
-    item.style.webkitBackdropFilter = 'none';
-    item.style.boxShadow = 'none';
-    if (bubbleBorderW <= 0) {
-      item.style.border = 'none';
-    }
-  } else if (settings.overlayBubbleUseUserColor && msg.color && bubbleBorderW > 0) {
-    item.style.borderColor = msg.color;
-  }
+  item._message=msg;
+  item.className=`ov-msg anim-${settings.overlayAnimation||'slide'}`;
+  applyOverlayMessageAppearance(item,msg);
 
   const header = document.createElement('span');
   header.className = 'ov-header';
 
-  if (settings.overlayShowTimestamp) {
+  if (settings.overlayShowTimestamp || settings.liteMode) {
     const timeEl = document.createElement('span');
     timeEl.className = 'ov-time';
     const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
@@ -228,7 +217,8 @@ function appendOverlayMessage(msg) {
   textEl.className = 'ov-text';
   const showTrans = Boolean(settings.overlayShowTranslation && msg.wasTranslated && msg.translatedText && msg.detectedLang !== 'de' && msg.sourceLang !== 'de');
   if (showTrans) {
-    textEl.textContent = msg.translatedText;
+    if (msg.translatedHtml) textEl.innerHTML = msg.translatedHtml;
+    else textEl.textContent = msg.translatedText;
   } else if (msg.messageHtml) {
     textEl.innerHTML = msg.messageHtml;
   } else {
@@ -239,7 +229,15 @@ function appendOverlayMessage(msg) {
   if (showTrans && msg.originalText) {
     const origEl = document.createElement('span');
     origEl.className = 'ov-orig';
-    origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
+    if (msg.messageHtml) {
+      const lbl = document.createElement('span');
+      lbl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): `;
+      const span = document.createElement('span');
+      span.innerHTML = msg.messageHtml;
+      origEl.append(lbl, span);
+    } else {
+      origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
+    }
     item.appendChild(origEl);
   }
 
@@ -251,15 +249,20 @@ function appendOverlayMessage(msg) {
     overlayMessages.scrollTop = overlayMessages.scrollHeight;
   }
 
-  const autoHideSec = Number(settings.overlayAutoHide) || 0;
-  if (autoHideSec > 0) {
-    setTimeout(() => {
-      item.classList.add('ov-fade-out');
-      setTimeout(() => {
-        if (item.parentElement) item.remove();
-      }, 380);
-    }, autoHideSec * 1000);
-  }
+  overlayTimers.set(item,settings.overlayAutoHide);
+}
+
+function applyOverlayMessageAppearance(item,msg){
+  const opacity=Number(settings.overlayBubbleBgOpacity??82),border=Number(settings.overlayBubbleBorderWidth??0);
+  const transparent=opacity<=(settings.liteMode?0:5);
+  item.classList.toggle('bubble-glass',!transparent&&opacity>15);
+  item.classList.toggle('is-transparent',transparent);
+  item.classList.toggle('no-border',transparent&&border<=0);
+  for(const key of ['background','backdropFilter','webkitBackdropFilter','boxShadow','border','borderColor'])item.style[key]='';
+  if(transparent){
+    item.style.background='transparent';item.style.backdropFilter='none';item.style.webkitBackdropFilter='none';item.style.boxShadow='none';
+    if(border<=0)item.style.border='none';
+  }else if(settings.overlayBubbleUseUserColor&&msg.color&&border>0)item.style.borderColor=msg.color;
 }
 
 function connectWS() {
@@ -291,11 +294,15 @@ function connectWS() {
       } else if (payload.type === 'chatMessage') {
         const msg = payload.data;
         if (msg) {
-          const activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
-          if (activeTab && activeTab !== 'all') {
-            const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
-            if (msgChan && msgChan !== activeTab) {
-              return; // Zeige Overlay-Nachricht NUR für den aktuell geöffneten Tab
+          const urlChan = new URLSearchParams(window.location.search).get('channel');
+          const lockedChan = (urlChan || '').toLowerCase().replace(/^#/, '');
+          const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
+          if (lockedChan) {
+            if (msgChan && msgChan !== lockedChan) return;
+          } else {
+            const activeTab = (settings.activeChatTab || 'all').toLowerCase().replace(/^#/, '');
+            if (activeTab && activeTab !== 'all' && msgChan && msgChan !== activeTab) {
+              return;
             }
           }
         }
@@ -304,9 +311,10 @@ function connectWS() {
         const msgId = payload.data && payload.data.messageId;
         if (msgId) {
           const el = overlayMessages.querySelector(`[data-msg-id="${msgId}"]`);
-          if (el) el.remove();
+          if (el) {overlayTimers.clear(el);el.remove();}
         }
       } else if (payload.type === 'chatCleared') {
+        overlayTimers.clearAll();
         overlayMessages.innerHTML = '';
       }
     } catch (e) {

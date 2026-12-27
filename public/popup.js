@@ -33,55 +33,19 @@ let settings = {
   popupSoundVolume: 40
 };
 
-let audioCtx = null;
+const popupUrlParams = new URLSearchParams(window.location.search);
+const isObsPopupMode = popupUrlParams.get('obs') === '1';
+const isObsMuted = popupUrlParams.get('mute') === '1';
+const obsChannelFilter = (popupUrlParams.get('channel') || '').toLowerCase().replace(/^#/, '');
 
-function playPopupSound() {
-  if (!settings.popupSoundEnabled) return;
-  try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    const vol = Math.max(0.01, Math.min(1, (Number(settings.popupSoundVolume) || 40) / 100)) * 0.25;
-    const now = audioCtx.currentTime;
-
-    const type = settings.popupSoundType || 'pop';
-    if (type === 'chime') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.25);
-    } else if (type === 'arcade') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.setValueAtTime(660, now + 0.06);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.16);
-    } else {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(360, now);
-      osc.frequency.exponentialRampToValueAtTime(620, now + 0.08);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.11);
-    }
-  } catch (e) {}
+const popupSound=new MessageSoundPlayer({settings:()=>({...settings,audioDeviceId:'default'}),failed:message=>console.warn('[Nachrichtenton]',message)});
+const popupTimers=new MessageTimer({exitClass:'popup-exit',fadeMs:320});
+function playPopupSound(){ if(!settings.liteMode && !isObsMuted)popupSound.play(); }
+function popupDurationSeconds(){return Math.max(2,Math.min(120,Number(settings.popupDuration)||7));}
+function schedulePopup(card){
+  const timing=popupTimers.set(card,popupDurationSeconds());
+  const bar=card.querySelector('.popup-timer-bar');
+  if(bar){bar.style.animation='none';void bar.offsetWidth;bar.style.animation='';bar.style.animationDelay='-'+timing.age+'s';}
 }
 
 function hexToRgba(hex, alphaPercent) {
@@ -96,22 +60,28 @@ function hexToRgba(hex, alphaPercent) {
 }
 
 function applyPopupSettings(newSettings) {
+  const previousDuration=settings.popupDuration;
   settings = { ...settings, ...newSettings };
+  document.body.classList.toggle('lite-mode', Boolean(settings.liteMode));
+  for(const [name,key] of [['original','popupShowOriginal'],['username','popupShowUsername'],['time','popupShowTime'],['timer','popupShowTimerBar']])document.body.classList.toggle(`lite-hide-${name}`,Boolean(settings.liteMode&&settings[key]===false));
+  document.documentElement.style.setProperty('--lite-popup-accent',settings.popupAccentColor||'#72e2c2');
   popupStack.className = `popup-stack pos-${settings.popupPosition || 'top-right'}`;
+  if(settings.liteMode)popupSound.stop();else popupSound.update();
+  for(const card of popupStack.querySelectorAll('.popup-card')){applyPopupAppearance(card,card._message||{});if(previousDuration!==settings.popupDuration)schedulePopup(card);}
 }
 
 function removePopupById(msgId) {
   if (!msgId) return;
   const el = popupStack.querySelector(`[data-msg-id="${msgId}"]`);
-  if (el) el.remove();
+  if (el) {popupTimers.clear(el);el.remove();}
 }
 
 function showPopup(msg, forceTest = false) {
-  if (!settings.popupEnabled && !forceTest) return;
+  if (!settings.popupEnabled && !forceTest && !isObsPopupMode) return;
 
-  // Strikte Filterung: Popup NUR für den aktuell geöffneten Tab anzeigen!
+  // Strikte Filterung: Popup NUR für den aktuell geöffneten Tab (oder ?channel= in OBS) anzeigen!
   if (!forceTest) {
-    const activeTab = (settings.activeChatTab || '').toLowerCase().replace(/^#/, '');
+    const activeTab = obsChannelFilter || (settings.activeChatTab || '').toLowerCase().replace(/^#/, '');
     if (activeTab && activeTab !== 'all') {
       const msgChan = (msg.channel || settings.channel || '').toLowerCase().replace(/^#/, '');
       if (msgChan && msgChan !== activeTab) {
@@ -123,8 +93,9 @@ function showPopup(msg, forceTest = false) {
   playPopupSound();
 
   const maxCount = Math.max(1, Number(settings.popupMaxCount) || 4);
+  const isBottom = (settings.popupPosition || '').startsWith('bottom');
   while (popupStack.children.length >= maxCount) {
-    popupStack.removeChild(popupStack.firstElementChild);
+    popupStack.removeChild(isBottom ? popupStack.firstElementChild : popupStack.lastElementChild);
   }
 
   const card = document.createElement('div');
@@ -134,45 +105,10 @@ function showPopup(msg, forceTest = false) {
   const animClass = `anim-${settings.popupAnimation || 'bounce'}`;
   card.className = `popup-card ${styleClass} ${animClass}`;
 
-  const durationSec = Math.max(2, Number(settings.popupDuration) || 7);
-  const borderColor = (settings.popupUseUserColorBorder && msg.color)
-    ? msg.color
-    : (settings.popupBorderColor || '#9146ff');
-
-  const c1 = hexToRgba(settings.popupBgColor || '#121524', settings.popupBgOpacity ?? 92);
-  const c2 = hexToRgba(settings.popupBgColor2 || '#1f1638', settings.popupBgOpacity ?? 92);
-  const bgValue = settings.popupUseGradient
-    ? `linear-gradient(135deg, ${c1}, ${c2})`
-    : c1;
-
-  const bgOpacity = Number(settings.popupBgOpacity ?? 92);
-  const isTransparent = bgOpacity <= 5;
-  const borderW = Number(settings.popupBorderWidth ?? 2);
-  const glowPx = Number(settings.popupGlowStrength ?? 16);
-
-  if (isTransparent) {
-    card.classList.add('is-transparent');
-    card.style.setProperty('--popup-bg', 'transparent');
-    card.style.background = 'transparent';
-    card.style.backdropFilter = 'none';
-    card.style.webkitBackdropFilter = 'none';
-    card.style.boxShadow = glowPx > 0 ? `0 0 ${glowPx}px ${hexToRgba(borderColor, 55)}` : 'none';
-    if (borderW <= 0) {
-      card.style.border = 'none';
-    }
-  } else {
-    card.style.setProperty('--popup-bg', bgValue);
-    card.style.boxShadow = `0 10px 28px rgba(0, 0, 0, 0.55), 0 0 ${glowPx}px ${glowPx > 0 ? hexToRgba(borderColor, 50) : 'transparent'}`;
-  }
-  card.style.setProperty('--popup-border', borderColor);
-  card.style.setProperty('--popup-border-w', `${borderW}px`);
-  card.style.setProperty('--popup-glow', `${glowPx}px`);
-  card.style.setProperty('--popup-glow-color', glowPx > 0 ? hexToRgba(borderColor, 50) : 'transparent');
-  card.style.setProperty('--popup-text', settings.popupTextColor || '#ffffff');
-  card.style.setProperty('--popup-font-size', `${settings.popupFontSize || 16}px`);
-  card.style.setProperty('--popup-font', `'${settings.popupFontFamily || 'Inter'}', sans-serif`);
-  card.style.setProperty('--popup-radius', `${settings.popupBorderRadius ?? 14}px`);
-  card.style.setProperty('--popup-duration', `${durationSec}s`);
+  card._message=msg;
+  applyPopupAppearance(card,msg);
+  const durationSec = popupDurationSeconds();
+  const borderColor = (settings.popupUseUserColorBorder && msg.color) ? msg.color : (settings.popupBorderColor || '#9146ff');
 
   const layout = document.createElement('div');
   layout.className = 'popup-layout';
@@ -205,7 +141,7 @@ function showPopup(msg, forceTest = false) {
 
   const userEl = document.createElement('span');
   userEl.className = 'popup-username';
-  userEl.style.color = msg.color || '#a970ff';
+  userEl.style.color = msg.color || (settings.liteMode ? (settings.popupAccentColor || '#72e2c2') : '#a970ff');
   userEl.textContent = msg.username || 'TwitchUser';
   userWrap.appendChild(userEl);
   header.appendChild(userWrap);
@@ -213,7 +149,7 @@ function showPopup(msg, forceTest = false) {
   const metaWrap = document.createElement('div');
   metaWrap.className = 'popup-meta';
 
-  if (settings.popupShowTime) {
+  if (settings.popupShowTime || settings.liteMode) {
     const timeEl = document.createElement('span');
     timeEl.className = 'popup-time';
     const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
@@ -221,14 +157,6 @@ function showPopup(msg, forceTest = false) {
     metaWrap.appendChild(timeEl);
   }
 
-  if (!settings.popupClickThrough) {
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'popup-close-btn';
-    closeBtn.textContent = '✕';
-    closeBtn.title = 'Schließen';
-    closeBtn.onclick = () => card.remove();
-    metaWrap.appendChild(closeBtn);
-  }
 
   header.appendChild(metaWrap);
   body.appendChild(header);
@@ -237,7 +165,8 @@ function showPopup(msg, forceTest = false) {
   textEl.className = 'popup-message';
   const showTrans = Boolean(settings.popupShowTranslation && msg.wasTranslated && msg.translatedText && msg.detectedLang !== 'de' && msg.sourceLang !== 'de');
   if (showTrans) {
-    textEl.textContent = msg.translatedText;
+    if (msg.translatedHtml) textEl.innerHTML = msg.translatedHtml;
+    else textEl.textContent = msg.translatedText;
   } else if (msg.messageHtml) {
     textEl.innerHTML = msg.messageHtml;
   } else {
@@ -248,32 +177,78 @@ function showPopup(msg, forceTest = false) {
   if (showTrans && msg.originalText) {
     const origEl = document.createElement('div');
     origEl.className = 'popup-original';
-    origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
+    if (msg.messageHtml) {
+      const lbl = document.createElement('span');
+      lbl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): `;
+      const span = document.createElement('span');
+      span.innerHTML = msg.messageHtml;
+      origEl.append(lbl, span);
+    } else {
+      origEl.textContent = `Original (${(msg.detectedLang || '').toUpperCase()}): ${msg.originalText}`;
+    }
     body.appendChild(origEl);
   }
 
   layout.appendChild(body);
   card.appendChild(layout);
 
-  if (settings.popupShowTimerBar !== false) {
+  if (settings.popupShowTimerBar !== false || settings.liteMode) {
     const bar = document.createElement('div');
     bar.className = 'popup-timer-bar';
     card.appendChild(bar);
   }
 
-  const isBottom = (settings.popupPosition || '').startsWith('bottom');
   if (isBottom) {
     popupStack.appendChild(card);
   } else {
     popupStack.prepend(card);
   }
 
-  setTimeout(() => {
-    card.classList.add('popup-exit');
-    setTimeout(() => {
-      if (card.parentElement) card.remove();
-    }, 320);
-  }, durationSec * 1000);
+  schedulePopup(card);
+}
+
+function applyPopupAppearance(card,msg){
+  const durationSec = popupDurationSeconds();
+  const borderColor = (settings.popupUseUserColorBorder && msg.color)
+    ? msg.color
+    : (settings.popupBorderColor || '#9146ff');
+
+  const c1 = hexToRgba(settings.popupBgColor || '#121524', settings.popupBgOpacity ?? 92);
+  const c2 = hexToRgba(settings.popupBgColor2 || '#1f1638', settings.popupBgOpacity ?? 92);
+  const bgValue = settings.popupUseGradient
+    ? `linear-gradient(135deg, ${c1}, ${c2})`
+    : c1;
+
+  const bgOpacity = Number(settings.popupBgOpacity ?? 92);
+  const isTransparent = bgOpacity <= (settings.liteMode ? 0 : 5);
+  const borderW = Number(settings.popupBorderWidth ?? 2);
+  const glowPx = Number(settings.popupGlowStrength ?? 16);
+
+  card.classList.toggle('is-transparent',isTransparent);
+  card.style.border='';card.style.background='';card.style.backdropFilter='';card.style.webkitBackdropFilter='';
+  if (isTransparent) {
+    card.style.setProperty('--popup-bg', 'transparent');
+    card.style.background = 'transparent';
+    card.style.backdropFilter = 'none';
+    card.style.webkitBackdropFilter = 'none';
+    card.style.boxShadow = glowPx > 0 ? `0 0 ${glowPx}px ${hexToRgba(borderColor, 55)}` : 'none';
+    if (borderW <= 0) {
+      card.style.border = 'none';
+    }
+  } else {
+    card.style.setProperty('--popup-bg', bgValue);
+    card.style.boxShadow = `0 10px 28px rgba(0, 0, 0, 0.55), 0 0 ${glowPx}px ${glowPx > 0 ? hexToRgba(borderColor, 50) : 'transparent'}`;
+  }
+  card.style.setProperty('--popup-border', borderColor);
+  card.style.setProperty('--popup-border-w', `${borderW}px`);
+  card.style.setProperty('--popup-glow', `${glowPx}px`);
+  card.style.setProperty('--popup-glow-color', glowPx > 0 ? hexToRgba(borderColor, 50) : 'transparent');
+  card.style.setProperty('--popup-text', settings.popupTextColor || '#ffffff');
+  card.style.setProperty('--popup-font-size', `${settings.popupFontSize || 16}px`);
+  card.style.setProperty('--popup-font', `'${settings.popupFontFamily || 'Inter'}', sans-serif`);
+  card.style.setProperty('--popup-radius', `${settings.popupBorderRadius ?? 14}px`);
+  card.style.setProperty('--popup-duration', `${durationSec}s`);
+  card.style.setProperty('--lite-popup-shadow',isTransparent?'none':glowPx>0?`0 0 ${glowPx}px ${hexToRgba(borderColor,50)}`:'0 3px 12px rgba(0,0,0,.2)');
 }
 
 function updateDragBoxSizeLabel() {
@@ -292,7 +267,7 @@ document.querySelectorAll('.drag-preset-btn').forEach((btn) => {
     if (!w || !h) return;
     try {
       await fetch('/api/settings', {
-        method: 'PATCH',
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ popupWidth: w, popupHeight: h })
       });
@@ -347,6 +322,7 @@ function connectWS() {
       } else if (payload.type === 'messageDeleted') {
         removePopupById(payload.data && payload.data.messageId);
       } else if (payload.type === 'chatCleared') {
+        popupTimers.clearAll();
         popupStack.innerHTML = '';
       }
     } catch (e) {

@@ -1,5 +1,6 @@
 const cache = new Map();
-let rateLimitedUntil = 0;
+const cooldowns = new Map();
+const pending = new Map();
 
 // Common German stopwords and identifiers for zero-latency, 100% accurate German detection
 const GERMAN_WORDS = new Set([
@@ -49,7 +50,7 @@ function isLikelyGerman(text) {
  * @param {string} targetLang - Target language, defaults to 'de'
  * @returns {Promise<{original: string, translated: string, sourceLang: string, isTranslated: boolean}>}
  */
-async function translateToGerman(text, targetLang = 'de') {
+async function translateToGerman(text, targetLang = 'de', { detectRemotely = false } = {}) {
   if (!text || typeof text !== 'string') {
     return { original: '', translated: '', sourceLang: 'de', isTranslated: false };
   }
@@ -60,7 +61,7 @@ async function translateToGerman(text, targetLang = 'de') {
   }
 
   // STRICT RULE: If target is 'de' and text is recognized as German, NEVER translate or alter it!
-  if (targetLang === 'de' && isLikelyGerman(trimmed)) {
+  if (!detectRemotely && targetLang === 'de' && isLikelyGerman(trimmed)) {
     return {
       original: trimmed,
       translated: trimmed,
@@ -75,89 +76,46 @@ async function translateToGerman(text, targetLang = 'de') {
     return cache.get(cacheKey);
   }
 
-  // If rate-limited by Google Translate API (HTTP 429), skip remote call and use original text
-  if (Date.now() < rateLimitedUntil) {
-    return {
-      original: trimmed,
-      translated: trimmed,
-      sourceLang: 'unknown',
-      isTranslated: false
-    };
-  }
-
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(trimmed)}`;
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+  if (pending.has(cacheKey)) return pending.get(cacheKey);
+  const unavailable = { original: trimmed, translated: trimmed, sourceLang: 'unknown', isTranslated: false };
+  // Keep a busy public chat from building an unbounded set of network requests.
+  if (pending.size >= 32) return unavailable;
+  const task = (async () => {
+    const query = `sl=auto&tl=${encodeURIComponent(targetLang)}&q=${encodeURIComponent(trimmed)}`;
+    const providers = [
+      { id: 'dictionary', url: `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&${query}` },
+      { id: 'standard', url: `https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&${query}` }
+    ];
+    if (!detectRemotely) providers.reverse();
+    for (const provider of providers) {
+      if (Date.now() < (cooldowns.get(provider.id) || 0)) continue;
+      try {
+        const response = await fetch(provider.url, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) {
+          cooldowns.set(provider.id, Date.now() + (response.status === 429 ? 60000 : 10000));
+          continue;
+        }
+        const data = await response.json();
+        const dictionary = provider.id === 'dictionary';
+        // Dictionary: [[translation, source]]. Standard: [[segments], null, source].
+        const sourceLang = String(dictionary ? data?.[0]?.[1] || 'unknown' : data?.[2] || 'unknown').toLowerCase();
+        let translated = dictionary ? data?.[0]?.[0] : data?.[0]?.map(part => part[0] || '').join('');
+        if (typeof translated !== 'string' || sourceLang === 'unknown') throw Error('Ungültige Übersetzungsantwort.');
+        const isSourceTarget = sourceLang === targetLang || sourceLang.startsWith(targetLang + '-');
+        if (isSourceTarget) translated = trimmed;
+        const isTranslated = !isSourceTarget && translated.trim().toLowerCase() !== trimmed.toLowerCase() && translated.trim().length > 0;
+        const result = { original: trimmed, translated: isTranslated ? translated.trim() : trimmed, sourceLang, isTranslated };
+        if (cache.size >= 500) cache.delete(cache.keys().next().value);
+        cache.set(cacheKey, result);
+        return result;
+      } catch (error) {
+        cooldowns.set(provider.id, Date.now() + 10000);
       }
-    });
-
-    if (response.status === 429) {
-      rateLimitedUntil = Date.now() + 60000; // Pause translation API requests for 60 seconds
-      return {
-        original: trimmed,
-        translated: trimmed,
-        sourceLang: 'unknown',
-        isTranslated: false
-      };
     }
-
-    if (!response.ok) {
-      throw new Error(`Translation API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const sourceLang = (data && data[2]) ? String(data[2]).toLowerCase() : 'unknown';
-    
-    // If Google detected source as German (or target is 'de' and source is 'de'), preserve original 100%!
-    if (sourceLang === 'de' || sourceLang.startsWith('de-') || (targetLang === 'de' && sourceLang === 'de')) {
-      const germanResult = {
-        original: trimmed,
-        translated: trimmed,
-        sourceLang: 'de',
-        isTranslated: false
-      };
-      cache.set(cacheKey, germanResult);
-      return germanResult;
-    }
-
-    // Combine sentences for truly non-German messages
-    let translated = '';
-    if (data && Array.isArray(data[0])) {
-      translated = data[0].map(part => part[0] || '').join('');
-    } else {
-      translated = trimmed;
-    }
-
-    const isTranslated = sourceLang !== 'de' &&
-      translated.trim().toLowerCase() !== trimmed.toLowerCase() &&
-      translated.trim().length > 0;
-
-    const result = {
-      original: trimmed,
-      translated: isTranslated ? (translated.trim() || trimmed) : trimmed,
-      sourceLang,
-      isTranslated
-    };
-
-    // Cache limited to 500 items to save memory
-    if (cache.size > 500) {
-      const firstKey = cache.keys().next().value;
-      cache.delete(firstKey);
-    }
-    cache.set(cacheKey, result);
-
-    return result;
-  } catch (err) {
-    console.error('Translation error:', err.message);
-    return {
-      original: trimmed,
-      translated: trimmed,
-      sourceLang: 'unknown',
-      isTranslated: false
-    };
-  }
+    return unavailable;
+  })();
+  pending.set(cacheKey, task);
+  try { return await task; } finally { pending.delete(cacheKey); }
 }
 
 module.exports = {

@@ -19,14 +19,152 @@ class SoundEngine {
 
     // Main Audio Output Sink
     this.mainSinkId = 'default';
+    this.outputDevices = new Map(); // deviceId -> { deviceId, label, groupId }
+    this.localMonitorMode = 'auto'; // 'auto' | 'on' | 'off' — verhindert Doppelton bei VoiceMeeter / gleichem Gerät
+    this.activeMixerState = null; // Live PC state: { running, voicemeeterRunning, cableMonitoredByMixer }
+    this.lastTriggeredAt = new Map(); // soundId -> timestamp (anti-double-trigger guard)
+
+    // Pro Studio Playback FX & Modes
+    this.singlePlaybackMode = false; // true = Einzeln (stoppt vorherigen Sound), false = Überlappen
+    this.fxMode = 'normal'; // 'normal' | 'slowed' | 'deep' | 'nightcore' | 'chipmunk'
+    this.playbackRate = 1.0;
 
     // Discord & Virtual Audio Routing
     this.discordRoutingEnabled = false;
     this.discordSinkId = '';
     this.discordVolume = 0.8;
     this.discordGain = null;
+    this.localSoundboardGain = null;
     this.discordStreamDest = null;
     this.discordAudioEl = null;
+  }
+
+  setOutputDevices(devices = []) {
+    this.outputDevices.clear();
+    if (Array.isArray(devices)) {
+      devices.forEach((d) => {
+        if (d && d.deviceId) {
+          this.outputDevices.set(d.deviceId, {
+            deviceId: d.deviceId,
+            label: String(d.label || ''),
+            groupId: String(d.groupId || '')
+          });
+        }
+      });
+    }
+    this.updateDiscordBridge();
+  }
+
+  setLocalMonitorMode(mode = 'auto') {
+    const clean = ['auto', 'on', 'off'].includes(mode) ? mode : 'auto';
+    this.localMonitorMode = clean;
+    this.updateDiscordBridge();
+  }
+
+  setActiveMixerState(state = null) {
+    this.activeMixerState = state && typeof state === 'object' ? { ...state } : null;
+    this.updateDiscordBridge();
+  }
+
+  setSinglePlaybackMode(enabled = false) {
+    this.singlePlaybackMode = Boolean(enabled);
+  }
+
+  setSoundFxMode(mode = 'normal') {
+    const rates = {
+      normal: 1.0,
+      slowed: 0.82,
+      deep: 0.70,
+      nightcore: 1.26,
+      chipmunk: 1.52
+    };
+    this.fxMode = Object.hasOwn(rates, mode) ? mode : 'normal';
+    this.playbackRate = rates[this.fxMode];
+    // Apply live to any currently playing HTML audio elements
+    this.activeAudios.forEach((a) => {
+      try {
+        if ('preservesPitch' in a) a.preservesPitch = this.fxMode === 'normal';
+        if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = this.fxMode === 'normal';
+        a.playbackRate = this.playbackRate;
+      } catch (_) {}
+    });
+  }
+
+  isMixerAutoMonitoredDevice(sinkId) {
+    if (!sinkId) return false;
+    const dev = this.outputDevices.get(sinkId);
+    const lbl = (dev && dev.label ? dev.label : '').toLowerCase();
+    return /voicemeeter|vaio|aux input|banana|potato|wave link|sonar|goxlr|elgato/i.test(lbl);
+  }
+
+  isVirtualCableLabel(sinkId) {
+    if (!sinkId) return false;
+    const dev = this.outputDevices.get(sinkId);
+    const lbl = (dev && dev.label ? dev.label : '').toLowerCase();
+    return /cable input|cable in|vb-audio|virtual cable/i.test(lbl);
+  }
+
+  hasVirtualMixerSystem() {
+    for (const dev of this.outputDevices.values()) {
+      const lbl = (dev && dev.label ? dev.label : '').toLowerCase();
+      if (/voicemeeter|wave link|sonar|goxlr/i.test(lbl)) return true;
+    }
+    return false;
+  }
+
+  isSamePhysicalOutput(mainSinkId, discordSinkId) {
+    if (!discordSinkId || discordSinkId === 'default') return false;
+    const mId = mainSinkId || 'default';
+    if (mId === discordSinkId) return true;
+    const mainDev = this.outputDevices.get(mId) || this.outputDevices.get('default');
+    const discDev = this.outputDevices.get(discordSinkId);
+    if (mainDev && discDev) {
+      if (mainDev.groupId && discDev.groupId && mainDev.groupId === discDev.groupId) return true;
+      const mLabel = (mainDev.label || '').replace(/^standard\s*-\s*|^default\s*-\s*/i, '').trim().toLowerCase();
+      const dLabel = (discDev.label || '').replace(/^standard\s*-\s*|^default\s*-\s*/i, '').trim().toLowerCase();
+      if (mLabel && dLabel && mLabel === dLabel) return true;
+    }
+    return false;
+  }
+
+  analyzeRouting(isSystem = false) {
+    const isMainVirtual = this.isVirtualCable(this.mainSinkId);
+    const localSink = (!isMainVirtual && this.mainSinkId && this.mainSinkId !== 'default' && this.isValidSinkId(this.mainSinkId))
+      ? this.mainSinkId
+      : '';
+
+    let discordSink = (!isSystem && this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
+      ? this.discordSinkId
+      : '';
+    if (!discordSink && !isSystem && isMainVirtual) {
+      discordSink = this.mainSinkId;
+    }
+    const validDiscord = Boolean(discordSink && this.isValidSinkId(discordSink));
+
+    if (isSystem || !validDiscord) {
+      return { localSink, discordSink: '', playLocal: true, playDiscord: false, reason: 'local-only' };
+    }
+
+    const sameDevice = this.isSamePhysicalOutput(this.mainSinkId, discordSink);
+    const isMixer = this.isMixerAutoMonitoredDevice(discordSink);
+    const mixerHandlesCableMonitor = this.activeMixerState
+      ? Boolean(this.activeMixerState.running && this.activeMixerState.cableMonitoredByMixer !== false)
+      : this.hasVirtualMixerSystem();
+    const isCableThroughMixer = this.isVirtualCableLabel(discordSink) && mixerHandlesCableMonitor;
+
+    if (sameDevice) {
+      return { localSink, discordSink, playLocal: false, playDiscord: true, reason: 'same-device-dedup' };
+    }
+    if (this.localMonitorMode === 'off') {
+      return { localSink, discordSink, playLocal: false, playDiscord: true, reason: 'monitor-off' };
+    }
+    if (this.localMonitorMode === 'auto' && isMixer) {
+      return { localSink, discordSink, playLocal: false, playDiscord: true, reason: 'mixer-auto-dedup' };
+    }
+    if (this.localMonitorMode === 'auto' && isCableThroughMixer) {
+      return { localSink, discordSink, playLocal: false, playDiscord: true, reason: 'cable-via-mixer-dedup' };
+    }
+    return { localSink, discordSink, playLocal: true, playDiscord: true, reason: 'dual-synced' };
   }
 
   onSoundStart(fn) { if (typeof fn === 'function') this.listeners.start.add(fn); }
@@ -72,6 +210,10 @@ class SoundEngine {
       this.activeSounds.delete(soundId);
     }
     this.notifySoundEnd(soundId);
+  }
+
+  stopAllSounds() {
+    return this.stopAll();
   }
 
   stopAll() {
@@ -159,20 +301,26 @@ class SoundEngine {
   }
 
   setDiscordVolume(volume) {
-    this.discordVolume = Math.max(0, Math.min(1.5, Number(volume) || 0.8));
+    this.discordVolume = Math.max(0, Math.min(1.5, Number.isFinite(Number(volume)) ? Number(volume) : 0.8));
     this.updateDiscordBridge();
+    this.activeAudios.forEach((a) => {
+      if (a && a.__spBus === 'discord') {
+        try { a.volume = Math.max(0, Math.min(1, this.discordVolume * (a.__spBoost || 1))); } catch (_) {}
+      }
+    });
   }
 
   updateDiscordBridge() {
     if (!this.ctx || !this.discordGain) return;
 
-    // Dedicated sink must be enabled, set, non-default, and connected
-    const hasDedicatedSink = Boolean(
-      this.discordRoutingEnabled &&
-      this.discordSinkId &&
-      this.discordSinkId !== 'default' &&
-      this.isValidSinkId(this.discordSinkId)
-    );
+    const route = this.analyzeRouting(false);
+    const hasDedicatedSink = route.playDiscord;
+
+    // Anti-Doppelton für Synth-Sounds: wenn Discord-Routing aktiv ist und VoiceMeeter/gleiches Gerät
+    // bereits auf den Kopfhörern landet, wird der lokale Synth-Zweig stumm geschaltet!
+    if (this.localSoundboardGain) {
+      this.localSoundboardGain.gain.setValueAtTime(route.playLocal ? 1.0 : 0.0, this.ctx.currentTime);
+    }
 
     const targetGain = hasDedicatedSink ? Math.min(1.0, this.discordVolume) : 0;
     this.discordGain.gain.setValueAtTime(targetGain, this.ctx.currentTime);
@@ -184,7 +332,7 @@ class SoundEngine {
           this.discordAudioEl.srcObject = this.discordStreamDest.stream;
         }
       }
-      this.safeSetSinkId(this.discordAudioEl, this.discordSinkId, 1500).then((ok) => {
+      this.safeSetSinkId(this.discordAudioEl, route.discordSink, 1500).then((ok) => {
         if (ok && this.discordAudioEl) {
           this.discordAudioEl.play().catch(() => {});
         }
@@ -216,10 +364,13 @@ class SoundEngine {
         this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
         this.masterGain.connect(this.ctx.destination);
 
-        // Soundboard audio path (routes to Master Speakers + Discord Virtual Cable)
+        // Soundboard audio path (routes to Master Speakers via localSoundboardGain + Discord Virtual Cable)
         this.soundboardGain = this.ctx.createGain();
         this.soundboardGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
-        this.soundboardGain.connect(this.masterGain);
+        this.localSoundboardGain = this.ctx.createGain();
+        this.localSoundboardGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        this.soundboardGain.connect(this.localSoundboardGain);
+        this.localSoundboardGain.connect(this.masterGain);
 
         // System / Activity alert path (routes ONLY to Master Speakers, NEVER to Discord!)
         this.systemGain = this.ctx.createGain();
@@ -246,10 +397,15 @@ class SoundEngine {
   }
 
   setVolume(vol) {
-    this.volume = Math.max(0, Math.min(1, Number(vol) || 0.8));
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(Number(vol)) ? Number(vol) : 0.8));
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
     }
+    this.activeAudios.forEach((a) => {
+      if (a && a.__spBus === 'local') {
+        try { a.volume = Math.max(0, Math.min(1, this.volume * (a.__spBoost || 1))); } catch (_) {}
+      }
+    });
   }
 
   playSynth(type, soundId = null, options = {}) {
@@ -828,33 +984,234 @@ class SoundEngine {
   playAudioSrc(src, fallbackId, options = {}) {
     const soundId = fallbackId;
     const isSystem = Boolean(options && (options.isSystem || options.sendToDiscord === false));
+    const startSec = Math.max(0, Number(options.startSec) || 0);
+    const endSec = Math.max(0, Number(options.endSec) || 0);
+    const hasEnd = endSec > startSec;
+    const boost = Math.max(0.1, Math.min(1.5, Number(options.volumeBoost ?? 1) || 1));
+    const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+    const onEndedCb = typeof options.onEnded === 'function' ? options.onEnded : null;
+
     if (!src) {
       if (soundId) this.playSynth(soundId, soundId, { isSystem });
-      return;
+      return null;
+    }
+    if (soundId && !options.allowOverlap) {
+      const nowTs = Date.now();
+      const prevTs = this.lastTriggeredAt.get(soundId) || 0;
+      if (nowTs - prevTs < 140) return null;
+      this.lastTriggeredAt.set(soundId, nowTs);
     }
     try {
       // NOTE: Do NOT call this.initContext() here! HTMLAudioElement (new Audio(src))
       // does not use WebAudio AudioContext and calling new AudioContext() on multi-driver
       // Windows audio stacks blocks the main thread for 5-10 seconds.
 
-      // Local Playback Sink Resolution (Shield against virtual cables: streamer MUST hear the sound!)
-      const isMainVirtual = this.isVirtualCable(this.mainSinkId);
-      const localSink = (!isMainVirtual && this.mainSinkId && this.mainSinkId !== 'default' && this.isValidSinkId(this.mainSinkId))
-        ? this.mainSinkId
-        : '';
+      const route = this.analyzeRouting(isSystem);
 
-      // Primary playback on the streamer's local audio device (Headphones / Speakers)
-      const audio = new Audio(src);
-      audio.volume = this.volume;
-      this.activeAudios.add(audio);
+      let ended = false;
+      let audio = null;
+      let discordAudio = null;
 
+      const stopAudioEl = (el) => {
+        if (!el) return;
+        try {
+          el.pause();
+          el.currentTime = 0;
+        } catch (e) {}
+      };
+
+      let trimWatcher = null;
+      const clearTrimWatcher = () => {
+        if (trimWatcher) {
+          clearInterval(trimWatcher);
+          trimWatcher = null;
+        }
+      };
+
+      const onEndOrErr = (errMsg = '') => {
+        if (ended) return;
+        ended = true;
+        clearTrimWatcher();
+        if (audio) {
+          stopAudioEl(audio);
+          this.activeAudios.delete(audio);
+        }
+        if (discordAudio) {
+          stopAudioEl(discordAudio);
+          this.activeAudios.delete(discordAudio);
+        }
+        if (soundId && this.activeSounds.has(soundId)) {
+          const set = this.activeSounds.get(soundId);
+          set.delete(entry);
+          if (set.size === 0) {
+            this.activeSounds.delete(soundId);
+            this.notifySoundEnd(soundId);
+          }
+        }
+        if (errMsg && typeof options.onError === 'function') {
+          try { options.onError(errMsg); } catch (_) {}
+        }
+        if (onEndedCb) {
+          try { onEndedCb(); } catch (_) {}
+        }
+      };
+
+      const seekToStartCleanly = (el, targetVol) => {
+        if (!el || startSec <= 0) return;
+        try {
+          if (Number.isFinite(el.duration) && startSec < el.duration) {
+            // Briefly mute before seeking so zero-second blip is never heard
+            if (startSec > 0.08 && el.currentTime < startSec - 0.05) {
+              el.volume = 0;
+              const restore = () => {
+                if (!ended) el.volume = targetVol;
+              };
+              el.addEventListener('seeked', restore, { once: true });
+              setTimeout(restore, 180);
+            }
+            el.currentTime = startSec;
+          }
+        } catch (_) {}
+      };
+
+      const attachTrimAndProgress = (el, isPrimary, targetVol) => {
+        if (startSec > 0) {
+          el.addEventListener('loadedmetadata', () => {
+            if (!ended) seekToStartCleanly(el, targetVol);
+          }, { once: true });
+        }
+        el.addEventListener('timeupdate', () => {
+          if (ended) return;
+          if (isPrimary && onProgress) {
+            try { onProgress(el.currentTime || 0, el.duration || 0); } catch (_) {}
+          }
+          if (hasEnd && el.currentTime >= endSec) {
+            if (options.loop) {
+              try { el.currentTime = startSec; } catch (_) {}
+            } else {
+              stopAudioEl(el);
+              if (isPrimary) onEndOrErr();
+            }
+          }
+        });
+      };
+
+      const applyFxToEl = (el) => {
+        if (!el) return;
+        const rate = options.playbackRate !== undefined ? Number(options.playbackRate) : (this.playbackRate || 1.0);
+        const loop = Boolean(options.loop);
+        try {
+          // When a custom endSec trim is active, let the high-precision trim watcher handle looping back to startSec
+          el.loop = loop && !hasEnd;
+          if ('preservesPitch' in el) el.preservesPitch = rate === 1.0;
+          if ('mozPreservesPitch' in el) el.mozPreservesPitch = rate === 1.0;
+          if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = rate === 1.0;
+          el.playbackRate = Math.max(0.5, Math.min(2.0, rate));
+        } catch (_) {}
+      };
+
+      // Build primary local player (skipped automatically when VoiceMeeter / same-device would cause double audio!)
+      const localTargetVol = Math.max(0, Math.min(1, this.volume * boost));
+      const discordTargetVol = Math.max(0, Math.min(1.0, (this.volume === 0 ? 0 : (route.playLocal ? this.discordVolume : Math.min(1, this.discordVolume * (this.volume / 0.8 || 1)))) * boost));
+
+      if (route.playLocal) {
+        audio = new Audio(src);
+        audio.__spBus = 'local';
+        audio.__spBoost = boost;
+        audio.preload = 'auto';
+        audio.volume = localTargetVol;
+        applyFxToEl(audio);
+        this.activeAudios.add(audio);
+        attachTrimAndProgress(audio, true, localTargetVol);
+        audio.onended = () => {
+          if (options.loop) {
+            try { audio.currentTime = startSec; audio.play().catch(() => {}); } catch (_) {}
+          } else {
+            onEndOrErr();
+          }
+        };
+        audio.onerror = () => onEndOrErr('Audio-Stream konnte nicht abgespielt werden.');
+      }
+
+      // Build Discord Virtual Cable player
+      if (route.playDiscord && route.discordSink) {
+        try {
+          discordAudio = new Audio(src);
+          discordAudio.__spBus = 'discord';
+          discordAudio.__spBoost = boost;
+          discordAudio.preload = 'auto';
+          discordAudio.volume = discordTargetVol;
+          applyFxToEl(discordAudio);
+          this.activeAudios.add(discordAudio);
+          attachTrimAndProgress(discordAudio, !route.playLocal, discordTargetVol);
+          if (!route.playLocal) {
+            discordAudio.onended = () => {
+              if (options.loop) {
+                try { discordAudio.currentTime = startSec; discordAudio.play().catch(() => {}); } catch (_) {}
+              } else {
+                onEndOrErr();
+              }
+            };
+            discordAudio.onerror = () => onEndOrErr('Discord Audio-Stream konnte nicht abgespielt werden.');
+          } else {
+            const onDiscordEnd = () => {
+              if (options.loop) {
+                try { discordAudio.currentTime = startSec; discordAudio.play().catch(() => {}); } catch (_) {}
+              } else {
+                this.activeAudios.delete(discordAudio);
+              }
+            };
+            discordAudio.onended = onDiscordEnd;
+            discordAudio.onerror = () => this.activeAudios.delete(discordAudio);
+          }
+        } catch (e) {
+          discordAudio = null;
+        }
+      }
+
+      // Fallback safety: if discordAudio failed to construct and no local audio exists, create local audio
+      if (!audio && !discordAudio) {
+        audio = new Audio(src);
+        audio.preload = 'auto';
+        audio.volume = localTargetVol;
+        applyFxToEl(audio);
+        this.activeAudios.add(audio);
+        attachTrimAndProgress(audio, true, localTargetVol);
+        audio.onended = () => {
+          if (options.loop) {
+            try { audio.currentTime = startSec; audio.play().catch(() => {}); } catch (_) {}
+          } else {
+            onEndOrErr();
+          }
+        };
+        audio.onerror = () => onEndOrErr('Audio-Quelle nicht verfügbar.');
+      }
+
+      // High-precision 25ms trim boundary watcher (prevents 250ms timeupdate overshoot on tight cuts!)
+      if (hasEnd) {
+        trimWatcher = setInterval(() => {
+          if (ended) { clearTrimWatcher(); return; }
+          const lead = audio || discordAudio;
+          if (!lead || lead.paused) return;
+          if (lead.currentTime >= endSec - 0.015) {
+            if (options.loop) {
+              try { if (audio) audio.currentTime = startSec; } catch (_) {}
+              try { if (discordAudio) discordAudio.currentTime = startSec; } catch (_) {}
+            } else {
+              onEndOrErr();
+            }
+          }
+        }, 25);
+      }
+
+      const primaryEl = audio || discordAudio;
       const entry = {
-        audio,
+        audio: primaryEl,
         stopFn: () => {
-          try {
-            audio.pause();
-            audio.currentTime = 0;
-          } catch (e) {}
+          ended = true;
+          clearTrimWatcher();
+          stopAudioEl(audio);
+          stopAudioEl(discordAudio);
         }
       };
 
@@ -866,111 +1223,99 @@ class SoundEngine {
         this.notifySoundStart(soundId);
       }
 
-      const onEndOrErr = () => {
-        this.activeAudios.delete(audio);
-        if (soundId && this.activeSounds.has(soundId)) {
-          const set = this.activeSounds.get(soundId);
-          set.delete(entry);
-          if (set.size === 0) {
-            this.activeSounds.delete(soundId);
-            this.notifySoundEnd(soundId);
-          }
+      // Prepare sink assignments FIRST, then trigger playback simultaneously (eliminates echo/phasing!)
+      const prepTasks = [];
+      if (audio && route.localSink && typeof audio.setSinkId === 'function') {
+        prepTasks.push(
+          this.safeSetSinkId(audio, route.localSink, 1400).then((ok) => {
+            if (!ok) return audio.setSinkId('').catch(() => {});
+          })
+        );
+      }
+      let discordSinkReady = Boolean(discordAudio);
+      if (discordAudio && route.discordSink && typeof discordAudio.setSinkId === 'function') {
+        prepTasks.push(
+          this.safeSetSinkId(discordAudio, route.discordSink, 1400).then((ok) => {
+            if (!ok) {
+              discordSinkReady = false;
+              stopAudioEl(discordAudio);
+            }
+          })
+        );
+      }
+
+      const startElement = (el, isMain, targetVol) => {
+        if (!el || ended) return;
+        if (startSec > 0 && el.readyState >= 1) {
+          seekToStartCleanly(el, targetVol);
         }
+        el.play().catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          if (isMain) onEndOrErr(err?.message || 'Wiedergabe blockiert');
+        });
       };
 
-      audio.onended = () => onEndOrErr();
-      audio.onerror = () => onEndOrErr();
+      Promise.all(prepTasks).then(() => {
+        if (ended) return;
+        if (audio) startElement(audio, true, localTargetVol);
+        if (discordAudio && discordSinkReady) startElement(discordAudio, !audio, discordTargetVol);
+        else if (!audio && !discordSinkReady) onEndOrErr('Kein Audio-Ausgang bereit');
+      });
 
-      if (localSink && typeof audio.setSinkId === 'function') {
-        this.safeSetSinkId(audio, localSink, 1200).then((ok) => {
-          if (!ok) {
-            return audio.setSinkId('').catch(() => {});
-          }
-        }).then(() => {
-          return audio.play();
-        }).catch((err) => {
-          if (err && err.name === 'AbortError') return;
-          return audio.play();
-        }).catch(() => onEndOrErr());
-      } else {
-        audio.play().catch((err) => {
-          if (err && err.name === 'AbortError') return;
-          onEndOrErr();
-        });
-      }
-
-      // Secondary Discord Virtual Cable playback (Plays simultaneously into Discord / VoIP)
-      let discordSink = (!isSystem && this.discordRoutingEnabled && this.discordSinkId && this.discordSinkId !== 'default')
-        ? this.discordSinkId
-        : '';
-      if (!discordSink && !isSystem && isMainVirtual) {
-        discordSink = this.mainSinkId;
-      }
-
-      if (discordSink && this.isValidSinkId(discordSink)) {
-        try {
-          const discordAudio = new Audio(src);
-          discordAudio.volume = Math.max(0, Math.min(1.0, this.discordVolume));
-          this.activeAudios.add(discordAudio);
-          const discordEntry = {
-            audio: discordAudio,
-            stopFn: () => {
-              try {
-                discordAudio.pause();
-                discordAudio.currentTime = 0;
-              } catch (e) {}
-            }
-          };
-          if (soundId && this.activeSounds.has(soundId)) {
-            this.activeSounds.get(soundId).add(discordEntry);
-          }
-          const onDiscordEnd = () => {
-            this.activeAudios.delete(discordAudio);
-            if (soundId && this.activeSounds.has(soundId)) {
-              const set = this.activeSounds.get(soundId);
-              if (set) {
-                set.delete(discordEntry);
-                if (set.size === 0) {
-                  this.activeSounds.delete(soundId);
-                  this.notifySoundEnd(soundId);
-                }
-              }
-            }
-          };
-          discordAudio.onended = onDiscordEnd;
-          discordAudio.onerror = onDiscordEnd;
-          if (typeof discordAudio.setSinkId === 'function') {
-            this.safeSetSinkId(discordAudio, discordSink, 1500).then((ok) => {
-              if (ok) {
-                discordAudio.play().catch(onDiscordEnd);
-              } else {
-                onDiscordEnd();
-              }
-            });
-          } else {
-            discordAudio.play().catch(onDiscordEnd);
-          }
-        } catch (e) {}
-      }
+      return {
+        audio: primaryEl,
+        getDiscordAudio: () => discordAudio,
+        pause: () => {
+          try { if (audio) audio.pause(); } catch (_) {}
+          try { if (discordAudio) discordAudio.pause(); } catch (_) {}
+        },
+        resume: () => {
+          if (ended) return;
+          try { if (audio) audio.play().catch(() => {}); } catch (_) {}
+          try { if (discordAudio && discordSinkReady) discordAudio.play().catch(() => {}); } catch (_) {}
+        },
+        seek: (sec) => {
+          const t = Math.max(0, Number(sec) || 0);
+          try { if (audio) audio.currentTime = t; } catch (_) {}
+          try { if (discordAudio) discordAudio.currentTime = t; } catch (_) {}
+        },
+        setVolume: (v) => {
+          const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+          try { if (audio) audio.volume = clamped; } catch (_) {}
+          try { if (discordAudio) discordAudio.volume = Math.max(0, Math.min(1, clamped * (audio ? (this.discordVolume || 0.8) : 1))); } catch (_) {}
+        },
+        stop: () => onEndOrErr()
+      };
     } catch (e) {
       if (soundId) this.playSynth(soundId, soundId);
+      return null;
     }
   }
 
   playSound(soundPayload) {
-    if (!soundPayload) return;
+    if (!soundPayload) return null;
     if (soundPayload.volume !== undefined) {
       this.setVolume(soundPayload.volume);
     }
     const isSystem = Boolean(soundPayload.isSystem || soundPayload.sendToDiscord === false);
+    if (!isSystem && this.singlePlaybackMode) {
+      this.stopAll();
+    }
     const id = soundPayload.soundId || soundPayload.id;
     if (soundPayload.audioSrc) {
-      this.playAudioSrc(soundPayload.audioSrc, id, { isSystem });
+      return this.playAudioSrc(soundPayload.audioSrc, id, {
+        isSystem,
+        startSec: Number(soundPayload.startSec) || 0,
+        endSec: Number(soundPayload.endSec) || 0,
+        volumeBoost: soundPayload.volumeBoost !== undefined ? Number(soundPayload.volumeBoost) : 1,
+        loop: Boolean(soundPayload.loop)
+      });
     } else if (soundPayload.synthType) {
       this.playSynth(soundPayload.synthType, id, { isSystem });
     } else {
       this.playSynth(id, id, { isSystem });
     }
+    return null;
   }
 }
 

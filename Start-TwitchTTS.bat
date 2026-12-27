@@ -1,8 +1,8 @@
 @echo off
-title Twitch Chat TTS & Uebersetzer
+title StreamPulse Studio
 cd /d "%~dp0"
 echo ========================================================
-echo    Twitch Chat TTS & Uebersetzer fuer Streamer
+echo    StreamPulse Studio - All-in-One Twitch & Audio Suite
 echo ========================================================
 echo Starte Desktop-Anwendung...
 npx.cmd electron .

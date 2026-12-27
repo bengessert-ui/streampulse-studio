@@ -1,6 +1,10 @@
 node_modules/
 dist/
 settings.json
+research/
+**/__pycache__/
+*.pyc
+RELEASE-NOTES-*.md
 *.log
 .DS_Store
 Thumbs.db

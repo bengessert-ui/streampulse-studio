@@ -1,0 +1,28 @@
+StreamPulse local Seed-VC engine adapter: GPL-3.0-or-later.
+Seed-VC code and model: Plachtaa / Plachta, GPL-3.0.
+https://github.com/Plachtaa/seed-vc
+Pinned source: 51383efd921027683c89e5348211d93ff12ac2a8
+Complete corresponding upstream source and GPL license are retained in source.zip
+and the extracted source directory. In-memory adjustments make unused training
+and plotting dependencies lazy. Inference uses local files and a local stdin/stdout
+audio protocol. It does not connect to a cloud conversion service.
+
+Whisper small: OpenAI, Apache-2.0.
+https://huggingface.co/openai/whisper-small
+CAMPPlus: FunASR, Apache-2.0.
+https://huggingface.co/funasr/campplus
+BigVGAN v2: NVIDIA, MIT.
+https://huggingface.co/nvidia/bigvgan_v2_22khz_80band_256x
+Individual component licenses must remain with their downloaded components.
+
+Reference speech: CSTR VCTK Corpus, CC BY 4.0.
+Yamagishi, Junichi; Veaux, Christophe; MacDonald, Kirsten (2019).
+CSTR VCTK Corpus: English Multi-speaker Corpus for CSTR Voice Cloning Toolkit
+(version 0.92). University of Edinburgh. https://doi.org/10.7488/ds/2645
+The mirror supplies 22.05-kHz resampled audio. StreamPulse trims excerpts to eight
+seconds and converts them to mono PCM16 references. Speaker IDs identify corpus
+speakers, not celebrity impersonations. Download source, revision, byte ranges and
+SHA-256 hashes are listed in references.json.
+Mirror: https://huggingface.co/datasets/arampacha/vctk_22kHz
+
+StreamPulse is not affiliated with Voicemod. No Voicemod voices or models are used.

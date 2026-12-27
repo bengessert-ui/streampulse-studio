@@ -265,6 +265,102 @@ html, body {
   box-shadow: 0 0 20px rgba(16, 185, 129, 0.35) !important;
 }
 
+body.lite-mode .popup-stack {
+  gap: 3px;
+  padding: 8px 10px;
+}
+
+body.lite-mode .popup-card {
+  border-radius: var(--popup-radius, 12px) !important;
+  box-shadow: var(--lite-popup-shadow, none) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 6px 11px !important;
+  width: fit-content;
+  max-width: 100%;
+}
+
+body.lite-mode .popup-card.is-transparent {
+  box-shadow: none !important;
+  padding: 2px 6px !important;
+  border-radius: 0 !important;
+}
+
+body.lite-mode .popup-layout {
+  display: block;
+}
+
+body.lite-mode .popup-body {
+  display: block;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.88), 1px 1px 0 rgba(0, 0, 0, 0.82);
+}
+
+body.lite-mode .popup-header {
+  display: inline;
+  margin-bottom: 0;
+}
+
+body.lite-mode .popup-user-wrap {
+  display: inline;
+  gap: 0;
+}
+
+body.lite-mode .popup-badge {
+  display: inline-block;
+  vertical-align: 1px;
+  font-size: 0.62em;
+  padding: 1px 4px;
+  margin-right: 4px;
+  border-radius: 3px;
+}
+
+body.lite-mode .popup-username {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+body.lite-mode .popup-username::after {
+  content: ': ';
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: 700;
+}
+
+body.lite-mode .popup-meta {
+  display: inline;
+  margin-left: 5px;
+  font-size: 0.72em;
+  opacity: 0.55;
+}
+
+body.lite-mode .popup-message {
+  display: inline;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+body.lite-mode .popup-original {
+  display: block;
+  margin-top: 1px;
+  color: var(--popup-text);
+  opacity: 0.62;
+  font-size: 0.76em;
+  font-weight: 500;
+}
+
+body.lite-mode .popup-timer-bar {
+  background: var(--lite-popup-accent, #72e2c2);
+  opacity: 0.45;
+  height: 2px;
+}
+
+body.lite-mode .popup-close-btn { display: none !important; }
+.lite-mode.lite-hide-original .popup-original,
+.lite-mode.lite-hide-username .popup-username,
+.lite-mode.lite-hide-time .popup-time,
+.lite-mode.lite-hide-timer .popup-timer-bar { display: none; }
+
 .popup-card.style-minimal_pill {
   border-radius: 26px !important;
   padding: 10px 18px;
@@ -321,28 +417,6 @@ html, body {
 .popup-time {
   font-size: 0.72em;
   opacity: 0.68;
-}
-
-.popup-close-btn {
-  background: rgba(255, 255, 255, 0.12);
-  border: none;
-  color: inherit;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  font-size: 11px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.6;
-  transition: opacity 0.15s, background 0.15s;
-}
-
-.popup-close-btn:hover {
-  opacity: 1;
-  background: rgba(239, 68, 68, 0.8);
-  color: #fff;
 }
 
 .popup-message {

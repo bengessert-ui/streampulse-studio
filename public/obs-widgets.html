@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StreamPulse OBS Broadcast Widget</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      color: #f8fafc;
+    }
+
+    #stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* 1. STREAM ALERT BOX */
+    .obs-alert-card {
+      width: min(560px, 100%);
+      padding: 20px 24px;
+      border-radius: 18px;
+      background: rgba(12, 12, 18, 0.92);
+      border: 1.5px solid var(--alert-accent, #6366f1);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55), 0 0 32px color-mix(in srgb, var(--alert-accent, #6366f1) 35%, transparent);
+      backdrop-filter: blur(18px);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      animation: alertIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .obs-alert-card.out {
+      animation: alertOut 0.35s ease forwards;
+    }
+
+    .obs-alert-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--alert-accent, #6366f1), rgba(255, 255, 255, 0.15));
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 24px color-mix(in srgb, var(--alert-accent, #6366f1) 45%, transparent);
+    }
+
+    .obs-alert-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .obs-alert-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--alert-accent, #818cf8);
+    }
+
+    .obs-alert-user {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+
+    .obs-alert-msg {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    /* 2. SOUNDBOARD / YOUTUBE NOW-PLAYING PILL */
+    .obs-sb-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 20px;
+      border-radius: 99px;
+      background: rgba(11, 11, 16, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(99, 102, 241, 0.25);
+      backdrop-filter: blur(18px);
+      animation: alertIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .obs-sb-pill.out {
+      animation: alertOut 0.32s ease forwards;
+    }
+
+    .obs-eq {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 20px;
+    }
+
+    .obs-eq span {
+      width: 3.5px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #22d3ee, #6366f1);
+      animation: eqBounce 0.65s ease-in-out infinite alternate;
+    }
+
+    .obs-eq span:nth-child(2) { animation-delay: 0.15s; }
+    .obs-eq span:nth-child(3) { animation-delay: 0.3s; }
+    .obs-eq span:nth-child(4) { animation-delay: 0.45s; }
+
+    .obs-sb-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .obs-sb-text strong {
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .obs-sb-text small {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* 3. STREAM EVENT TICKER BAR */
+    .obs-ticker-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(10, 10, 15, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(16px);
+    }
+
+    .obs-ticker-item {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      min-width: 0;
+    }
+
+    .obs-ticker-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .obs-ticker-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+    }
+
+    .obs-ticker-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @keyframes alertIn {
+      from { opacity: 0; transform: translateY(18px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes alertOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(-12px) scale(0.96); }
+    }
+
+    @keyframes eqBounce {
+      from { height: 5px; }
+      to { height: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const widget = (params.get('widget') || 'alerts').toLowerCase();
+    const previewDemo = params.get('preview') === '1';
+    const stage = document.getElementById('stage');
+
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const ALERT_META = {
+      follow: { label: 'NEUER FOLLOWER', color: '#22d3ee', icon: '★' },
+      sub: { label: 'NEUES ABO', color: '#8b5cf6', icon: '◆' },
+      resub: { label: 'RESUB', color: '#a855f7', icon: '◆' },
+      giftsub: { label: 'GIFT SUBS', color: '#ec4899', icon: '✦' },
+      gift: { label: 'GIFT SUB', color: '#ec4899', icon: '✦' },
+      massgift: { label: 'MASSEN-GIFT SUBS', color: '#ec4899', icon: '✦' },
+      bits: { label: 'CHEER / BITS', color: '#f59e0b', icon: '◈' },
+      cheer: { label: 'CHEER / BITS', color: '#f59e0b', icon: '◈' },
+      raid: { label: 'RAID', color: '#10b981', icon: '⚡' }
+    };
+
+    const alertQueue = [];
+    let alertBusy = false;
+
+    function showNextAlert() {
+      if (alertBusy || !alertQueue.length) return;
+      alertBusy = true;
+      const ev = alertQueue.shift();
+      const meta = ALERT_META[(ev.type || 'follow').toLowerCase()] || ALERT_META.follow;
+      stage.innerHTML = `
+        <div class="obs-alert-card" style="--alert-accent:${meta.color};">
+          <div class="obs-alert-badge">${meta.icon}</div>
+          <div class="obs-alert-meta">
+            <span class="obs-alert-kicker">${esc(meta.label)}</span>
+            <span class="obs-alert-user">${esc(ev.displayName || ev.username || 'Zuschauer')}</span>
+            <span class="obs-alert-msg">${esc(ev.message || ev.detail || '')}</span>
+          </div>
+        </div>
+      `;
+      setTimeout(() => {
+        const card = stage.querySelector('.obs-alert-card');
+        if (card) card.classList.add('out');
+        setTimeout(() => {
+          stage.innerHTML = '';
+          alertBusy = false;
+          showNextAlert();
+        }, 360);
+      }, 5200);
+    }
+
+    let sbTimer = null;
+    function showSoundboardNow(data) {
+      clearTimeout(sbTimer);
+      stage.innerHTML = `
+        <div class="obs-sb-pill">
+          <div class="obs-eq"><span></span><span></span><span></span><span></span></div>
+          <div class="obs-sb-text">
+            <strong>${esc(data.name || 'Soundboard')}</strong>
+            <small>Ausgelöst von ${esc(data.triggeredBy || 'Streamer')}</small>
+          </div>
+        </div>
+      `;
+      sbTimer = setTimeout(() => {
+        const pill = stage.querySelector('.obs-sb-pill');
+        if (pill) pill.classList.add('out');
+        setTimeout(() => { stage.innerHTML = ''; }, 340);
+      }, 4200);
+    }
+
+    const tickerState = {
+      follow: 'Warte auf Follower...',
+      sub: 'Warte auf Sub...',
+      raid: 'Warte auf Raid...'
+    };
+
+    function renderTicker() {
+      stage.innerHTML = `
+        <div class="obs-ticker-bar">
+          <div class="obs-ticker-item">
+            <span class="obs-ticker-dot" style="background:#22d3ee;"></span>
+            <div style="min-width:0;">
+              <div class="obs-ticker-label">Letzter Follower</div>
+              <div class="obs-ticker-val">${esc(tickerState.follow)}</div>
+            </div>
+          </div>
+          <div class="obs-ticker-item">
+            <span class="obs-ticker-dot" style="background:#8b5cf6;"></span>
+            <div style="min-width:0;">
+              <div class="obs-ticker-label">Letztes Abo</div>
+              <div class="obs-ticker-val">${esc(tickerState.sub)}</div>
+            </div>
+          </div>
+          <div class="obs-ticker-item">
+            <span class="obs-ticker-dot" style="background:#10b981;"></span>
+            <div style="min-width:0;">
+              <div class="obs-ticker-label">Letzter Raid</div>
+              <div class="obs-ticker-val">${esc(tickerState.raid)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (widget === 'ticker') {
+      renderTicker();
+      fetch('/api/activity/feed')
+        .then((r) => r.ok ? r.json() : { feed: [] })
+        .then((data) => {
+          const list = Array.isArray(data) ? data : (Array.isArray(data && data.feed) ? data.feed : []);
+          list.slice().reverse().forEach((ev) => updateTickerFromEvent(ev));
+          renderTicker();
+        })
+        .catch(() => {});
+    }
+
+    function updateTickerFromEvent(ev) {
+      if (!ev) return;
+      const t = (ev.type || '').toLowerCase();
+      const name = ev.displayName || ev.username || '';
+      if (!name) return;
+      if (t.includes('follow')) tickerState.follow = name;
+      else if (t.includes('sub') || t.includes('gift')) tickerState.sub = name;
+      else if (t.includes('raid')) {
+        const cnt = ev.viewers || ev.amount;
+        tickerState.raid = cnt ? `${name} (${cnt})` : name;
+      }
+    }
+
+    function renderHypeWidget(score = 0, tier = 0) {
+      const pct = Math.max(0, Math.min(100, Number(score) || 0));
+      const tierTxt = tier >= 3 ? '🔥 OVERDRIVE HYPE!' : tier === 2 ? '⚡ SUPER HYPE' : tier === 1 ? '✨ CHAT AKTIV' : 'LIVE HYPE-METER';
+      const col = tier >= 3 ? '#f43f5e' : tier === 2 ? '#f97316' : tier === 1 ? '#a855f7' : '#38bdf8';
+      stage.innerHTML = `
+        <div class="obs-ticker-bar" style="min-width:340px;flex-direction:column;align-items:stretch;gap:8px;border-color:${col};">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;">
+            <span style="color:${col};letter-spacing:0.06em;">${esc(tierTxt)}</span>
+            <span style="color:#fff;">${pct}%</span>
+          </div>
+          <div style="height:12px;border-radius:99px;background:rgba(255,255,255,0.12);overflow:hidden;">
+            <div style="width:${Math.max(4, pct)}%;height:100%;background:linear-gradient(90deg,#38bdf8,#a855f7,${col});border-radius:99px;transition:width 0.35s ease;"></div>
+          </div>
+        </div>
+      `;
+    }
+    if (widget === 'hype') renderHypeWidget(0, 0);
+
+    if (previewDemo) {
+      if (widget === 'alerts') {
+        alertQueue.push({ type: 'sub', displayName: 'VIP_Gamer99', message: 'hat ein Tier-1 Abo abgeschlossen!' });
+        showNextAlert();
+      } else if (widget === 'soundboard') {
+        showSoundboardNow({ name: 'MLG Airhorn', triggeredBy: 'Streamer' });
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}`);
+      ws.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.type === 'hypeUpdated' && payload.data && widget === 'hype') {
+            renderHypeWidget(payload.data.score, payload.data.tier);
+          } else if (payload.type === 'activityEvent' && payload.data) {
+            if (widget === 'alerts') {
+              alertQueue.push(payload.data);
+              showNextAlert();
+            } else if (widget === 'ticker') {
+              updateTickerFromEvent(payload.data);
+              renderTicker();
+            }
+          } else if (payload.type === 'playSound' && payload.data && widget === 'soundboard') {
+            showSoundboardNow(payload.data);
+          } else if (payload.type === 'obsWidgetEvent' && payload.data && payload.data.widget === 'soundboard' && widget === 'soundboard') {
+            showSoundboardNow(payload.data);
+          }
+        } catch (_) {}
+      };
+      ws.onclose = () => setTimeout(connectWs, 2500);
+    }
+    connectWs();
+  </script>
+</body>
+</html>

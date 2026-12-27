@@ -331,12 +331,6 @@
               isClickThrough = Boolean(s.streamPipClickThrough);
               updateClickThroughUI();
             }
-            const nextCh = (s.activeChatTab && s.activeChatTab !== 'all') ? s.activeChatTab : (s.channel || currentChannel);
-            if (nextCh && nextCh !== currentChannel) {
-              currentChannel = nextCh;
-              updateLabel(currentChannel);
-              loadPlayer(currentChannel, isMuted);
-            }
           }
         } catch (e) {}
       };

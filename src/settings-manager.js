@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const {effectiveSettings,routeProfilePatch}=require('./lite-mode');
 
 function getCanonicalSettingsDir() {
   // 1. Electron app.getPath('userData') if electron is available
@@ -75,6 +76,8 @@ function getAllCandidateSettingsPaths() {
 const SETTINGS_FILE = path.join(getCanonicalSettingsDir(), 'settings.json');
 
 const DEFAULT_SETTINGS = {
+  liteMode: false,
+  liteSettings: {},
   // Kanal & Favoriten & Multi-Tabs & Stream-Schnellzugriff
   channel: 'crew_sun79',
   favoriteChannels: ['crew_sun79'],
@@ -82,6 +85,7 @@ const DEFAULT_SETTINGS = {
   activeChatTab: 'crew_sun79',
   streamQuickChannels: ['crew_sun79', 'montanablack88', 'letshugotv', 'papaplatte', 'filow', 'bastighg', 'eliasn97'],
   ttsActiveChannelOnly: true, // true = standardmäßig nur den aktuell ausgewählten Chat-Tab vorlesen
+  ttsOwnChannelOnly: true, // true = TTS liest nur Nachrichten aus dem eigenen Kanal (fremde geschaute Streams werden ignoriert)
   ttsDisabledChannels: [], // Kanäle, für die TTS stummgeschaltet ist
 
   // Twitch Login / Auth für Moderation & Chat schreiben
@@ -104,7 +108,7 @@ const DEFAULT_SETTINGS = {
 
   // Automatische Updates & Version
   autoCheckUpdates: true,
-  updateRepo: 'bengessert-ui/twitch-chat-tts', // Automatischer GitHub Release Updater
+  updateRepo: 'bengessert-ui/streampulse-studio', // Automatischer GitHub Release Updater
   customUpdateUrl: '', // Alternativ eigene JSON Update-Feed URL
 
   // Layout-Größen (Resizable Chat & Sidebar per Maus-Drag & Slider)
@@ -127,7 +131,7 @@ const DEFAULT_SETTINGS = {
   emotesTwitch: true,
   filterEmoteSpam: false, // Verhindert das Vorlesen reiner Emote-Ketten
 
-  // TTS Grundeinstellungen
+  // TTS Grundeinstellungen (FIX für deinen eigenen Stream)
   ttsEnabled: false,
   voice: 'de-DE-KatjaNeural',
   volume: 85,
@@ -135,6 +139,23 @@ const DEFAULT_SETTINGS = {
   pitch: 0,
   readUsername: true,
   usernameTemplate: '{user} sagt: {message}',
+
+  // Getrenntes Profil für geschaute fremde Kanäle (SCHAUEN-Welt — 100 % unabhängig von Mein eigener Stream)
+  watchProfile: {
+    ttsEnabled: false,
+    voice: 'de-DE-KatjaNeural',
+    volume: 75,
+    rate: 5,
+    pitch: 0,
+    readUsername: true,
+    usernameTemplate: '{user} sagt: {message}',
+    audioDeviceId: 'default',
+    translateEnabled: true,
+    targetLanguage: 'de',
+    popupEnabled: false,
+    overlayEnabled: true,
+    modTargetChannel: ''
+  },
 
   // Erweiterte TTS Filter & Rollen-Berechtigungen (Spam-Schutz & Kanalpunkte)
   ttsAllowedRoles: 'all', // 'all' | 'followers_only' | 'subs_vips_mods' | 'mods_only' | 'whitelist_only'
@@ -191,6 +212,10 @@ const DEFAULT_SETTINGS = {
   discordAudioDeviceId: '',
   discordVolume: 80,
   discordSoundboardOnly: true, // Garantiert, dass Event-Sounds/Chat niemals nach Discord geleakt werden
+  soundboardLocalMonitor: 'auto', // 'auto' | 'on' | 'off' — verhindert Doppelton bei VoiceMeeter / gleichem Gerät
+  soundboardFavorites: [], // Favorisierte Soundboard-Pads (★ oben angepinnt)
+  soundboardSingleMode: false, // true = stoppt vorherigen Sound automatisch (Single-Shot), false = Overlap
+  soundboardFxMode: 'normal', // 'normal' | 'slowed' | 'deep' | 'nightcore' | 'chipmunk'
 
   // Event & Alert Sounds (Follower, Sub, Raid etc.) - Nur eigener Kanal & frei konfigurierbar
   activitySoundsEnabled: false, // Standardmäßig AUS (keine unerwarteten Sounds)
@@ -255,13 +280,21 @@ const DEFAULT_SETTINGS = {
   appUiSounds: false,
   appUiSoundVolume: 35,
   appRgbBorder: false,
+  appRgbMode: 'off', // 'off' | 'prism' | 'accent_breathe' | 'cyber_wave' | 'aurora_edge' | 'sunset_flow'
+  appRgbScope: 'accent', // 'accent' | 'cards' | 'full'
+  appRgbSpeed: 4, // 1..10
+  appRgbIntensity: 65, // 10..100
   appGlassBlur: 16,
+  uiDesignMode: 'modern', // 'modern' (Neu, Clean & Minimalist) | 'classic' (Alt)
 
   // Twitch Chat Design & Features
   chatShowTimestamps: true,
   chatShowBadges: true,
   chatRichEmotes: true,
   chatFontSize: 13,
+  chatMessageSoundEnabled: false, // Standardmäßig AUS — kein Piepen bei geschauten Streams (getrennt von UI-Klicktönen!)
+  chatHighlightWords: [], // Eigene Highlight-Schlagwörter (z. B. Giveaway, Name)
+  chatHighlightSound: false, // Standardmäßig AUS — optionaler Ping-Ton nur bei eigenen Highlights / @Mentions
 
   // Bildschirm-Popups (On-Screen Notifications)
   popupEnabled: true,
@@ -336,8 +369,15 @@ const DEFAULT_SETTINGS = {
   voiceChangerInputDeviceId: 'default', // Mikrofon
   voiceChangerOutputDeviceId: '', // Virtual Cable / Discord (z. B. CABLE Input)
   voiceChangerMonitorDeviceId: 'default', // Kopfhörer / Abhören
-  voiceChangerMonitorEnabled: true, // Standardmäßig AN damit man seine Stimme sofort moduliert hört!
+  voiceChangerMonitorEnabled: false, // Opt-in prevents audio feedback on virtual mixers.
   voiceChangerMonitorVolume: 75,
+  voiceChangerNoiseSuppression: true,
+  voiceChangerVoicemeeterMode: false,
+  voiceChangerVoicemeeterStrip: 0,
+  voiceChangerAiEnabled: false,
+  voiceChangerAiModel: 'beatrice-jvs',
+  voiceChangerAiSpeaker: 0,
+  voiceChangerAiPitchMatch: true,
   voiceChangerMasterVolume: 100,
   voiceChangerPitch: 2.8, // Halbton-Schritte: -12 bis +12
   voiceChangerFormant: 22, // Formant / Resonanz: -100 bis +100
@@ -350,7 +390,47 @@ const DEFAULT_SETTINGS = {
   voiceChangerEqMid: 2,
   voiceChangerEqTreble: 4,
   voiceChangerActivePreset: 'bastighg',
-  voiceChangerCustomPresets: []
+  voiceChangerCustomPresets: [],
+  voiceChangerFavorites: [],
+
+  // --- FACE-FILTER STUDIO (SNAPCHAT-STYLE AR & VIDEO FX) + OME.TV KAMERA-FIX + APPS HUB ---
+  faceFilterEnabled: false,
+  faceFilterId: 'rainbow_puke',
+  faceFilterCameraId: '',
+  faceFilterMirror: true,
+  faceFilterIntensity: 100,
+  faceFilterOffsetY: 0,
+  faceFilterScale: 100,
+  faceFilterBrightness: 100,
+  faceFilterContrast: 100,
+  faceFilterSaturation: 100,
+  faceFilterWarmth: 0, // -40 (cool) .. +40 (warm)
+  faceFilterZoom: 100, // 100..160 digital webcam zoom
+  faceFilterLookPreset: 'standard',
+  faceFilterReactivity: 100,
+  faceFilterVoiceReactive: true,
+  faceFilterAutoRelease: true,
+  faceFilterFavorites: [],
+  faceFilterCustomAsset: null, // { url, anchor, name, scale, mode } — persists uploaded PNGs / 200k+ online masks!
+  faceFilterLayerStack: false, // true = multi-layer stacking (Warp + 3D UV Mesh + AR Prop simultaneously!)
+  faceFilterBgBlurEnabled: false, // 1-click ON/OFF toggle for Studio Bokeh Background Blur
+  faceFilterBgBlur: 0, // 0..100 Studio Bokeh / Privacy Background Blur strength
+  faceChatControlEnabled: false, // Viewer-triggered !filter / !react in own Twitch chat
+  faceChatRole: 'subs_vips_mods', // 'all' | 'subs_vips_mods' | 'mods_only'
+  faceChatCooldown: 15,
+  faceChatAutoRevertSec: 15,
+  workspaceMode: 'default', // 'default' | 'ometv_troll' | 'live_streamer' | 'watch_mode'
+  studioMacros: [
+    { id: 'macro_giga_troll', name: 'Giga-Troll', icon: '🤡', filterId: 'warp_big_mouth', voicePreset: 'chipmunk', reaction: 'shockwave', soundId: 'airhorn', color: '#f43f5e' },
+    { id: 'macro_alien', name: 'Alien Invasion', icon: '👽', filterId: 'warp_alien_head', voicePreset: 'alien', reaction: 'laser', soundId: 'bruh', color: '#22c55e' },
+    { id: 'macro_hype', name: 'Hype Overdrive', icon: '🔥', filterId: 'super_saiyan', voicePreset: 'epic', reaction: 'fire', soundId: 'hypetrain', color: '#f97316' },
+    { id: 'macro_joker', name: '3D Joker Mode', icon: '🃏', filterId: 'mesh_joker', voicePreset: 'demon', reaction: 'confetti', soundId: 'vineboom', color: '#a855f7' },
+    { id: 'macro_vip', name: 'VIP Money Rain', icon: '💸', filterId: 'money_rain', voicePreset: '', reaction: 'money', soundId: 'cash', color: '#eab308' },
+    { id: 'macro_panic', name: 'Panic Anonym', icon: '🕵️', filterId: 'pixel_censor', voicePreset: '__stop__', reaction: '', soundId: '__stop__', color: '#38bdf8' }
+  ],
+  cameraFixEnabled: false,
+  activeWebAppId: 'ometv',
+  customWebApps: []
 };
 
 class SettingsManager {
@@ -448,6 +528,9 @@ class SettingsManager {
         if (this.settings.obsHost === 'localhost' || !this.settings.obsHost) {
           this.settings.obsHost = '127.0.0.1';
         }
+        if (!this.settings.updateRepo || this.settings.updateRepo === 'bengessert-ui/twitch-chat-tts') {
+          this.settings.updateRepo = 'bengessert-ui/streampulse-studio';
+        }
         if (bestParsed.obsAutoConnect === undefined || bestParsed.obsAutoConnect === false) {
           this.settings.obsAutoConnect = true;
         }
@@ -489,7 +572,11 @@ class SettingsManager {
   }
 
   save(newSettings = {}) {
-    this.settings = { ...this.settings, ...newSettings };
+    newSettings=routeProfilePatch(this.settings,newSettings);
+    const mergedWatchProfile = newSettings.watchProfile
+      ? { ...DEFAULT_SETTINGS.watchProfile, ...(this.settings.watchProfile || {}), ...newSettings.watchProfile }
+      : { ...DEFAULT_SETTINGS.watchProfile, ...(this.settings.watchProfile || {}) };
+    this.settings = { ...this.settings, ...newSettings, watchProfile: mergedWatchProfile };
     try {
       const dir = path.dirname(SETTINGS_FILE);
       if (!fs.existsSync(dir)) {
@@ -560,7 +647,7 @@ class SettingsManager {
     } catch (err) {
       console.error('[SettingsManager] Failed to save settings:', err.message);
     }
-    return this.settings;
+    return this.get();
   }
 
   set(newSettings = {}) {
@@ -568,8 +655,9 @@ class SettingsManager {
   }
 
   get() {
-    return this.settings;
+    return effectiveSettings(this.settings);
   }
+  getRaw(){return this.settings;}
 
   getSettingsFilePath() {
     return SETTINGS_FILE;

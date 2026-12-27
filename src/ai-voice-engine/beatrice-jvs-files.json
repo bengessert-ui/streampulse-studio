@@ -1,0 +1,44 @@
+[
+  {
+    "name": "embedding_setter.bin",
+    "sha256": "538996859d1d291851f1690a3be1732d0bc8007e17d4f16c5d9febda2cc22e42",
+    "bytes": 264192,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/embedding_setter.bin"
+  },
+  {
+    "name": "phone_extractor.bin",
+    "sha256": "2fc0f8f2f9af6a1831a38ee236907c1663a25809ed4368dfc1c88288aab60e63",
+    "bytes": 7244608,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/phone_extractor.bin"
+  },
+  {
+    "name": "pitch_estimator.bin",
+    "sha256": "a99cba14478c6e8a8a727191316f0df5ff1951f968316d5e464356aa5b1708f1",
+    "bytes": 3499136,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/pitch_estimator.bin"
+  },
+  {
+    "name": "speaker_embeddings.bin",
+    "sha256": "448595dda15a56e8da064c41f49638a76558c95f7e8ab5b602b78cd922277892",
+    "bytes": 22993408,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/speaker_embeddings.bin"
+  },
+  {
+    "name": "waveform_generator.bin",
+    "sha256": "d5f9677f04d720fd8c568f1c9f868ef6f9bd9383dd74a0ac5ebc7435b0c50300",
+    "bytes": 7921664,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/waveform_generator.bin"
+  },
+  {
+    "name": "beatrice_paraphernalia_jvs.toml",
+    "sha256": "a2f1ccd0a4ee3ed4280ba3036a96001453bd8e604db3cb37197bedbc9ddbefd8",
+    "bytes": 28679,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_paraphernalia_jvs/beatrice_paraphernalia_jvs.toml"
+  },
+  {
+    "name": "beatrice.dll",
+    "sha256": "216eaa7dfbbe0fae28c2695eabb3480cfcaedf47095e57d5d89125e748ed1796",
+    "bytes": 769536,
+    "url": "https://raw.githubusercontent.com/Project-Beatrice-V2/Beatrice-voicechanger-windows/c02ce66dac9e5ced2b3867dbe2ab7f97296d8996/beatrice_2.0.0-rc.2.vst3/Contents/x86_64-win/beatrice_2.0.0-rc.2.dll"
+  }
+]

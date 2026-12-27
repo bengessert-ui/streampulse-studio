@@ -13,8 +13,13 @@ const soundboardManager = require('./soundboard-manager');
 const botManager = require('./bot-manager');
 const statsManager = require('./stats-manager');
 const obsManager = require('./obs-manager');
+const { VirtualCamBridge } = require('./virtual-cam-bridge');
+const virtualCamBridge = new VirtualCamBridge();
+const faceAssetsService = require('./face-assets-service');
+process.once('exit', () => { try { virtualCamBridge.stopDirectNativeHelper(); } catch (_) {} });
 const chatSummarizer = require('./chat-summarizer');
 const voiceChangerLibrary = require('./voice-changer-library');
+const youtubeAudio = require('./youtube-audio');
 const { TtsEngine, GERMAN_VOICES } = require('./tts-engine');
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3333;
@@ -23,6 +28,8 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 const ttsEngine = new TtsEngine();
+const { LiteController } = require('./lite-controller');
+const { PROFILE_KEYS } = require('./lite-mode');
 
 const recentMessages = [];
 const MAX_RECENT = 45;
@@ -51,7 +58,225 @@ function registerWindowControllers(controllers) {
   }
 }
 
-app.use(express.json());
+app.use(express.json({ limit: '35mb' }));
+
+// Lite has no controls that can start Studio workloads or post to Twitch.
+const liteWrites = new Set(['/api/lite/mode', '/api/lite/settings', '/api/lite/connect', '/api/lite/disconnect',
+  '/api/settings', '/api/tts', '/api/tts/emergency-stop', '/api/overlay/open', '/api/overlay/close',
+  '/api/overlay/toggle', '/api/overlay/pin', '/api/popup/drag-mode', '/api/popup/test']);
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && settingsManager.get().liteMode && !liteWrites.has(req.path)) {
+    return res.status(409).json({ error: 'Diese Funktion ist im vollständigen Studio verfügbar.' });
+  }
+  if (req.path.startsWith('/api/lite/') && req.method !== 'GET' && req.headers.origin !== `http://${req.headers.host}`) {
+    return res.status(403).json({ error: 'Nur aus StreamPulse aufrufbar.' });
+  }
+  next();
+});
+
+const { VoiceMeeterManager } = require('./voicemeeter-manager');
+const audioAutoConfig = require('./audio-auto-config');
+const { CameraFixManager } = require('./camera-fix-manager');
+const voiceMeeterManager = new VoiceMeeterManager({ userData: path.join(process.env.APPDATA || '.', 'StreamPulse Studio') });
+const cameraFixManager = new CameraFixManager({ userData: path.join(process.env.APPDATA || '.', 'StreamPulse Studio') });
+const { AiVoiceManager } = require('./ai-voice-manager');
+const aiVoiceManager = new AiVoiceManager(path.join(process.env.APPDATA || '.', 'StreamPulse Studio', 'ai-voices'));
+app.get('/api/ai-voices', (req, res) => res.json(aiVoiceManager.status()));
+app.post('/api/ai-voices/:action', async (req, res) => {
+  if (liteController.switching) return res.status(409).json({ error: 'Moduswechsel läuft.' });
+  if (req.headers.origin !== `http://${req.headers.host}`) return res.status(403).json({ error: 'Nur aus StreamPulse aufrufbar.' });
+  try {
+    switch (req.params.action) {
+      case 'install': aiVoiceManager.install(req.body.id, req.body.acceptedTerms); break;
+      case 'cancel': await aiVoiceManager.cancel(); break;
+      case 'remove': await aiVoiceManager.remove(req.body.id); break;
+      case 'start': await aiVoiceManager.start(req.body.id, req.body.speaker ?? 0, req.body.pitchMatch ?? true); break;
+      case 'stop': await aiVoiceManager.stop(); break;
+      case 'convert': return res.json(await aiVoiceManager.convert(req.body.audio));
+      default: return res.sendStatus(404);
+    }
+    res.json(aiVoiceManager.status());
+  } catch (error) { res.status(409).json({ error: error.message }); }
+});
+app.post('/api/voicemeeter/:action', async (req, res) => {
+  if (req.headers.origin !== `http://${req.headers.host}`) return res.status(403).json({ error: 'Nur aus StreamPulse aufrufbar.' });
+  try {
+    if(req.params.action === 'inspect') return res.json(await voiceMeeterManager.inspect());
+    if (req.params.action === 'start') {
+      if (liteController.switching) throw new Error('Moduswechsel läuft.');
+      if (settingsManager.get().voiceChangerVoicemeeterMode !== true) throw new Error('VoiceMeeter-Modus zuerst ausdrücklich einschalten.');
+      return res.json({ token: await voiceMeeterManager.start(Number(settingsManager.get().voiceChangerVoicemeeterStrip || 0)) });
+    }
+    if (req.params.action === 'pulse') voiceMeeterManager.pulse(req.body.token);
+    else if (req.params.action === 'stop') await voiceMeeterManager.stop(req.body.token);
+    else return res.sendStatus(404);
+    res.json({ ok: true });
+  } catch (error) { res.status(409).json({ error: error.message }); }
+});
+
+// --- INTELLIGENTES AUTO-AUDIO-ROUTING (ERKENNT VOICEMEETER, DISCORD, OBS, WAVE LINK, SONAR ETC.) ---
+app.post('/api/audio/auto-detect', async (req, res) => {
+  try {
+    const inputs = Array.isArray(req.body?.inputs) ? req.body.inputs : [];
+    const outputs = Array.isArray(req.body?.outputs) ? req.body.outputs : [];
+    const { flags, apps } = await audioAutoConfig.detectRunningAudioApps();
+    let vmSnapshot = null;
+    if (flags.voicemeeter) {
+      try {
+        vmSnapshot = await voiceMeeterManager.inspect();
+      } catch (_) {}
+    }
+    const plan = audioAutoConfig.computeAutoAudioPlan({
+      runningApps: flags,
+      vmSnapshot,
+      inputs,
+      outputs
+    });
+    res.json({ ok: true, apps, vmSnapshot, plan });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+// --- OME.TV & WINDOWS KAMERA-FIX API (REVERSIBLER HKCU PRIVACY REGISTRY TOGGLE) ---
+app.get('/api/camera-fix/status', async (req, res) => {
+  try {
+    const s = settingsManager.get();
+    const status = await cameraFixManager.getStatus(Boolean(s.cameraFixEnabled));
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/camera-fix/toggle', async (req, res) => {
+  try {
+    const current = Boolean(settingsManager.get().cameraFixEnabled);
+    const target = typeof req.body?.enabled === 'boolean' ? req.body.enabled : !current;
+    const status = await cameraFixManager.setEnabled(target);
+    settingsManager.save({ cameraFixEnabled: target });
+    broadcast('settings', settingsManager.get());
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/camera-fix/open-windows-settings', async (req, res) => {
+  try {
+    if (windowControllers && typeof windowControllers.openExternalUrl === 'function') {
+      await windowControllers.openExternalUrl('ms-settings:privacy-webcam');
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+// Live interactive face-filter reaction broadcast (syncs Studio / Soundboard -> OBS /face-cam.html)
+app.post('/api/face-filter/reaction', (req, res) => {
+  const type = String(req.body?.type || 'spark').slice(0, 32);
+  const x = req.body?.x ?? null;
+  const y = req.body?.y ?? null;
+  broadcast('face_reaction', { type, x, y, ts: Date.now() });
+  res.json({ ok: true, type });
+});
+
+// Clear embedded Apps Hub (Ome.tv / Discord Web) login cookies if an OAuth login ever gets stuck
+app.post('/api/apps/clear-session', async (req, res) => {
+  try {
+    const ok = windowControllers && typeof windowControllers.clearAppsSession === 'function'
+      ? await windowControllers.clearAppsSession()
+      : true;
+    res.json({ ok });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+// List open desktop windows/screens (Discord prioritized) for Ome.tv Co-Host Split-Cam!
+app.get('/api/apps/capture-sources', async (req, res) => {
+  try {
+    const sources = windowControllers && typeof windowControllers.getCaptureSources === 'function'
+      ? await windowControllers.getCaptureSources()
+      : [];
+    res.json({ ok: true, sources });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message, sources: [] });
+  }
+});
+
+// Select which Discord window + loopback audio should be granted to Ome.tv Split-Cam
+app.post('/api/apps/split-cam/source', (req, res) => {
+  try {
+    const selected = windowControllers && typeof windowControllers.setSplitCamSource === 'function'
+      ? windowControllers.setSplitCamSource(req.body || {})
+      : { sourceId: req.body?.sourceId || '', includeAudio: req.body?.includeAudio !== false };
+    res.json({ ok: true, selected });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+// 1-Click StreamPulse Virtual-Cam Bridge (auto-configures OBS Virtual Camera for Discord, Ome.tv & all PC apps!)
+app.get('/api/virtual-cam/status', async (req, res) => {
+  try {
+    const st = await virtualCamBridge.getStatus({ obsManager });
+    res.json(st);
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/virtual-cam/start', async (req, res) => {
+  try {
+    const livePort = (server.address && server.address() && server.address().port) || DEFAULT_PORT;
+    const result = await virtualCamBridge.start({ obsManager, port: livePort });
+    broadcast('virtual_cam_status', result);
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ ok: false, active: false, error: error.message });
+  }
+});
+
+app.post('/api/virtual-cam/stop', async (req, res) => {
+  try {
+    const result = await virtualCamBridge.stop({ obsManager });
+    broadcast('virtual_cam_status', result);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+// Online Face Mask & Sticker Database API (200,000+ Open-License Assets via Iconify, Same-Origin Cached!)
+app.get('/api/face-assets/packs', (req, res) => {
+  res.json({ ok: true, packs: faceAssetsService.CURATED_PACKS });
+});
+
+app.get('/api/face-assets/search', async (req, res) => {
+  try {
+    const q = String(req.query.q || 'glasses').trim();
+    const limit = Number(req.query.limit) || 48;
+    const anchor = String(req.query.anchor || '').trim();
+    const data = await faceAssetsService.searchOnlineFaceAssets(q, limit, anchor);
+    res.json(data);
+  } catch (error) {
+    res.status(502).json({ ok: false, error: `Online-Datenbank nicht erreichbar: ${error.message}`, items: [] });
+  }
+});
+
+app.get('/api/face-assets/svg', async (req, res) => {
+  try {
+    const id = String(req.query.id || '').trim();
+    const svg = await faceAssetsService.fetchIconSvg(id);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(svg);
+  } catch (error) {
+    res.status(404).send('Asset not found');
+  }
+});
 
 // Sound file resolver: supports both .mp3 and .wav interchangeably and inspects magic bytes for exact MIME type
 function sendSoundFileWithDetectedMime(res, filePath) {
@@ -94,11 +319,18 @@ app.get('/sounds/:filename', (req, res, next) => {
   next();
 });
 
+app.use((req, res, next) => {
+  const lite = settingsManager.get().liteMode;
+  if (lite && (req.path === '/' || req.path === '/index.html')) return res.redirect('/lite.html');
+  if (!lite && req.path === '/lite.html') return res.redirect('/index.html');
+  next();
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 function broadcast(type, data) {
   const msg = JSON.stringify({ type, data });
   for (const client of wss.clients) {
+    if (client._isFaceCamChannel) continue;
     if (client.readyState === WebSocket.OPEN) {
       client.send(msg);
     }
@@ -130,11 +362,51 @@ soundboardManager.on('playSound', (soundData) => broadcast('playSound', soundDat
 botManager.on('botReply', (replyData) => broadcast('botReply', replyData));
 botManager.on('timerFired', (timerData) => broadcast('timerFired', timerData));
 statsManager.on('statsUpdated', (statsData) => broadcast('statsUpdated', statsData));
+statsManager.on('hypeUpdated', (hypeData) => broadcast('hypeUpdated', hypeData));
 obsManager.on('status', (obsStatus) => broadcast('obsStatus', obsStatus));
 
 // Start bot background interval timers & OBS auto-connect
-botManager.init();
-obsManager.init();
+if (!settingsManager.get().liteMode) {
+  botManager.init();
+  obsManager.init();
+}
+
+function publishSettings(updated) {
+  broadcast('settingsUpdated', updated);
+  for (const name of ['updateOverlayWindow', 'updatePopupWindow', 'updateStreamPiP', 'updateHotkeys']) {
+    if (windowControllers[name]) windowControllers[name](updated);
+  }
+  if (windowControllers.updateTray) windowControllers.updateTray();
+}
+const liteController = new LiteController({
+  settings: settingsManager, twitch: twitchManager, ai: aiVoiceManager, voiceMeeter: voiceMeeterManager,
+  bot: botManager, obs: obsManager,
+  notify(type, data) {
+    if (type === 'chatCleared') recentMessages.length = 0;
+    if (type === 'modeChanging') {
+      triggerEmergencyStop(); broadcast('stopAllSounds', {});
+      if (windowControllers.prepareAppModeChange) windowControllers.prepareAppModeChange(data.liteMode);
+    }
+    broadcast(type, data);
+  },
+  async changed(updated, modeChanged) {
+    publishSettings(updated);
+    if (modeChanged && windowControllers.switchAppMode) {
+      setImmediate(() => windowControllers.switchAppMode(updated.liteMode));
+    }
+  }
+});
+for (const [action, handler] of Object.entries({
+  mode: body => liteController.setMode(body.enabled),
+  settings: body => liteController.update(body),
+  connect: body => liteController.connect(body.channel),
+  disconnect: () => liteController.disconnect()
+})) {
+  app.post(`/api/lite/${action}`, async (req, res) => {
+    try { const settings = await handler(req.body || {}); res.json({ ok: true, settings }); }
+    catch (error) { res.status(409).json({ error: error.message }); }
+  });
+}
 
 function notifyOverlayStatus(isOpen) {
   broadcast('overlayStatus', { open: Boolean(isOpen) });
@@ -142,6 +414,8 @@ function notifyOverlayStatus(isOpen) {
 
 twitchManager.on('chatMessage', (msg) => {
   if (!msg) return;
+  const lite = settingsManager.get();
+  if (lite.liteMode && msg.channel !== lite.channel) return;
   if (msg.id && recentMessages.some((m) => m && m.id === msg.id)) {
     return;
   }
@@ -150,18 +424,58 @@ twitchManager.on('chatMessage', (msg) => {
     recentMessages.shift();
   }
 
-  // Update live stream statistics
-  statsManager.recordMessage(msg);
+  // Soundboard-Trigger, Auto-Befehle & Eigene Stream-Statistiken dürfen NUR im eigenen Kanal laufen (niemals in fremden beobachteten Streams!)
+  const s = settingsManager.get();
+  const loggedInOwn = String(s.authUsername || '').replace(/^#/, '').trim().toLowerCase();
+  const fallbackOwn = String(s.channel || '').replace(/^#/, '').trim().toLowerCase();
+  const ownChannel = loggedInOwn || fallbackOwn;
+  const msgChannel = String(msg.channel || '').replace(/^#/, '').trim().toLowerCase();
+  const isOwnChannelMessage = Boolean(ownChannel && (!msgChannel || msgChannel === ownChannel));
+
+  // Update live stream statistics STRICTLY for own channel only!
+  if (isOwnChannelMessage && !lite.liteMode) {
+    // Chat-triggered Face-AR Filters (!filter <name|random|off>) & Reactions (!react <type>) with role gate & cooldowns!
+    const rawTxt = String(msg.originalText || msg.message || '').trim();
+    if (s.faceChatControlEnabled && /^!(filter|react)\b/i.test(rawTxt)) {
+      const role = String(s.faceChatRole || 'subs_vips_mods');
+      const allowed = msg.isBroadcaster || msg.isMod
+        || (role === 'all')
+        || (role === 'subs_vips_mods' && (msg.isSub || msg.isVip));
+      if (allowed) {
+        const nowTs = Date.now();
+        const cdMs = Math.max(2, Number(s.faceChatCooldown ?? 15)) * 1000;
+        const uKey = String(msg.login || msg.username || '').toLowerCase();
+        if (!global.__spFaceChatCd) global.__spFaceChatCd = { lastGlobal: 0, byUser: new Map() };
+        const lastU = global.__spFaceChatCd.byUser.get(uKey) || 0;
+        if (msg.isBroadcaster || (nowTs - global.__spFaceChatCd.lastGlobal >= cdMs && nowTs - lastU >= cdMs)) {
+          global.__spFaceChatCd.lastGlobal = nowTs;
+          global.__spFaceChatCd.byUser.set(uKey, nowTs);
+          const parts = rawTxt.split(/\s+/);
+          const cmd = parts[0].toLowerCase();
+          const arg = (parts[1] || '').toLowerCase();
+          if (cmd === '!react') {
+            const validReacts = ['rainbow', 'fire', 'laser', 'hearts', 'money', 'shockwave', 'confetti', 'glasses_drop'];
+            const pick = validReacts.includes(arg) ? arg : validReacts[Math.floor(Math.random() * validReacts.length)];
+            broadcast('face_reaction', { type: pick, triggeredBy: msg.username, ts: nowTs });
+          } else if (cmd === '!filter') {
+            broadcast('face_filter_set', {
+              query: arg || 'random',
+              triggeredBy: msg.username,
+              autoRevertSec: Math.max(0, Number(s.faceChatAutoRevertSec ?? 15)),
+              ts: nowTs
+            });
+          }
+        }
+      }
+    }
+  }
+  if (!lite.liteMode && isOwnChannelMessage) {
+    statsManager.recordMessage(msg);
+  }
 
   const msgText = msg.originalText || msg.rawMessage || msg.message || '';
 
-  // Soundboard-Trigger & Auto-Befehle dürfen NUR im eigenen Kanal ausgelöst werden (niemals in fremden beobachteten Streams!)
-  const s = settingsManager.get();
-  const ownChannel = String(s.authUsername || s.channel || '').trim().toLowerCase();
-  const msgChannel = String(msg.channel || '').replace(/^#/, '').trim().toLowerCase();
-  const isOwnChannelMessage = !msgChannel || (ownChannel && msgChannel === ownChannel);
-
-  if (isOwnChannelMessage) {
+  if (!s.liteMode && isOwnChannelMessage) {
     // Check Soundboard triggers
     soundboardManager.checkChatForTrigger(msgText, msg);
 
@@ -187,6 +501,12 @@ function addActivityEvent(event) {
 }
 
 twitchManager.on('activity', (data) => {
+  const s = settingsManager.get();
+  const ownChannel = String(s.authUsername || s.channel || '').replace(/^#/, '').trim().toLowerCase();
+  const evChannel = String((data && data.channel) || '').replace(/^#/, '').trim().toLowerCase();
+  if (!data?.isTest && ownChannel && evChannel && evChannel !== ownChannel) {
+    return; // Aktivitäten fremder Streams niemals in den eigenen Stream-Feed oder OBS-Alerts mischen!
+  }
   addActivityEvent(data);
 });
 
@@ -250,6 +570,16 @@ app.get('/api/settings', (req, res) => {
 });
 
 app.post('/api/settings', async (req, res) => {
+  const currentLiteMode = Boolean(settingsManager.get().liteMode);
+  // Studio backups include the mode flag and saved Lite profile. Importing a backup
+  // may restore that profile, but an actual mode change must run the lifecycle above.
+  if ((Object.hasOwn(req.body || {}, 'liteMode') && req.body.liteMode !== currentLiteMode) ||
+      (currentLiteMode && Object.hasOwn(req.body || {}, 'liteSettings'))) {
+    return res.status(400).json({ error: 'Bitte den Modus-Schalter verwenden.' });
+  }
+  if (settingsManager.get().liteMode && Object.keys(req.body || {}).some(key => !PROFILE_KEYS.has(key) || key === 'channel')) {
+    return res.status(400).json({ error: 'Diese Einstellung gehört zum vollständigen Studio.' });
+  }
   const prevAuthToken = settingsManager.get().authOAuthToken;
   const updated = settingsManager.save(req.body || {});
   broadcast('settingsUpdated', updated);
@@ -323,14 +653,97 @@ app.post('/api/settings/reset', (req, res) => {
 // STREAMPULSE - NEW API ENDPOINTS: SOUNDBOARD, BOT, STATS, OBS, AI SUMMARY
 // ==========================================================================
 
-// Soundboard API
+// Soundboard API & Custom Audio Storage
+function getCustomSoundsDir() {
+  const baseDir = typeof settingsManager.getSettingsDir === 'function'
+    ? settingsManager.getSettingsDir()
+    : path.join(process.env.APPDATA || '.', 'StreamPulse Studio');
+  const dir = path.join(baseDir, 'custom-sounds');
+  if (!fs.existsSync(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
+  }
+  return dir;
+}
+
+const ALLOWED_AUDIO_EXT = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.webm', '.flac', '.aac', '.opus']);
+const MIME_BY_EXT = {
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.webm': 'audio/webm',
+  '.flac': 'audio/flac',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/opus'
+};
+
+app.get('/api/custom-sounds/:filename', (req, res) => {
+  const rawName = path.basename(String(req.params.filename || ''));
+  if (!rawName || rawName.includes('..')) return res.sendStatus(400);
+  const dir = path.resolve(getCustomSoundsDir());
+  const fullPath = path.resolve(dir, rawName);
+  if (!fullPath.startsWith(dir + path.sep) || !fs.existsSync(fullPath)) {
+    return res.sendStatus(404);
+  }
+  const ext = path.extname(rawName).toLowerCase();
+  res.setHeader('Content-Type', MIME_BY_EXT[ext] || 'audio/mpeg');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.sendFile(fullPath);
+});
+
+app.post('/api/soundboard/upload', async (req, res) => {
+  try {
+    const { fileName, dataBase64, mimeType } = req.body || {};
+    if (!dataBase64 || typeof dataBase64 !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Keine Audio-Daten erhalten.' });
+    }
+    const cleanB64 = dataBase64.replace(/^data:[^;]+;base64,/i, '');
+    const buffer = Buffer.from(cleanB64, 'base64');
+    if (!buffer.length) {
+      return res.status(400).json({ ok: false, error: 'Die Datei ist leer.' });
+    }
+    if (buffer.length > youtubeAudio.MAX_AUDIO_BYTES) {
+      return res.status(413).json({ ok: false, error: 'Datei ist größer als 25 MB.' });
+    }
+
+    let ext = path.extname(String(fileName || '')).toLowerCase();
+    if (!ALLOWED_AUDIO_EXT.has(ext)) {
+      const m = String(mimeType || '').toLowerCase();
+      if (m.includes('wav')) ext = '.wav';
+      else if (m.includes('ogg')) ext = '.ogg';
+      else if (m.includes('webm')) ext = '.webm';
+      else if (m.includes('mp4') || m.includes('m4a')) ext = '.m4a';
+      else if (m.includes('flac')) ext = '.flac';
+      else ext = '.mp3';
+    }
+
+    const baseSafe = path.basename(String(fileName || 'sound'), path.extname(String(fileName || '')))
+      .replace(/[^a-z0-9_-]/gi, '_')
+      .slice(0, 40) || 'sound';
+    const storedName = `${baseSafe}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${ext}`;
+    const targetPath = path.join(getCustomSoundsDir(), storedName);
+    await fs.promises.writeFile(targetPath, buffer);
+
+    res.json({
+      ok: true,
+      fileName: storedName,
+      audioSrc: `/api/custom-sounds/${encodeURIComponent(storedName)}`,
+      sizeBytes: buffer.length
+    });
+  } catch (err) {
+    console.error('[Soundboard Upload Error]:', err);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/soundboard/sounds', (req, res) => {
   res.json(soundboardManager.getAllSounds());
 });
 
 app.post('/api/soundboard/play', (req, res) => {
-  const { soundId, isManual } = req.body || {};
-  const result = soundboardManager.triggerSound(soundId, 'Streamer', isManual !== false);
+  const { soundId, isManual, triggerId } = req.body || {};
+  const result = soundboardManager.triggerSound(soundId, 'Streamer', isManual !== false, triggerId || '');
   res.json(result);
 });
 
@@ -350,37 +763,178 @@ app.post('/api/soundboard/custom', (req, res) => {
   res.json({ ok: true, sound: created });
 });
 
+app.put('/api/soundboard/custom/:id', (req, res) => {
+  const updated = soundboardManager.updateCustomSound(req.params.id, req.body || {});
+  if (!updated) return res.status(404).json({ ok: false, error: 'Sound nicht gefunden.' });
+  broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+  res.json({ ok: true, sound: updated });
+});
+
 app.delete('/api/soundboard/custom/:id', (req, res) => {
-  soundboardManager.deleteCustomSound(req.params.id);
+  const removed = soundboardManager.deleteCustomSound(req.params.id);
+  if (removed && typeof removed === 'object' && removed.fileName) {
+    try {
+      const dir = path.resolve(getCustomSoundsDir());
+      const fp = path.resolve(dir, path.basename(removed.fileName));
+      if (fp.startsWith(dir + path.sep) && fs.existsSync(fp)) {
+        fs.unlinkSync(fp);
+      }
+    } catch (_) {}
+  }
   broadcast('soundboardUpdated', soundboardManager.getAllSounds());
   res.json({ ok: true });
 });
 
-// --- ONLINE SOUNDBOARD API (100.000+ ECHTE SOUNDS AUS DEM INTERNET) ---
+// --- YOUTUBE SOUNDBOARD API (SUCHE, LIVE-STREAM & CLIP-IMPORT FÜR DISCORD/STREAM) ---
+app.get('/api/soundboard/youtube/search', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.json({ ok: true, results: [] });
+    const directId = youtubeAudio.extractVideoId(q);
+    if (directId) {
+      const info = await youtubeAudio.resolveYouTubeAudio(directId);
+      return res.json({
+        ok: true,
+        isDirectUrl: true,
+        results: [{
+          videoId: info.videoId,
+          url: `https://www.youtube.com/watch?v=${info.videoId}`,
+          title: info.title,
+          channel: info.channel,
+          duration: info.duration,
+          durationSec: info.durationSec,
+          thumbnail: info.thumbnail
+        }]
+      });
+    }
+    const results = await youtubeAudio.searchYouTube(q, 18);
+    res.json({ ok: true, results });
+  } catch (err) {
+    console.warn('[YouTube Soundboard Search Error]:', err.message);
+    res.status(500).json({ ok: false, error: err.message, results: [] });
+  }
+});
+
+app.get('/api/soundboard/youtube/info', async (req, res) => {
+  try {
+    const input = String(req.query.url || req.query.v || '').trim();
+    const info = await youtubeAudio.resolveYouTubeAudio(input);
+    res.json({
+      ok: true,
+      videoId: info.videoId,
+      title: info.title,
+      channel: info.channel,
+      duration: info.duration,
+      durationSec: info.durationSec,
+      thumbnail: info.thumbnail,
+      streamPath: `/api/soundboard/youtube/stream?v=${encodeURIComponent(info.videoId)}`
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.get('/api/soundboard/youtube/stream', async (req, res) => {
+  try {
+    const vid = String(req.query.v || req.query.url || '').trim();
+    await youtubeAudio.proxyYouTubeStream(vid, req, res);
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(502).json({ ok: false, error: err.message });
+    }
+  }
+});
+
+app.post('/api/soundboard/youtube/save', async (req, res) => {
+  try {
+    const { url, videoId, name, trigger, icon, color, startSec, endSec, volumeBoost } = req.body || {};
+    const target = videoId || url;
+    if (!target) return res.status(400).json({ ok: false, error: 'YouTube-Link oder Video-ID fehlt.' });
+
+    const downloaded = await youtubeAudio.downloadYouTubeAudioToDir(target, getCustomSoundsDir());
+    const finalName = String(name || downloaded.info.title || 'YouTube Sound').trim().slice(0, 60);
+    const cleanTrig = (trigger || ('!' + finalName.replace(/[^a-z0-9]/gi, '').slice(0, 14).toLowerCase()))
+      .replace(/^!+/, '')
+      .toLowerCase() || 'ytsound';
+
+    const created = soundboardManager.addCustomSound({
+      name: finalName,
+      icon: icon || '🎬',
+      color: color || '#ef4444',
+      sourceType: 'youtube',
+      fileName: downloaded.fileName,
+      youtubeId: downloaded.info.videoId,
+      triggers: [`!${cleanTrig}`],
+      audioSrc: `/api/custom-sounds/${encodeURIComponent(downloaded.fileName)}`,
+      startSec: Number(startSec) || 0,
+      endSec: Number(endSec) || 0,
+      volumeBoost: volumeBoost !== undefined ? Number(volumeBoost) : 1
+    });
+
+    broadcast('soundboardUpdated', soundboardManager.getAllSounds());
+    res.json({ ok: true, sound: created, sizeBytes: downloaded.sizeBytes });
+  } catch (err) {
+    console.error('[YouTube Soundboard Save Error]:', err);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// --- ONLINE SOUNDBOARD API (100.000+ ECHTE SOUNDS AUS MYINSTANTS) ---
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
+function parseMyinstantsHtml(html) {
+  const re = /onclick="play\('([^']+)',\s*'[^']*',\s*'[^']*'\)"[^>]*title="Play ([^"]+) sound"/gi;
+  const sounds = [];
+  const seen = new Set();
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const audioPath = m[1];
+    const name = decodeHtmlEntities(m[2]).trim();
+    if (!audioPath || !name || seen.has(audioPath)) continue;
+    seen.add(audioPath);
+    const audioSrc = audioPath.startsWith('http') ? audioPath : `https://www.myinstants.com${audioPath}`;
+    const slug = audioPath.split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+    const trig = slug.replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase() || 'sound';
+    sounds.push({
+      id: `online_${slug}_${sounds.length}`,
+      name,
+      slug,
+      audioSrc,
+      color: '9146ff',
+      triggers: [`!${trig}`]
+    });
+  }
+  const hasNext = /page=\d+"[^>]*>\s*Next/i.test(html) || sounds.length >= 20;
+  return { sounds, hasNext };
+}
+
 app.get('/api/soundboard/online/trending', async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const url = `https://www.myinstants.com/api/v1/instants/?format=json&page=${page}`;
+    const url = `https://www.myinstants.com/en/index/de/?page=${page}`;
     const response = await fetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-      }
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8'
+      },
+      signal: AbortSignal.timeout(9000)
     });
-    if (!response.ok) throw new Error(`Myinstants API HTTP ${response.status}`);
-    const data = await response.json();
-    const sounds = (data.results || []).map((s) => ({
-      id: `online_${s.slug || Math.random().toString(36).slice(2, 8)}`,
-      name: s.name,
-      slug: s.slug,
-      audioSrc: s.sound,
-      color: s.color || '9146ff',
-      triggers: ['!' + (s.slug || s.name).replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase()]
-    }));
+    if (!response.ok) throw new Error(`Myinstants HTTP ${response.status}`);
+    const html = await response.text();
+    const { sounds, hasNext } = parseMyinstantsHtml(html);
     res.json({
       ok: true,
-      count: data.count,
+      count: sounds.length,
       page,
-      hasNext: Boolean(data.next),
+      hasNext,
       sounds
     });
   } catch (err) {
@@ -396,27 +950,22 @@ app.get('/api/soundboard/online/search', async (req, res) => {
     if (!q) {
       return res.redirect(`/api/soundboard/online/trending?page=${page}`);
     }
-    const url = `https://www.myinstants.com/api/v1/instants/?format=json&name=${encodeURIComponent(q)}&page=${page}`;
+    const url = `https://www.myinstants.com/en/search/?name=${encodeURIComponent(q)}&page=${page}`;
     const response = await fetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-      }
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8'
+      },
+      signal: AbortSignal.timeout(9000)
     });
-    if (!response.ok) throw new Error(`Myinstants API HTTP ${response.status}`);
-    const data = await response.json();
-    const sounds = (data.results || []).map((s) => ({
-      id: `online_${s.slug || Math.random().toString(36).slice(2, 8)}`,
-      name: s.name,
-      slug: s.slug,
-      audioSrc: s.sound,
-      color: s.color || '9146ff',
-      triggers: ['!' + (s.slug || s.name).replace(/[^a-z0-9]/gi, '').slice(0, 15).toLowerCase()]
-    }));
+    if (!response.ok) throw new Error(`Myinstants HTTP ${response.status}`);
+    const html = await response.text();
+    const { sounds, hasNext } = parseMyinstantsHtml(html);
     res.json({
       ok: true,
-      count: data.count,
+      count: sounds.length,
       page,
-      hasNext: Boolean(data.next),
+      hasNext,
       sounds
     });
   } catch (err) {
@@ -426,13 +975,17 @@ app.get('/api/soundboard/online/search', async (req, res) => {
 });
 
 app.post('/api/soundboard/online/play-live', (req, res) => {
-  const { soundId, name, audioSrc, isManual } = req.body || {};
+  const { soundId, name, audioSrc, isManual, startSec, endSec, volumeBoost, triggerId } = req.body || {};
   if (!audioSrc) return res.status(400).json({ ok: false, error: 'audioSrc fehlt' });
   const payload = {
     soundId: soundId || ('online_' + Date.now()),
     name: name || 'Online Sound',
     audioSrc,
+    startSec: Number(startSec) || 0,
+    endSec: Number(endSec) || 0,
+    volumeBoost: volumeBoost !== undefined ? Number(volumeBoost) : 1,
     isManual: isManual !== false,
+    triggerId: triggerId ? String(triggerId) : '',
     timestamp: Date.now()
   };
   broadcast('playSound', payload);
@@ -441,7 +994,7 @@ app.post('/api/soundboard/online/play-live', (req, res) => {
 
 app.post('/api/soundboard/online/add', async (req, res) => {
   try {
-    const { name, audioSrc, trigger } = req.body || {};
+    const { name, audioSrc, trigger, icon, color } = req.body || {};
     if (!name || !audioSrc) {
       return res.status(400).json({ ok: false, error: 'Name und Audio-URL erforderlich' });
     }
@@ -451,7 +1004,9 @@ app.post('/api/soundboard/online/add', async (req, res) => {
 
     const newSound = soundboardManager.addCustomSound({
       name: String(name).slice(0, 50),
-      icon: '🌐',
+      icon: icon || '🌐',
+      color: color || '#00f5d4',
+      sourceType: 'online',
       category: 'custom',
       triggers: [`!${cleanTrigger}`, cleanTrigger],
       audioSrc: audioSrc
@@ -793,12 +1348,88 @@ app.post('/api/obs/input-mute', async (req, res) => {
 app.post('/api/obs/create-overlay-source', async (req, res) => {
   try {
     const port = server.address() ? server.address().port : 3333;
-    const url = `http://127.0.0.1:${port}/overlay.html`;
-    const result = await obsManager.createOverlayBrowserSource(url);
+    const url = `http://127.0.0.1:${port}/overlay.html?obs=1`;
+    const result = await obsManager.createOverlayBrowserSource(url, { name: 'StreamPulse Chat-Overlay', width: 460, height: 700 });
     res.json({ ok: true, result });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+app.post('/api/obs/add-browser-source', async (req, res) => {
+  try {
+    const { path: relPath, name, width, height } = req.body || {};
+    const port = server.address() ? server.address().port : 3333;
+    const safePath = String(relPath || '/overlay.html?obs=1').startsWith('/') ? String(relPath) : `/${relPath}`;
+    const url = `http://127.0.0.1:${port}${safePath}`;
+    const result = await obsManager.createOverlayBrowserSource(url, {
+      name: String(name || 'StreamPulse Overlay'),
+      width: Number(width) || 600,
+      height: Number(height) || 400
+    });
+    res.json({ ok: true, url, result });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/obs/widget-test', (req, res) => {
+  const { widget } = req.body || {};
+  const now = Date.now();
+  const s = settingsManager.get();
+  const ch = s.authUsername || s.channel || 'mein_stream';
+
+  if (widget === 'alerts' || widget === 'ticker') {
+    const samples = [
+      { type: 'follow', user: 'StreamFan_DE', detail: 'folgt jetzt deinem Kanal!', amount: 0 },
+      { type: 'sub', user: 'VIP_Gamer99', detail: 'hat ein Tier-1 Abo abgeschlossen (3 Monate)!', amount: 1 },
+      { type: 'bits', user: 'HypeKing', detail: 'hat 500 Bits gecheert! „Mega geiler Stream!“', amount: 500 },
+      { type: 'raid', user: 'KumpelLive', detail: 'raidet mit 42 Zuschauern!', amount: 42 }
+    ];
+    const pick = samples[Math.floor(Math.random() * samples.length)];
+    broadcast('activityEvent', {
+      id: `test_${now}`,
+      type: pick.type,
+      username: pick.user,
+      displayName: pick.user,
+      message: pick.detail,
+      detail: pick.detail,
+      amount: pick.amount,
+      channel: ch,
+      timestamp: now,
+      isTest: true
+    });
+  } else if (widget === 'soundboard') {
+    broadcast('obsWidgetEvent', {
+      widget: 'soundboard',
+      name: 'MLG Airhorn (Live-Test)',
+      icon: '🔊',
+      triggeredBy: ch,
+      sourceType: 'soundboard',
+      timestamp: now
+    });
+  } else if (widget === 'popup' || widget === 'chat') {
+    const testMsg = {
+      id: `obs_test_${now}`,
+      username: 'StreamPulse',
+      displayName: 'StreamPulse Test',
+      color: '#6366f1',
+      originalText: 'Live Test-Nachricht für dein OBS Browser-Overlay!',
+      message: 'Live Test-Nachricht für dein OBS Browser-Overlay!',
+      translatedText: '',
+      channel: ch,
+      badges: ['broadcaster'],
+      isBroadcaster: true,
+      timestamp: new Date(now).toISOString(),
+      isTest: true
+    };
+    broadcast('chatMessage', testMsg);
+    broadcast('popupTest', testMsg);
+  } else if (widget === 'hype') {
+    const hype = statsManager.recordHypePulse(16);
+    broadcast('hypeUpdated', { ...hype, isTest: true });
+  }
+  res.json({ ok: true, widget });
 });
 
 // KI-Chat-Zusammenfassung API
@@ -1420,11 +2051,43 @@ app.post('/api/auth/logout', async (req, res) => {
   res.json({ ok: true, success: true });
 });
 
-// Twitch Chat & Moderation Endpoints
+// Twitch Chat & Moderation Endpoints (supports target channel for own channel & watched mod channels!)
+app.get('/api/mod/channels', (req, res) => {
+  const s = settingsManager.get();
+  res.json({
+    ok: true,
+    ownChannel: String(s.authUsername || s.channel || '').replace(/^#/, '').toLowerCase(),
+    activeChatTab: String(s.activeChatTab || s.channel || '').replace(/^#/, '').toLowerCase(),
+    channels: twitchManager.getModeratedChannelsInfo()
+  });
+});
+
+app.post('/api/mod-window/open', (req, res) => {
+  const s = settingsManager.get();
+  const ch = String((req.body && req.body.channel) || s.activeChatTab || s.channel || '').replace(/^#/, '').trim().toLowerCase();
+  if (windowControllers.openModWindow) {
+    const ok = windowControllers.openModWindow(ch);
+    return res.json({ ok: Boolean(ok), channel: ch });
+  }
+  res.json({ ok: false, error: 'Mod-Fenster nur in der Desktop-App verfügbar.' });
+});
+
+app.post('/api/mod-window/close', (req, res) => {
+  if (windowControllers.closeModWindow) windowControllers.closeModWindow();
+  res.json({ ok: true });
+});
+
+app.post('/api/mod-window/pin', (req, res) => {
+  const pinned = Boolean(req.body && req.body.pinned);
+  if (windowControllers.setModWindowPinned) windowControllers.setModWindowPinned(pinned);
+  res.json({ ok: true, pinned });
+});
+
 app.post('/api/chat/send', async (req, res) => {
   try {
     const text = (req.body && (req.body.message || req.body.text)) || '';
-    await twitchManager.sendChatMessage(text);
+    const channel = (req.body && req.body.channel) || '';
+    await twitchManager.sendChatMessage(text, channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1433,7 +2096,7 @@ app.post('/api/chat/send', async (req, res) => {
 
 app.post('/api/mod/delete', async (req, res) => {
   try {
-    await twitchManager.deleteChatMessage(req.body && req.body.messageId);
+    await twitchManager.deleteChatMessage(req.body && req.body.messageId, req.body && req.body.channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1442,7 +2105,7 @@ app.post('/api/mod/delete', async (req, res) => {
 
 app.post('/api/mod/timeout', async (req, res) => {
   try {
-    await twitchManager.timeoutUser(req.body.username, req.body.duration || 600, req.body.reason);
+    await twitchManager.timeoutUser(req.body.username, req.body.duration || 600, req.body.reason, req.body.channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1451,7 +2114,7 @@ app.post('/api/mod/timeout', async (req, res) => {
 
 app.post('/api/mod/ban', async (req, res) => {
   try {
-    await twitchManager.banUser(req.body.username, req.body.reason);
+    await twitchManager.banUser(req.body.username, req.body.reason, req.body.channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1460,7 +2123,7 @@ app.post('/api/mod/ban', async (req, res) => {
 
 app.post('/api/mod/unban', async (req, res) => {
   try {
-    await twitchManager.unbanUser(req.body.username);
+    await twitchManager.unbanUser(req.body.username, req.body.channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1469,7 +2132,7 @@ app.post('/api/mod/unban', async (req, res) => {
 
 app.post('/api/mod/clear', async (req, res) => {
   try {
-    await twitchManager.clearChat();
+    await twitchManager.clearChat(req.body && req.body.channel);
     res.json({ ok: true, success: true });
   } catch (err) {
     res.status(400).json({ ok: false, success: false, error: err.message });
@@ -1480,37 +2143,40 @@ app.post('/api/mod/action', async (req, res) => {
   try {
     const action = req.body && req.body.action;
     const payload = (req.body && req.body.payload) || {};
+    const channel = (req.body && req.body.channel) || payload.channel || '';
 
     switch (action) {
       case 'slow':
-        await twitchManager.updateChatSettings({ slow_mode: true, slow_mode_wait_time: Number(payload.seconds) || 10 });
+        await twitchManager.updateChatSettings({ slow_mode: true, slow_mode_wait_time: Number(payload.seconds) || 10 }, channel);
         break;
       case 'slowoff':
-        await twitchManager.updateChatSettings({ slow_mode: false });
+        await twitchManager.updateChatSettings({ slow_mode: false }, channel);
         break;
-      case 'followers':
-        await twitchManager.updateChatSettings({ follower_mode: true, follower_mode_duration: 10 });
+      case 'followers': {
+        const mins = Math.max(0, Math.min(129600, Number(req.body?.duration ?? 10) || 0));
+        await twitchManager.updateChatSettings({ follower_mode: true, follower_mode_duration: mins }, channel);
         break;
+      }
       case 'followersoff':
-        await twitchManager.updateChatSettings({ follower_mode: false });
+        await twitchManager.updateChatSettings({ follower_mode: false }, channel);
         break;
       case 'subscribers':
-        await twitchManager.updateChatSettings({ subscriber_mode: true });
+        await twitchManager.updateChatSettings({ subscriber_mode: true }, channel);
         break;
       case 'subscribersoff':
-        await twitchManager.updateChatSettings({ subscriber_mode: false });
+        await twitchManager.updateChatSettings({ subscriber_mode: false }, channel);
         break;
       case 'emoteonly':
-        await twitchManager.updateChatSettings({ emote_mode: true });
+        await twitchManager.updateChatSettings({ emote_mode: true }, channel);
         break;
       case 'emoteonlyoff':
-        await twitchManager.updateChatSettings({ emote_mode: false });
+        await twitchManager.updateChatSettings({ emote_mode: false }, channel);
         break;
       case 'announce':
-        await twitchManager.sendAnnouncement(payload.message, payload.color || 'purple');
+        await twitchManager.sendAnnouncement(payload.message, payload.color || 'purple', channel);
         break;
       case 'shoutout':
-        await twitchManager.shoutoutUser(payload.username);
+        await twitchManager.shoutoutUser(payload.username, channel);
         break;
       default:
         throw new Error(`Unbekannte Mod-Aktion: ${action}`);
@@ -1557,7 +2223,100 @@ async function handleTtsRequest(req, res) {
 app.get('/api/tts', handleTtsRequest);
 app.post('/api/tts', handleTtsRequest);
 
-wss.on('connection', (ws) => {
+// Unified 6-Tile System Health & 1-Click Fix-All API (Cam, Virtual-Cam, Audio/VM, OBS, Twitch, Server)
+app.get('/api/health/unified', async (req, res) => {
+  try {
+    const [camFix, vcam, vmStatus] = await Promise.all([
+      cameraFixManager.getStatus().catch(() => ({ allAllowed: false, summary: 'Unbekannt' })),
+      virtualCamBridge.getStatus({ obsManager }).catch(() => ({ active: false, directHelperAvailable: false })),
+      Promise.resolve().then(() => (voiceMeeterManager && typeof voiceMeeterManager.inspect === 'function' ? voiceMeeterManager.inspect() : null)).catch(() => null)
+    ]);
+    const obsSt = obsManager.getStatus();
+    const twSt = twitchManager.getStatus();
+    const s = settingsManager.get();
+    const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+
+    const tiles = [
+      { id: 'cam', title: 'Kamera & Ome.tv', ok: Boolean(camFix.allAllowed), status: camFix.allAllowed ? 'Freigegeben' : 'Zugriff prüfen', detail: camFix.summary || '', fixAction: camFix.allAllowed ? '' : 'enable_cam_fix' },
+      { id: 'vcam', title: 'Discord 3D-Cam', ok: Boolean(vcam.directHelperAvailable || obsSt.connected), active: Boolean(vcam.active), status: vcam.active ? `LIVE (${vcam.mode === 'direct-shm' ? 'Ohne OBS' : 'OBS'})` : (vcam.directHelperAvailable ? 'Bereit (Zero-OBS)' : 'Treiber prüfen'), detail: vcam.active ? `${vcam.framesPushed || 0} Frames gesendet` : '1-Klick für Discord & Ome.tv', fixAction: vcam.active ? '' : 'start_vcam' },
+      { id: 'twitch', title: 'Twitch Chat', ok: Boolean(twSt.connected), status: twSt.connected ? (twSt.isAuthenticated ? `Online (@${twSt.authUsername})` : 'Anonym verbunden') : 'Getrennt', detail: twSt.channel ? `#${twSt.channel}` : 'Kein Kanal', fixAction: '' },
+      { id: 'obs', title: 'OBS Studio', ok: Boolean(obsSt.connected), status: obsSt.connected ? `Verbunden (${obsSt.fps || 60} FPS)` : (vcam.obsRunning ? 'Läuft (WS prüfen)' : 'Optional (geschlossen)'), detail: obsSt.connected ? `Szene: ${obsSt.currentScene || '-'} · CPU ${obsSt.cpuUsage || 0}%` : 'Für 3D-Cam nicht nötig', fixAction: obsSt.connected ? '' : 'sync_obs' },
+      { id: 'audio', title: 'Audio & VoiceMeeter', ok: Boolean(s.discordAudioRouting || !vmStatus?.installed || vmStatus?.available), status: vmStatus?.available ? 'VoiceMeeter aktiv' : (s.discordAudioRouting ? 'Virtual Cable aktiv' : 'Standard-Audio'), detail: s.voiceChangerOutputDeviceId ? 'Discord-Route gesetzt' : 'Auto-Audio empfohlen', fixAction: 'auto_audio' },
+      { id: 'system', title: 'Engine & Speicher', ok: memMb < 1400, status: `${memMb} MB RAM`, detail: `Hype: ${statsManager.hypeScore || 0}% · WS: ${wss.clients.size} Clients`, fixAction: '' }
+    ];
+    const okCount = tiles.filter((t) => t.ok).length;
+    res.json({ ok: true, score: okCount, total: tiles.length, tiles });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/health/fix-all', async (req, res) => {
+  const actions = [];
+  try {
+    const camSt = await cameraFixManager.getStatus().catch(() => null);
+    if (camSt && !camSt.allAllowed) {
+      await cameraFixManager.setEnabled(true).catch(() => {});
+      actions.push('Windows Kamera-Freigabe aktiviert');
+    }
+    try {
+      const cfg = obsManager.syncWithObsPluginConfig(true);
+      if (cfg) {
+        obsManager.connect(true);
+        actions.push('OBS WebSocket synchronisiert');
+      }
+    } catch (_) {}
+    res.json({ ok: true, actions });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message, actions });
+  }
+});
+
+wss.on('connection', (ws, req) => {
+  const reqUrl = String(req?.url || '');
+  if (reqUrl.includes('role=facecam_recv')) {
+    ws._isFaceCamChannel = true;
+    ws._isFaceCamReceiver = true;
+    return;
+  }
+  if (reqUrl.includes('role=facecam_send')) {
+    ws._isFaceCamChannel = true;
+    ws._isFaceCamSender = true;
+    if (global.__spVcamOrphanTimer) {
+      clearTimeout(global.__spVcamOrphanTimer);
+      global.__spVcamOrphanTimer = null;
+    }
+    ws.on('message', (data, isBinary) => {
+      if (!isBinary) return;
+      // 1. Feed directly into Native Zero-OBS Virtual Camera Shared Memory (1280x720 NV12 -> Discord/Ome.tv!)
+      virtualCamBridge.pushJpegFrame(data);
+      // 2. Also relay to any open OBS Browser-Source (/face-cam.html)
+      for (const client of wss.clients) {
+        if (client._isFaceCamReceiver && client.readyState === WebSocket.OPEN && client.bufferedAmount < 512 * 1024) {
+          client.send(data, { binary: true });
+        }
+      }
+    });
+    ws.on('close', () => {
+      // Auto-clean orphan native Virtual-Cam helper ONLY if no sender reconnects within 8s
+      if (global.__spVcamOrphanTimer) clearTimeout(global.__spVcamOrphanTimer);
+      global.__spVcamOrphanTimer = setTimeout(() => {
+        global.__spVcamOrphanTimer = null;
+        let hasSender = false;
+        for (const c of wss.clients) {
+          if (c._isFaceCamSender && c.readyState === WebSocket.OPEN) { hasSender = true; break; }
+        }
+        if (!hasSender && virtualCamBridge.mode === 'direct-shm') {
+          virtualCamBridge.stopDirectNativeHelper();
+          virtualCamBridge.active = false;
+          virtualCamBridge.mode = 'none';
+        }
+      }, 8000);
+    });
+    return;
+  }
+
+  const liteMode = settingsManager.get().liteMode;
   ws.send(JSON.stringify({
     type: 'init',
     data: {
@@ -1567,12 +2326,11 @@ wss.on('connection', (ws) => {
       status: twitchManager.getStatus(),
       overlayOpen: windowControllers.isOverlayOpen ? windowControllers.isOverlayOpen() : false,
       updateStatus: updateManager.getStatus(),
-      soundboardSounds: soundboardManager.getAllSounds(),
-      botCommands: botManager.getCommands(),
-      botTimers: botManager.getTimers(),
-      stats: statsManager.getStats(),
-      obsStatus: obsManager.getStatus(),
-      activityFeed: activityFeed,
+      ...(liteMode ? {} : {
+        soundboardSounds: soundboardManager.getAllSounds(), botCommands: botManager.getCommands(),
+        botTimers: botManager.getTimers(), stats: statsManager.getStats(),
+        obsStatus: obsManager.getStatus(), activityFeed
+      }),
       history: recentMessages,
       voices: GERMAN_VOICES
     }
@@ -1582,11 +2340,13 @@ wss.on('connection', (ws) => {
     try {
       const parsed = JSON.parse(message);
       if (parsed.action === 'connect' && parsed.channel) {
+        if (settingsManager.get().liteMode) { await liteController.connect(parsed.channel); return; }
         const clean = twitchManager.extractChannelName(parsed.channel);
         settingsManager.save({ channel: clean });
         broadcast('settingsUpdated', settingsManager.get());
         await twitchManager.connect(clean, true);
       } else if (parsed.action === 'disconnect') {
+        if (settingsManager.get().liteMode) { await liteController.disconnect(); return; }
         await twitchManager.disconnect();
       }
     } catch (err) {
@@ -1597,9 +2357,8 @@ wss.on('connection', (ws) => {
 
 // Automatically connect to saved channel on startup
 const initialSettings = settingsManager.get();
-const startChannel = twitchManager.extractChannelName(initialSettings.channel || 'crew_sun79') || 'crew_sun79';
-settingsManager.save({ channel: startChannel });
-twitchManager.connect(startChannel).catch((err) => {
+const startChannel = twitchManager.extractChannelName(initialSettings.channel || (initialSettings.liteMode ? '' : 'crew_sun79'));
+if (startChannel) twitchManager.connect(startChannel).catch((err) => {
   console.log('[Twitch] Automatische Verbindung beim Start verzögert:', err.message);
 });
 
@@ -1632,6 +2391,7 @@ function findFreePort(startPort) {
 }
 
 async function startServer(preferredPort = DEFAULT_PORT) {
+  await voiceMeeterManager.recover().catch(error => console.warn('[VoiceMeeter] Wiederherstellung:', error.message));
   const freePort = await findFreePort(preferredPort);
   return new Promise((resolve, reject) => {
     server.once('error', (err) => {
@@ -1655,6 +2415,9 @@ function broadcastHotkeyAction(action, key = '') {
 }
 
 module.exports = {
+  notifySettingsChanged: publishSettings,
+  hasAiVoiceWork: () => Boolean(aiVoiceManager.worker || aiVoiceManager.job),
+  shutdownAiVoices: async () => { await aiVoiceManager.cancel(); await aiVoiceManager.stop(); },
   app,
   server,
   startServer,

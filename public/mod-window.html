@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StreamPulse Mod-Fenster</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #08080c;
+      --panel: #101016;
+      --card: #16161f;
+      --line: rgba(255, 255, 255, 0.08);
+      --text: #f4f4f5;
+      --muted: #9898a8;
+      --primary: #6366f1;
+      --danger: #ef4444;
+      --ok: #10b981;
+      --warn: #f59e0b;
+    }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOPBAR */
+    .mod-topbar {
+      height: 50px;
+      padding: 0 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .mod-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .mod-shield {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      color: #34d399;
+      display: grid;
+      place-items: center;
+    }
+    .mod-chan-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      max-width: 460px;
+    }
+    select, input[type="text"], input[type="number"] {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 7px 10px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    select:focus, input:focus {
+      border-color: var(--primary);
+    }
+    .mod-role-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+      white-space: nowrap;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+    }
+    .mod-role-pill.is-mod {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+    .btn {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.055);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.11); }
+    .btn.primary { background: var(--primary); border-color: transparent; color: #fff; }
+    .btn.primary:hover { filter: brightness(1.1); }
+    .btn.danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn.danger:hover { background: var(--danger); color: #fff; }
+    .btn.active { background: rgba(99, 102, 241, 0.24); border-color: var(--primary); color: #fff; }
+
+    /* MAIN SPLIT WORKSPACE */
+    .mod-workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      min-height: 0;
+    }
+
+    /* LEFT: LIVE MOD CHAT WITH 1-CLICK INLINE ACTIONS */
+    .mod-chat-col {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      min-height: 0;
+    }
+    .mod-chat-toolbar {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.02);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mod-chat-toolbar input { flex: 1; }
+    .mod-chat-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mod-msg-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      line-height: 1.4;
+      transition: background 0.12s ease;
+    }
+    .mod-msg-row:hover { background: rgba(255, 255, 255, 0.045); }
+    .mod-msg-row.deleted { opacity: 0.42; text-decoration: line-through; }
+    .mod-inline-acts {
+      display: inline-flex;
+      gap: 3px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .m-act {
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .m-act:hover { background: rgba(239, 68, 68, 0.28); border-color: rgba(239, 68, 68, 0.55); color: #fff; }
+    .mod-msg-content { flex: 1; word-break: break-word; }
+    .mod-msg-content img { height: 1.35em; vertical-align: middle; margin: 0 2px; }
+    .mod-msg-user {
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 5px;
+    }
+    .mod-msg-user:hover { text-decoration: underline; }
+    .mod-msg-time {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-right: 6px;
+      font-family: monospace;
+    }
+
+    .mod-chat-send {
+      padding: 10px 12px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+      display: flex;
+      gap: 8px;
+    }
+    .mod-chat-send input { flex: 1; border-radius: 99px; padding: 8px 14px; }
+    .mod-chat-send button { border-radius: 99px; padding: 0 16px; }
+
+    /* RIGHT: MOD TOOLS & ROOM CONTROLS */
+    .mod-tools-col {
+      background: var(--panel);
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tool-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .tool-card h4 {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .btn-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .mod-log-list {
+      max-height: 150px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .mod-log-item {
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 2px solid var(--primary);
+    }
+    .mod-log-item.err { border-left-color: var(--danger); color: #fca5a5; }
+    .mod-log-item.ok { border-left-color: var(--ok); color: #a7f3d0; }
+
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      border-radius: 99px;
+      background: #181822;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="mod-topbar">
+    <div class="mod-brand">
+      <div class="mod-shield">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <span>Mod-Fenster</span>
+    </div>
+
+    <div class="mod-chan-controls">
+      <select id="modChannelSelect" style="flex:1;" title="Kanal zum Moderieren wählen"></select>
+      <span id="modRoleBadge" class="mod-role-pill">Prüfe Rechte...</span>
+    </div>
+
+    <div style="display:flex;gap:6px;">
+      <button type="button" id="btnPinModWindow" class="btn" title="Immer im Vordergrund anpinnen">Anpinnen</button>
+      <button type="button" id="btnModShieldQuick" class="btn danger" title="Sub-Only + 30s Slow + Emote-Only sofort an">Notfall-Schutz</button>
+    </div>
+  </header>
+
+  <div class="mod-workspace">
+    <!-- LIVE CHAT MIT INLINE MOD-BUTTONS -->
+    <section class="mod-chat-col">
+      <div class="mod-chat-toolbar">
+        <input type="text" id="modChatFilter" placeholder="Nach User oder Wort im Kanal filtern...">
+        <button type="button" id="btnPauseScroll" class="btn">Auto-Scroll: AN</button>
+      </div>
+      <div id="modChatList" class="mod-chat-list"></div>
+      <form id="modSendForm" class="mod-chat-send">
+        <input type="text" id="modSendInput" placeholder="Nachricht als Mod in den Kanal senden..." autocomplete="off">
+        <button type="submit" class="btn primary">Senden</button>
+      </form>
+    </section>
+
+    <!-- MOD TOOLS PANEL -->
+    <aside class="mod-tools-col">
+      <div class="tool-card">
+        <h4>Schnell-Sanktion (User anklicken oder eingeben)</h4>
+        <input type="text" id="modTargetUser" placeholder="Twitch-Nutzername (z.B. troll123)">
+        <input type="text" id="modTargetReason" placeholder="Grund (optional, z.B. Spam / Beleidigung)">
+        <div class="btn-grid-3">
+          <button type="button" class="btn" data-to="60">1 Min</button>
+          <button type="button" class="btn" data-to="600">10 Min</button>
+          <button type="button" class="btn" data-to="3600">1 Std</button>
+        </div>
+        <div class="btn-grid-3">
+          <button type="button" id="btnBanUser" class="btn danger">Bannen</button>
+          <button type="button" id="btnUnbanUser" class="btn">Entbannen</button>
+          <button type="button" id="btnShoutoutUser" class="btn">Shoutout</button>
+        </div>
+      </div>
+
+      <div class="tool-card">
+        <h4>Chat-Raum Modi</h4>
+        <div class="btn-grid-2">
+          <button type="button" class="btn" data-room-act="slow" data-sec="10">Slow 10s AN</button>
+          <button type="button" class="btn" data-room-act="slowoff">Slow AUS</button>
+          <button type="button" class="btn" data-room-act="followers">Follower AN</button>
+          <button type="button" class="btn" data-room-act="followersoff">Follower AUS</button>
+          <button type="button" class="btn" data-room-act="subscribers">Sub-Only AN</button>
+          <button type="button" class="btn" data-room-act="subscribersoff">Sub-Only AUS</button>
+          <button type="button" class="btn" data-room-act="emoteonly">Emote AN</button>
+          <button type="button" class="btn" data-room-act="emoteonlyoff">Emote AUS</button>
+        </div>
+        <button type="button" id="btnClearChannelChat" class="btn danger" style="width:100%;">Chat komplett leeren (/clear)</button>
+      </div>
+
+      <div class="tool-card">
+        <h4>Farbige Ankündigung (/announce)</h4>
+        <input type="text" id="modAnnounceInput" placeholder="Wichtige Mod-Ansage...">
+        <div style="display:flex;gap:6px;">
+          <select id="modAnnounceColor" style="flex:1;">
+            <option value="purple">Violett</option>
+            <option value="blue">Blau</option>
+            <option value="green">Grün</option>
+            <option value="orange">Orange</option>
+          </select>
+          <button type="button" id="btnSendAnnounce" class="btn primary">Posten</button>
+        </div>
+      </div>
+
+      <div class="tool-card">
+        <h4>Aktions-Protokoll</h4>
+        <div id="modLogList" class="mod-log-list">
+          <div class="mod-log-item">Mod-Fenster bereit. Wähle oben den Kanal.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="modToast" class="toast"></div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let activeChannel = (params.get('channel') || '').replace(/^#/, '').trim().toLowerCase();
+    let autoScroll = true;
+    let isPinned = false;
+    let allMessages = [];
+    let channelsInfo = [];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function showToast(msg) {
+      const t = $('modToast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function addLog(text, kind = 'ok') {
+      const list = $('modLogList');
+      const div = document.createElement('div');
+      div.className = `mod-log-item ${kind}`;
+      const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      div.textContent = `[${time}] ${text}`;
+      list.prepend(div);
+      while (list.children.length > 40) list.lastChild.remove();
+    }
+
+    async function postJson(url, body) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, channel: activeChannel })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function updateRoleBadge() {
+      const info = channelsInfo.find((c) => c.channel === activeChannel);
+      const badge = $('modRoleBadge');
+      document.title = activeChannel ? `StreamPulse Mod-Fenster · #${activeChannel}` : 'StreamPulse Mod-Fenster';
+      if (info && info.isBroadcaster) {
+        badge.textContent = 'Broadcaster · Eigener Kanal';
+        badge.className = 'mod-role-pill is-mod';
+      } else if (info && info.isMod) {
+        badge.textContent = 'Stream-Mod erkannt';
+        badge.className = 'mod-role-pill is-mod';
+      } else {
+        badge.textContent = activeChannel ? `Ziel: #${activeChannel}` : 'Kein Kanal';
+        badge.className = 'mod-role-pill';
+      }
+    }
+
+    async function loadChannels() {
+      try {
+        const res = await fetch('/api/mod/channels');
+        const data = await res.json();
+        channelsInfo = data.channels || [];
+        if (!activeChannel) activeChannel = data.activeChatTab || data.ownChannel || (channelsInfo[0]?.channel || '');
+        const sel = $('modChannelSelect');
+        sel.innerHTML = '';
+        const list = channelsInfo.length ? channelsInfo : (activeChannel ? [{ channel: activeChannel, isMod: false }] : []);
+        list.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.channel;
+          const tag = c.isBroadcaster ? ' (Eigener Kanal)' : (c.isMod ? ' (Stream-Mod)' : '');
+          opt.textContent = `#${c.channel}${tag}`;
+          if (c.channel === activeChannel) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        updateRoleBadge();
+      } catch (_) {}
+    }
+
+    function renderMessages() {
+      const list = $('modChatList');
+      const filter = ($('modChatFilter').value || '').trim().toLowerCase();
+      list.innerHTML = '';
+      const filtered = allMessages.filter((m) => {
+        const ch = String(m.channel || '').replace(/^#/, '').toLowerCase();
+        if (activeChannel && ch && ch !== activeChannel) return false;
+        if (filter) {
+          const hay = `${m.username || ''} ${m.originalText || m.message || ''}`.toLowerCase();
+          if (!hay.includes(filter)) return false;
+        }
+        return true;
+      });
+      filtered.slice(-160).forEach((m) => list.appendChild(buildRow(m)));
+      if (autoScroll) list.scrollTop = list.scrollHeight;
+    }
+
+    function buildRow(m) {
+      const row = document.createElement('div');
+      row.className = 'mod-msg-row';
+      if (m.id) row.dataset.msgId = m.id;
+      const d = m.timestamp ? new Date(m.timestamp) : new Date();
+      const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      const user = m.displayName || m.username || 'User';
+      const login = m.login || (m.username || '').toLowerCase();
+      const col = m.color || '#a78bfa';
+
+      row.innerHTML = `
+        <span class="mod-inline-acts">
+          <button type="button" class="m-act act-del" title="Nachricht löschen">Del</button>
+          <button type="button" class="m-act act-to1" title="1 Min Timeout">1m</button>
+          <button type="button" class="m-act act-to10" title="10 Min Timeout">10m</button>
+          <button type="button" class="m-act act-ban" title="Permanent bannen">Ban</button>
+        </span>
+        <div class="mod-msg-content">
+          <span class="mod-msg-time">${time}</span>
+          <span class="mod-msg-user" style="color:${esc(col)}">${esc(user)}:</span>
+          <span class="mod-msg-text"></span>
+        </div>
+      `;
+      const txtEl = row.querySelector('.mod-msg-text');
+      if (m.messageHtml) txtEl.innerHTML = m.messageHtml;
+      else txtEl.textContent = m.originalText || m.message || '';
+
+      row.querySelector('.mod-msg-user').onclick = () => {
+        $('modTargetUser').value = login;
+        $('modTargetUser').focus();
+      };
+      row.querySelector('.act-del').onclick = async () => {
+        if (!m.id) return showToast('Keine Nachrichten-ID vorhanden.');
+        try {
+          await postJson('/api/mod/delete', { messageId: m.id });
+          row.classList.add('deleted');
+          addLog(`Nachricht von ${user} in #${activeChannel} gelöscht`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+      row.querySelector('.act-to1').onclick = async () => {
+        try {
+          await postJson('/api/mod/timeout', { username: login, duration: 60, reason: 'Mod-Timeout (1m)' });
+          addLog(`Timeout 1m für ${user} in #${activeChannel}`);
+          showToast(`1m Timeout: ${user}`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+      row.querySelector('.act-to10').onclick = async () => {
+        try {
+          await postJson('/api/mod/timeout', { username: login, duration: 600, reason: 'Mod-Timeout (10m)' });
+          addLog(`Timeout 10m für ${user} in #${activeChannel}`);
+          showToast(`10m Timeout: ${user}`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+      row.querySelector('.act-ban').onclick = async () => {
+        if (!confirm(`${user} wirklich in #${activeChannel} bannen?`)) return;
+        try {
+          await postJson('/api/mod/ban', { username: login, reason: 'Mod-Ban' });
+          addLog(`Bann für ${user} in #${activeChannel}`);
+          showToast(`Gebannt: ${user}`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+      return row;
+    }
+
+    $('modChannelSelect').onchange = (e) => {
+      activeChannel = e.target.value;
+      updateRoleBadge();
+      renderMessages();
+      addLog(`Zielkanal gewechselt auf #${activeChannel}`);
+    };
+    $('modChatFilter').oninput = renderMessages;
+    $('btnPauseScroll').onclick = () => {
+      autoScroll = !autoScroll;
+      $('btnPauseScroll').textContent = `Auto-Scroll: ${autoScroll ? 'AN' : 'AUS'}`;
+    };
+    $('btnPinModWindow').onclick = async () => {
+      isPinned = !isPinned;
+      $('btnPinModWindow').classList.toggle('active', isPinned);
+      $('btnPinModWindow').textContent = isPinned ? 'Angepinnt' : 'Anpinnen';
+      await fetch('/api/mod-window/pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pinned: isPinned })
+      }).catch(() => {});
+    };
+
+    $('btnModShieldQuick').onclick = async () => {
+      try {
+        await postJson('/api/mod/action', { action: 'subscribers', payload: {} });
+        await postJson('/api/mod/action', { action: 'slow', payload: { seconds: 30 } });
+        await postJson('/api/mod/action', { action: 'emoteonly', payload: {} });
+        addLog(`Notfall-Schutz in #${activeChannel} aktiviert!`);
+        showToast(`Notfall-Schutz in #${activeChannel} aktiv!`);
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    document.querySelectorAll('[data-to]').forEach((btn) => {
+      btn.onclick = async () => {
+        const user = ($('modTargetUser').value || '').trim().replace(/^@/, '');
+        if (!user) return showToast('Bitte erst einen Usernamen eingeben.');
+        try {
+          await postJson('/api/mod/timeout', { username: user, duration: Number(btn.dataset.to), reason: $('modTargetReason').value.trim() || 'Mod-Timeout' });
+          addLog(`Timeout (${btn.textContent}) für ${user} in #${activeChannel}`);
+          showToast(`Timeout für ${user} gesendet`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+    });
+
+    $('btnBanUser').onclick = async () => {
+      const user = ($('modTargetUser').value || '').trim().replace(/^@/, '');
+      if (!user) return showToast('Bitte Usernamen eingeben.');
+      try {
+        await postJson('/api/mod/ban', { username: user, reason: $('modTargetReason').value.trim() || 'Mod-Ban' });
+        addLog(`Bann für ${user} in #${activeChannel}`);
+        showToast(`${user} gebannt`);
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    $('btnUnbanUser').onclick = async () => {
+      const user = ($('modTargetUser').value || '').trim().replace(/^@/, '');
+      if (!user) return showToast('Bitte Usernamen eingeben.');
+      try {
+        await postJson('/api/mod/unban', { username: user });
+        addLog(`Entbannt: ${user} in #${activeChannel}`);
+        showToast(`${user} entbannt`);
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    $('btnShoutoutUser').onclick = async () => {
+      const user = ($('modTargetUser').value || '').trim().replace(/^@/, '');
+      if (!user) return showToast('Bitte Usernamen eingeben.');
+      try {
+        await postJson('/api/mod/action', { action: 'shoutout', payload: { username: user } });
+        addLog(`Shoutout an ${user} in #${activeChannel}`);
+        showToast(`Shoutout gesendet`);
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    document.querySelectorAll('[data-room-act]').forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await postJson('/api/mod/action', { action: btn.dataset.roomAct, payload: { seconds: Number(btn.dataset.sec || 10) } });
+          addLog(`${btn.textContent} in #${activeChannel}`);
+          showToast(`${btn.textContent} ausgeführt`);
+        } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+      };
+    });
+
+    $('btnClearChannelChat').onclick = async () => {
+      try {
+        await postJson('/api/mod/clear', {});
+        addLog(`Chat #${activeChannel} geleert`);
+        showToast('Chat geleert');
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    $('btnSendAnnounce').onclick = async () => {
+      const msg = ($('modAnnounceInput').value || '').trim();
+      if (!msg) return;
+      try {
+        await postJson('/api/mod/action', { action: 'announce', payload: { message: msg, color: $('modAnnounceColor').value } });
+        $('modAnnounceInput').value = '';
+        addLog(`Ankündigung in #${activeChannel} gepostet`);
+        showToast('Ankündigung gesendet');
+      } catch (e) { addLog(e.message, 'err'); showToast(e.message); }
+    };
+
+    $('modSendForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const text = ($('modSendInput').value || '').trim();
+      if (!text) return;
+      try {
+        await postJson('/api/chat/send', { message: text });
+        $('modSendInput').value = '';
+      } catch (err) { addLog(err.message, 'err'); showToast(err.message); }
+    };
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}`);
+      ws.onmessage = (e) => {
+        try {
+          const p = JSON.parse(e.data);
+          if (p.type === 'init' && p.data) {
+            if (Array.isArray(p.data.history)) {
+              allMessages = p.data.history.slice(-200);
+              renderMessages();
+            }
+            loadChannels();
+          } else if (p.type === 'chatMessage' && p.data) {
+            allMessages.push(p.data);
+            if (allMessages.length > 260) allMessages.shift();
+            const ch = String(p.data.channel || '').replace(/^#/, '').toLowerCase();
+            if (!activeChannel || !ch || ch === activeChannel) {
+              const list = $('modChatList');
+              list.appendChild(buildRow(p.data));
+              while (list.children.length > 180) list.firstChild.remove();
+              if (autoScroll) list.scrollTop = list.scrollHeight;
+            }
+          } else if (p.type === 'messageDeleted' && p.data) {
+            const id = p.data.messageId || p.data.id;
+            const row = document.querySelector(`.mod-msg-row[data-msg-id="${CSS.escape(id)}"]`);
+            if (row) row.classList.add('deleted');
+          } else if (p.type === 'status') {
+            loadChannels();
+          }
+        } catch (_) {}
+      };
+      ws.onclose = () => setTimeout(connectWs, 2500);
+    }
+
+    loadChannels();
+    connectWs();
+  </script>
+</body>
+</html>

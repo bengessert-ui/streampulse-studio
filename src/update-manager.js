@@ -87,22 +87,47 @@ class UpdateManager extends EventEmitter {
     return res;
   }
 
-  checkGitHubReleases(repo) {
+  checkGitHubReleases(repo, redirectDepth = 0, overrideUrl = '') {
     return new Promise((resolve) => {
-      const parts = repo.split('/');
-      const owner = parts[0].trim();
-      const name = parts[1].trim();
-
-      const options = {
-        hostname: 'api.github.com',
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/latest`,
-        headers: {
-          'User-Agent': `TwitchChatTTS-Updater/${this.currentVersion}`,
-          'Accept': 'application/vnd.github.v3+json'
+      let options;
+      if (overrideUrl) {
+        try {
+          const u = new URL(overrideUrl);
+          options = {
+            hostname: u.hostname,
+            path: u.pathname + u.search,
+            headers: {
+              'User-Agent': `StreamPulse-Studio-Updater/${this.currentVersion}`,
+              'Accept': 'application/vnd.github.v3+json'
+            }
+          };
+        } catch (err) {
+          return resolve({ ok: false, configured: true, currentVersion: this.currentVersion, updateAvailable: false, error: err.message });
         }
-      };
+      } else {
+        const parts = repo.split('/');
+        const owner = parts[0].trim();
+        const name = parts[1].trim();
+        options = {
+          hostname: 'api.github.com',
+          path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/latest`,
+          headers: {
+            'User-Agent': `StreamPulse-Studio-Updater/${this.currentVersion}`,
+            'Accept': 'application/vnd.github.v3+json'
+          }
+        };
+      }
 
       const req = https.get(options, (res) => {
+        // Follow GitHub HTTP 301/302/307/308 redirects (e.g. after repository rename!)
+        if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirectDepth < 4) {
+          res.resume();
+          const nextUrl = res.headers.location.startsWith('http')
+            ? res.headers.location
+            : `https://api.github.com${res.headers.location}`;
+          return this.checkGitHubReleases(repo, redirectDepth + 1, nextUrl).then(resolve);
+        }
+
         if (res.statusCode === 404) {
           const resObj = {
             ok: false,
@@ -435,51 +460,20 @@ class UpdateManager extends EventEmitter {
     }
 
     try {
-      if (process.platform === 'win32') {
-        const batPath = path.join(os.tmpdir(), `streampulse-updater-${Date.now()}.bat`);
-        const installedExe = path.join(
-          process.env.LOCALAPPDATA || '',
-          'Programs',
-          'streampulse-studio',
-          'StreamPulse Studio.exe'
-        );
-        const batLines = [
-          '@echo off',
-          'timeout /t 2 /nobreak >nul',
-          'taskkill /F /IM "StreamPulse Studio.exe" >nul 2>&1',
-          'taskkill /F /IM "StreamPulse-Studio-Portable.exe" >nul 2>&1',
-          'timeout /t 1 /nobreak >nul'
-        ];
-
-        if (silent) {
-          batLines.push(`start "" /wait "${file}" /S`);
-          batLines.push('timeout /t 1 /nobreak >nul');
-          batLines.push(`if exist "${installedExe}" start "" "${installedExe}"`);
-        } else {
-          batLines.push(`start "" "${file}"`);
-        }
-
-        batLines.push('del "%~f0" >nul 2>&1');
-        fs.writeFileSync(batPath, batLines.join('\r\n'), 'utf8');
-
-        const child = spawn('cmd.exe', ['/c', batPath], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true
-        });
-        child.unref();
-      } else {
-        const child = spawn(file, silent ? ['/S'] : [], {
-          detached: true,
-          stdio: 'ignore'
-        });
-        child.unref();
-      }
+      // Launch installer cleanly & directly (NO hidden %TEMP% .bat dropper, NO cmd.exe / taskkill /F, NO UTF-8/CP850 umlaut bugs!)
+      // NSIS oneClick installer handles closing/upgrading cleanly and preserves Windows SmartScreen visibility.
+      const args = silent ? ['/S'] : [];
+      const child = spawn(file, args, {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: Boolean(silent)
+      });
+      child.unref();
 
       if (typeof this.quitCallback === 'function') {
-        setTimeout(this.quitCallback, 450);
+        setTimeout(this.quitCallback, 350);
       } else {
-        setTimeout(() => process.exit(0), 450);
+        setTimeout(() => process.exit(0), 350);
       }
       return { ok: true };
     } catch (err) {

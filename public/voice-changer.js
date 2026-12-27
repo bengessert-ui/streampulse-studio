@@ -4,183 +4,52 @@
  * Robot Vocoder, WaveShaper Distortion, Echo, Studio Reverb & Race-Free Hardware Routing.
  */
 
-// Precomputed Hann window lookup table (2048 entries) for zero-CPU inner loop
-const HANN_TABLE_SIZE = 2048;
-const HANN_TABLE_MASK = HANN_TABLE_SIZE - 1;
-const HANN_TABLE = new Float32Array(HANN_TABLE_SIZE);
-for (let h = 0; h < HANN_TABLE_SIZE; h++) {
-  HANN_TABLE[h] = 0.5 * (1.0 - Math.cos((2.0 * Math.PI * h) / HANN_TABLE_SIZE));
+class WorkletPitchShifter {
+  constructor(ctx) {
+    this.node = new AudioWorkletNode(ctx, 'studio-pitch', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+  }
+  setPitch(pitch) { this.node.port.postMessage({ pitch: Number(pitch) || 0 }); }
+  setGateThreshold(gate) { this.node.port.postMessage({ gate: Number.isFinite(Number(gate)) ? Number(gate) : -55 }); }
 }
 
-class GranularPitchShifter {
-  constructor(ctx, bufferSize = 1024) {
-    this.ctx = ctx;
-    this.bufferSize = bufferSize;
-    this.node = ctx.createScriptProcessor(bufferSize, 1, 1);
-
-    this.pitch = 0; // semitones (-12 to +12)
-    this.pitchRatio = 1.0;
-
-    // 65536 sample circular buffer (~1.36s at 48kHz)
-    this.bufferLength = 65536;
-    this.bufferMask = this.bufferLength - 1;
-    this.buffer = new Float32Array(this.bufferLength);
-    this.writeIndex = 0;
-
-    // Window / Delay parameters for Doppler pitch shifting
-    const sampleRate = ctx.sampleRate || 48000;
-    this.sampleRate = sampleRate;
-    // ~28ms optimal window for human speech: clear formant retention, zero flutter
-    this.windowLength = Math.max(512, Math.floor(sampleRate * 0.028));
-    this.minDelay = Math.max(128, Math.floor(sampleRate * 0.005));
-    this.maxDelay = this.minDelay + this.windowLength;
-    this.delaySpan = this.maxDelay - this.minDelay;
-
-    // Continuous Doppler phase [0.0, 1.0)
-    this.phase = 0.0;
-
-    // Gentle Noise Gate (Never mutes normal speech)
-    this.gateEnabled = false;
-    this.gateThreshold = Math.pow(10, -55 / 20);
-    this.gateGain = 1.0;
-    this.envelope = 0.0;
-    this.holdCounter = 0;
-    this.holdSamples = Math.floor(sampleRate * 0.050);
-
-    // Single-pole anti-aliasing lowpass filter when pitching up
-    this.lpState = 0.0;
-
-    this.node.onaudioprocess = (e) => {
-      const input = e.inputBuffer.getChannelData(0);
-      const output = e.outputBuffer.getChannelData(0);
-      const len = input.length;
-
-      const buf = this.buffer;
-      const mask = this.bufferMask;
-      const minD = this.minDelay;
-      const span = this.delaySpan;
-      const ratio = this.pitchRatio;
-      const isPitchBypassed = Math.abs(this.pitch) < 0.04;
-
-      const phaseDelta = (1.0 - ratio) / span;
-
-      let wIdx = this.writeIndex;
-      let ph = this.phase;
-      let env = this.envelope;
-      let gGain = this.gateGain;
-      let gThresh = this.gateThreshold;
-      let isGateOn = this.gateEnabled;
-      let hold = this.holdCounter;
-      const maxHold = this.holdSamples;
-
-      const isPitchUp = ratio > 1.05;
-      const aaAlpha = isPitchUp ? Math.max(0.42, Math.min(0.88, 1.0 / (ratio * 1.12))) : 1.0;
-      let lp = this.lpState;
-
-      for (let i = 0; i < len; i++) {
-        let inSample = Number(input[i]) || 0;
-        if (!isFinite(inSample)) inSample = 0;
-
-        // 1. Envelope Follower & Gentle Expander
-        const absVal = Math.abs(inSample);
-        if (absVal > env) {
-          env = env + (absVal - env) * 0.35;
-        } else {
-          env = env + (absVal - env) * 0.0008;
-        }
-        if (!isFinite(env)) env = 0;
-
-        if (isGateOn) {
-          if (env >= gThresh) {
-            hold = maxHold;
-            gGain += (1.0 - gGain) * 0.12;
-          } else if (hold > 0) {
-            hold--;
-            gGain += (1.0 - gGain) * 0.05;
-          } else {
-            // Soft expander floor (0.50) so quiet voices are NEVER muted!
-            gGain += (0.50 - gGain) * 0.005;
-          }
-          inSample *= gGain;
-        }
-
-        // 2. Anti-aliasing filter if pitched up
-        if (isPitchUp) {
-          lp = lp + aaAlpha * (inSample - lp);
-          if (!isFinite(lp)) lp = 0;
-          buf[wIdx] = lp;
-        } else {
-          buf[wIdx] = inSample;
-        }
-
-        if (isPitchBypassed) {
-          output[i] = inSample;
-        } else {
-          // --- HEAD A ---
-          const phA = ph;
-          const delayA = minD + phA * span;
-          let readPosA = (wIdx - delayA) % 65536;
-          if (readPosA < 0) readPosA += 65536;
-
-          const idxA_0 = Math.floor(readPosA) & mask;
-          const fracA = readPosA - Math.floor(readPosA);
-          const idxA_1 = (idxA_0 + 1) & mask;
-          const sampleA = buf[idxA_0] + fracA * (buf[idxA_1] - buf[idxA_0]);
-
-          const hIdxA = (Math.floor(phA * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
-          const gainA = HANN_TABLE[hIdxA];
-
-          // --- HEAD B (180 degrees out of phase) ---
-          let phB = ph + 0.5;
-          if (phB >= 1.0) phB -= 1.0;
-          const delayB = minD + phB * span;
-          let readPosB = (wIdx - delayB) % 65536;
-          if (readPosB < 0) readPosB += 65536;
-
-          const idxB_0 = Math.floor(readPosB) & mask;
-          const fracB = readPosB - Math.floor(readPosB);
-          const idxB_1 = (idxB_0 + 1) & mask;
-          const sampleB = buf[idxB_0] + fracB * (buf[idxB_1] - buf[idxB_0]);
-
-          const hIdxB = (Math.floor(phB * HANN_TABLE_SIZE)) & HANN_TABLE_MASK;
-          const gainB = HANN_TABLE[hIdxB];
-
-          const outVal = sampleA * gainA + sampleB * gainB;
-          output[i] = isFinite(outVal) ? outVal : 0;
-        }
-
-        wIdx = (wIdx + 1) & mask;
-        ph += phaseDelta;
-        if (!isFinite(ph) || isNaN(ph)) ph = 0;
-        if (ph >= 1.0) ph -= 1.0;
-        else if (ph < 0.0) ph += 1.0;
+class AiVoiceShifter {
+  constructor(ctx, onError, format = {}) {
+    this.node = new AudioWorkletNode(ctx, 'studio-ai-voice', { outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: format });
+    this.closed = false; this.busy = false; this.skipped = 0; this.waiting = [];
+    this.controller = new AbortController();
+    this.node.port.onmessage = async ({ data }) => {
+      if (data.error) { onError(new Error(data.error)); return; }
+      if (this.closed || !data.audio) return;
+      this.waiting.push(data.audio);
+      // Drop oldest queued frames on minor GPU jitter instead of aborting the whole live session!
+      if (this.waiting.length > 4) {
+        this.waiting.splice(0, this.waiting.length - 2);
       }
-
-      this.writeIndex = wIdx;
-      this.phase = ph;
-      this.envelope = env;
-      this.gateGain = gGain;
-      this.holdCounter = hold;
-      this.lpState = lp;
+      this.drain(onError);
     };
   }
-
-  setPitch(semitones) {
-    this.pitch = Math.max(-12, Math.min(12, Number(semitones) || 0));
-    this.pitchRatio = Math.pow(2, this.pitch / 12);
+  async drain(onError) {
+      if(this.busy || this.closed || !this.waiting.length)return;
+      const capture=this.waiting.shift();
+      this.busy = true;
+      try {
+        const pcm = new Int16Array(capture.length);
+        for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(Math.max(-1, Math.min(1, capture[i])) * 32767);
+        const bytes = new Uint8Array(pcm.buffer); let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        const response = await fetch('/api/ai-voices/convert', { method: 'POST', signal: this.controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: btoa(binary) }) });
+        const result = await response.json(); if (!response.ok) throw new Error(result.error || 'KI-Verarbeitung fehlgeschlagen.');
+        if (this.closed) return;
+        const decoded = atob(result.audio); const buffer = new Uint8Array(decoded.length);
+        for (let i = 0; i < decoded.length; i++) buffer[i] = decoded.charCodeAt(i);
+        const samples = new Int16Array(buffer.buffer); const audio = Float32Array.from(samples, value => value / 32768);
+        this.node.port.postMessage({ audio }, [audio.buffer]); this.skipped = 0;
+      } catch (error) { if (!this.closed) onError(error); }
+      finally { this.busy = false; if(!this.closed)this.drain(onError); }
   }
-
-  setGateThreshold(dB) {
-    const val = Number(dB);
-    // Only engage gentle expander if user sets threshold above -35 dB
-    if (isNaN(val) || val <= -35 || val === 0) {
-      this.gateEnabled = false;
-      this.gateGain = 1.0;
-      return;
-    }
-    this.gateEnabled = true;
-    this.gateThreshold = Math.pow(10, val / 20);
-  }
+  close() { this.closed = true; this.controller.abort(); this.node.port.close(); }
+  setPitch() {}
+  setGateThreshold() {}
 }
 
 class StreamPulseVoiceChanger {
@@ -246,12 +115,16 @@ class StreamPulseVoiceChanger {
       eqTreble: 0,
       masterVolume: 100,
       monitorVolume: 100,
-      monitorEnabled: true
+      monitorEnabled: false
     };
 
     this.inputDeviceId = 'default';
     this.outputDeviceId = '';
     this.monitorDeviceId = 'default';
+    this.isVirtualInput = false;
+    this.inputLabel = '';
+    this.noiseSuppressionEnabled = true;
+    this.routingWarning = '';
   }
 
   static isVirtualOrLoopbackInput(label = '') {
@@ -301,6 +174,11 @@ class StreamPulseVoiceChanger {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => {});
     }
+    if (this._workletContext !== this.ctx) {
+      await this.ctx.audioWorklet.addModule('/voice-pitch-worklet.js');
+      await this.ctx.audioWorklet.addModule('/ai-voice-worklet.js');
+      this._workletContext = this.ctx;
+    }
   }
 
   createDistortionCurve(amount = 0) {
@@ -308,7 +186,7 @@ class StreamPulseVoiceChanger {
     const nSamples = 1024;
     const curve = new Float32Array(nSamples);
     for (let i = 0; i < nSamples; ++i) {
-      const x = (i * 2) / nSamples - 1;
+      const x = (i * 2) / (nSamples - 1) - 1;
       if (k === 0) {
         curve[i] = x;
       } else {
@@ -380,8 +258,10 @@ class StreamPulseVoiceChanger {
     }
     if (this.shifter && this.shifter.node) {
       try {
+        this.shifter.close?.();
         this.shifter.node.onaudioprocess = null;
         this.shifter.node.disconnect();
+        this.shifter.node.port?.close();
       } catch (e) {}
     }
     if (this.ringOsc) {
@@ -445,12 +325,36 @@ class StreamPulseVoiceChanger {
       }
 
       const openWithTimeout = (constraints, ms = 10000) => {
-        return Promise.race([
-          navigator.mediaDevices.getUserMedia(constraints),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Mic device request timed out')), ms))
-        ]);
+        return new Promise((resolve, reject) => {
+          let expired = false;
+          const timer = setTimeout(() => {
+            expired = true;
+            reject(new Error('Mic device request timed out'));
+          }, ms);
+          navigator.mediaDevices.getUserMedia(constraints).then(stream => {
+            if (expired) {
+              stream.getTracks().forEach(track => track.stop());
+              return;
+            }
+            clearTimeout(timer);
+            resolve(stream);
+          }, error => {
+            clearTimeout(timer);
+            if (!expired) reject(error);
+          });
+        });
       };
 
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const selected = devices.find(device => device.kind === 'audioinput' && device.deviceId === requestedDeviceId)
+        || (requestedDeviceId === 'default' ? devices.find(device => device.kind === 'audioinput' && device.deviceId === 'default') : null);
+      const virtualInput = StreamPulseVoiceChanger.isVirtualOrLoopbackInput(selected?.label || '');
+      this.isVirtualInput = virtualInput;
+      const micProcessing = {
+        echoCancellation: false,
+        noiseSuppression: !virtualInput && this.noiseSuppressionEnabled,
+        autoGainControl: false
+      };
       let micStream = null;
       try {
         // A. Try requested device if specific AND verified to exist in connected inputs
@@ -459,9 +363,7 @@ class StreamPulseVoiceChanger {
             micStream = await openWithTimeout({
               audio: {
                 deviceId: { exact: requestedDeviceId },
-                echoCancellation: false,
-                noiseSuppression: false,
-                autoGainControl: false
+                ...micProcessing
               }
             }, 8000);
           } catch (e1) {
@@ -473,9 +375,7 @@ class StreamPulseVoiceChanger {
         if (!micStream) {
           micStream = await openWithTimeout({
             audio: {
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false
+              ...micProcessing
             }
           }, 10000);
         }
@@ -484,6 +384,30 @@ class StreamPulseVoiceChanger {
       }
 
       if (micStream && micStream.getAudioTracks().length > 0) {
+        const detectedLabel = micStream.getAudioTracks()[0].label || selected?.label || '';
+        if (!virtualInput && StreamPulseVoiceChanger.isVirtualOrLoopbackInput(detectedLabel)) {
+          try {
+            const audio = {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            };
+            if (requestedDeviceId && requestedDeviceId !== 'default') audio.deviceId = { exact: requestedDeviceId };
+            const unprocessedStream = await openWithTimeout({ audio }, 8000);
+            if (unprocessedStream.getAudioTracks().length > 0) {
+              micStream.getTracks().forEach(track => track.stop());
+              micStream = unprocessedStream;
+            } else {
+              unprocessedStream.getTracks().forEach(track => track.stop());
+            }
+          } catch (error) {
+            console.warn('[VoiceChanger] Could not reopen virtual input without browser processing:', error);
+          }
+        }
+        this.inputLabel = micStream.getAudioTracks()[0].label || selected?.label || '';
+        this.isVirtualInput = StreamPulseVoiceChanger.isVirtualOrLoopbackInput(this.inputLabel) || virtualInput;
+        await this.updateMonitorSink();
+        await this.updateDiscordSink();
         this.stream = micStream;
         this._activeStreamDeviceId = requestedDeviceId;
         if (this.isActive && this.ctx && this.inputBus) {
@@ -504,13 +428,27 @@ class StreamPulseVoiceChanger {
     if (this._startPromise) {
       return this._startPromise;
     }
-    this._startPromise = this._doStart(options).finally(() => {
+    this._startPromise = this._doStart(options).catch(async error => {
+      await this.stop(true).catch(() => {});
+      throw error;
+    }).finally(() => {
       this._startPromise = null;
     });
     return this._startPromise;
   }
 
   async _doStart(options = {}) {
+    const generation = this._runGeneration || 0;
+    await this.releaseVoiceMeeter();
+    this._usingAi = Boolean(document.getElementById('vcAiEnabledToggle')?.checked);
+    if (this._usingAi) {
+      const selection = { id: document.getElementById('vcAiModelId')?.value || 'beatrice-jvs', speaker: Number(document.getElementById('vcAiSpeakerId')?.value || 0), pitchMatch: document.getElementById('vcAiPitchMatchToggle')?.checked !== false };
+      const response = await fetch('/api/ai-voices/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'KI konnte nicht gestartet werden.');
+      if (result.activeModel?.id !== selection.id || result.activeModel?.speaker !== selection.speaker) throw new Error('Die gewählte KI-Zielstimme konnte nicht bestätigt werden.');
+      this._aiFormat = { inputSamples: result.activeModel.inputSamples || 1664, outputRate: result.activeModel.rate || 16000 };
+      Object.assign(this.params, { pitch: 0, formant: 0, robot: 0, distortion: 0, reverb: 0, echo: 0, eqBass: 0, eqMid: 0, eqTreble: 0 });
+    }
     const nextInputId = options.inputDeviceId || this.inputDeviceId || 'default';
     const canKeepStream = this._hasLiveStream() && this._activeStreamDeviceId === nextInputId;
 
@@ -523,12 +461,14 @@ class StreamPulseVoiceChanger {
 
     if (options.monitorEnabled !== undefined) {
       this.params.monitorEnabled = Boolean(options.monitorEnabled);
-    } else {
-      this.params.monitorEnabled = true;
     }
     this.params.monitorVolume = options.monitorVolume !== undefined
-      ? Math.max(20, Math.min(200, Number(options.monitorVolume)))
+      ? Math.max(0, Math.min(150, Number(options.monitorVolume) || 0))
       : (this.params.monitorVolume || 100);
+
+    // Acquisition refreshes sinks too; keep the cable silent until the optional
+    // mixer session confirms that the raw microphone has been replaced.
+    this._vmPreparing = Boolean(document.getElementById('vcVoiceMeeterModeToggle')?.checked);
 
     // 1. Build DSP Audio Graph first so demo preview & effects are immediately operational
     this.buildAudioGraph();
@@ -539,18 +479,51 @@ class StreamPulseVoiceChanger {
 
     this.isActive = true;
 
+    const wantVoiceMeeter = !options.skipVoiceMeeter && Boolean(document.getElementById('vcVoiceMeeterModeToggle')?.checked);
     // 2. Attach cached live mic stream immediately OR acquire mic in background/foreground
     if (canKeepStream && this.stream) {
       this._attachStreamToInputBus(this.stream, 1.0);
-    } else if (options.nonBlockingMic) {
+    } else if (options.nonBlockingMic && options.allowNoMic && !wantVoiceMeeter) {
       this._acquireMicrophoneInBackground(this.inputDeviceId).catch(() => {});
     } else {
       await this._acquireMicrophoneInBackground(this.inputDeviceId);
     }
+    if (!options.allowNoMic && !this._hasLiveStream()) throw new Error('Mikrofon konnte nicht gestartet werden. Prüfe den gewählten Eingang und ob Windows das Mikrofon bereitstellt.');
 
     // Connect outputs safely
+    this._vmPreparing = wantVoiceMeeter;
     await this.updateMonitorSink().catch(() => {});
-    await this.updateDiscordSink().catch(() => {});
+    const outputReady = await this.updateDiscordSink().catch(() => false);
+    if (generation !== (this._runGeneration || 0)) { await this.stop(); throw new Error('Start abgebrochen.'); }
+    if (wantVoiceMeeter) {
+      try {
+        if (!this._hasLiveStream() || this.isVirtualInput || !outputReady) throw new Error('Für den B1-Modus ein echtes Mikrofon und einen funktionierenden separaten Kabel-Ausgang wählen.');
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const output = devices.find(device => device.kind === 'audiooutput' && device.deviceId === this.outputDeviceId);
+        if (!/cable input/i.test(output?.label || '')) throw new Error('Für diesen B1-Modus CABLE Input als Ausgang wählen.');
+        const response = await this.voiceMeeterRequest('start', {});
+        this._vmToken = response.token;
+        if (generation !== (this._runGeneration || 0)) { await this.stop(); throw new Error('Start abgebrochen.'); }
+        const token = this._vmToken;
+        this._vmPreparing = false;
+        this.discordGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
+        this._vmPulse = setInterval(() => {
+          if (!this._hasLiveStream() || this.discordAudio?.paused) {
+            this.stop().catch(error => console.warn('[VoiceMeeter]', error));
+            return;
+          }
+          this.voiceMeeterRequest('pulse', { token }).catch(() => {
+            if (this._vmToken !== token) return;
+            this.stop().catch(error => console.warn('[VoiceMeeter]', error));
+            window.updateVoiceMasterButtonUI?.(false);
+            const errorBox = document.getElementById('vcStartError');
+            if (errorBox) { errorBox.textContent = 'VoiceMeeter-Verbindung oder Audioweg wurde unterbrochen. Der Voice Changer ist aus; die vorherigen Wege werden wiederhergestellt. Prüfe Mikrofonspur und CABLE Output auf B1 und starte erneut.'; errorBox.hidden = false; }
+            const chip = document.getElementById('vcStatusIndicatorChip');
+            if (chip) chip.textContent = 'VoiceMeeter getrennt – Voice Changer gestoppt';
+          });
+        }, 2000);
+      } catch (error) { await this.stop(); throw error; }
+    }
 
     // Watchdog only to resume suspended AudioContext
     this._watchdogInterval = setInterval(() => {
@@ -581,9 +554,9 @@ class StreamPulseVoiceChanger {
     this.preFilter.type = 'highpass';
     this.preFilter.frequency.setValueAtTime(80, now);
 
-    // 2b. Studio Vocal Pre-Amp (+9.5 dB boost = 3.0x so every microphone is loud, clear & present)
+    // Keep the input at unity. Virtual mixers already supply their own level.
     this.preAmpGain = this.ctx.createGain();
-    this.preAmpGain.gain.setValueAtTime(3.0, now);
+    this.preAmpGain.gain.setValueAtTime(1.0, now);
 
     // 3. 3-Band Clean Equalizer
     this.bassNode = this.ctx.createBiquadFilter();
@@ -603,18 +576,32 @@ class StreamPulseVoiceChanger {
     this.trebleNode.gain.setValueAtTime(this.params.eqTreble || 0, now);
 
     // 4. Low-Latency Doppler Pitch Shifter (1024 samples = ~21ms latency)
-    this.shifter = new GranularPitchShifter(this.ctx, 1024);
+    this.shifter = this._usingAi ? new AiVoiceShifter(this.ctx, error => {
+      this.stop().catch(console.warn);
+      const chip = document.getElementById('vcStatusIndicatorChip'); if (chip) chip.textContent = error.message;
+      window.updateVoiceMasterButtonUI?.(false);
+      const errorBox = document.getElementById('vcStartError');
+      if (errorBox) { errorBox.textContent = error.message; errorBox.hidden = false; }
+    }, this._aiFormat) : new WorkletPitchShifter(this.ctx);
     this.shifter.setPitch(this.params.pitch || 0);
     this.shifter.setGateThreshold(this.params.noiseGate ?? -55);
 
-    // 5. Dual Formant Filters (Natural vocal resonance)
+    // 5. Dual Formant Filters (True resonant vocal-tract resonance!)
     this.formantFilter1 = this.ctx.createBiquadFilter();
     this.formantFilter1.type = 'peaking';
-    this.formantFilter1.Q.setValueAtTime(1.1, now);
+    this.formantFilter1.Q.setValueAtTime(1.5, now);
 
     this.formantFilter2 = this.ctx.createBiquadFilter();
     this.formantFilter2.type = 'peaking';
-    this.formantFilter2.Q.setValueAtTime(1.2, now);
+    this.formantFilter2.Q.setValueAtTime(1.7, now);
+
+    // 5b. Studio Vocal Compressor (keeps speech punchy, smooth & broadcast-loud before FX!)
+    this.vocalComp = this.ctx.createDynamicsCompressor();
+    this.vocalComp.threshold.setValueAtTime(-18.0, now);
+    this.vocalComp.knee.setValueAtTime(12.0, now);
+    this.vocalComp.ratio.setValueAtTime(3.2, now);
+    this.vocalComp.attack.setValueAtTime(0.006, now);
+    this.vocalComp.release.setValueAtTime(0.14, now);
 
     this.updateFormantFrequencies();
 
@@ -642,8 +629,8 @@ class StreamPulseVoiceChanger {
     this.distortionDry = this.ctx.createGain();
     this.distortionWet = this.ctx.createGain();
     const dMix = Math.max(0, Math.min(1, (this.params.distortion || 0) / 100));
-    this.distortionDry.gain.setValueAtTime(1 - dMix * 0.5, now);
-    this.distortionWet.gain.setValueAtTime(dMix * 0.65, now);
+    this.distortionDry.gain.setValueAtTime(1 - dMix, now);
+    this.distortionWet.gain.setValueAtTime(dMix, now);
 
     // 8. Echo / Delay
     this.delayNode = this.ctx.createDelay(1.0);
@@ -659,9 +646,9 @@ class StreamPulseVoiceChanger {
     this.delayDry.gain.setValueAtTime(1, now);
     this.delayWet.gain.setValueAtTime(eMix * 0.5, now);
 
-    // 9. Reverb Convolver
+    // 9. Reverb Convolver (silky 1.35s studio hall tail instead of tinny 0.7s box!)
     this.reverbNode = this.ctx.createConvolver();
-    this.reverbNode.buffer = this.createReverbBuffer(0.7, 2.5);
+    this.reverbNode.buffer = this.createReverbBuffer(1.35, 2.8);
 
     this.reverbDry = this.ctx.createGain();
     this.reverbWet = this.ctx.createGain();
@@ -683,17 +670,17 @@ class StreamPulseVoiceChanger {
     this.limiterNode.release.setValueAtTime(0.05, now);
 
     // --- AUDIO PIPELINE WIRING ---
+    // Noise Gate & Pitch Shifter run PRE-EQ (after gentle vocal compressor) so EQ cuts NEVER chop speech!
     this.inputBus.connect(this.preFilter);
     this.preFilter.connect(this.preAmpGain);
-    this.preAmpGain.connect(this.bassNode);
+    this.preAmpGain.connect(this.vocalComp);
+    this.vocalComp.connect(this.shifter.node);
+
+    // Pitch Shifter -> 3-Band EQ -> Formant Filters
+    this.shifter.node.connect(this.bassNode);
     this.bassNode.connect(this.midNode);
     this.midNode.connect(this.trebleNode);
-
-    // EQ -> Doppler Pitch Shifter
-    this.trebleNode.connect(this.shifter.node);
-
-    // Pitch Shifter -> Formant Filters
-    this.shifter.node.connect(this.formantFilter1);
+    this.trebleNode.connect(this.formantFilter1);
     this.formantFilter1.connect(this.formantFilter2);
 
     // Formants -> Robot Modulator
@@ -752,13 +739,13 @@ class StreamPulseVoiceChanger {
 
     // Keep WebAudio ScriptProcessorNode graph alive via silent pull to ctx.destination
     this.keepAliveGain = this.ctx.createGain();
-    this.keepAliveGain.gain.setValueAtTime(0.00001, now);
+    this.keepAliveGain.gain.setValueAtTime(0, now);
     this.limiterNode.connect(this.keepAliveGain);
     this.keepAliveGain.connect(this.ctx.destination);
 
     // Direct destination connection (ALWAYS active when monitoring is enabled for zero latency!)
     this.directMonitorGain = this.ctx.createGain();
-    this.directMonitorGain.gain.setValueAtTime(1.0, now);
+    this.directMonitorGain.gain.setValueAtTime(0, now);
     this.monitorGain.connect(this.directMonitorGain);
     this.directMonitorGain.connect(this.ctx.destination);
 
@@ -806,8 +793,6 @@ class StreamPulseVoiceChanger {
       ];
     }
 
-    this.updateDiscordSink();
-    this.updateMonitorSink();
   }
 
   updateFormantFrequencies() {
@@ -816,24 +801,50 @@ class StreamPulseVoiceChanger {
     const fVal = Math.max(-100, Math.min(100, Number(this.params.formant) || 0));
     const pitchVal = Math.max(-12, Math.min(12, Number(this.params.pitch) || 0));
 
-    const shiftMultiplier = Math.pow(2, (fVal * 0.22 + pitchVal * 0.14) / 12);
-    const targetF1 = Math.max(250, Math.min(2200, 650 * shiftMultiplier));
-    const targetF2 = Math.max(700, Math.min(3800, 1950 * shiftMultiplier));
+    const shiftMultiplier = Math.pow(2, (fVal * 0.28 + pitchVal * 0.16) / 12);
+    const targetF1 = Math.max(240, Math.min(1800, 560 * shiftMultiplier));
+    const targetF2 = Math.max(850, Math.min(3600, 1850 * shiftMultiplier));
 
-    const gainBoost = Math.abs(fVal) > 5 ? 3.5 : 0;
-    this.formantFilter1.frequency.setTargetAtTime(targetF1, now, 0.05);
-    this.formantFilter1.gain.setTargetAtTime(gainBoost, now, 0.05);
+    // Real audible vocal-tract shaping (up to +8.5 dB instead of inaudible +2 dB!)
+    const gainBoost = Math.min(8.5, Math.abs(fVal) * 0.085);
+    this.formantFilter1.frequency.setTargetAtTime(targetF1, now, 0.04);
+    this.formantFilter1.gain.setTargetAtTime(gainBoost, now, 0.04);
 
-    this.formantFilter2.frequency.setTargetAtTime(targetF2, now, 0.05);
-    this.formantFilter2.gain.setTargetAtTime(gainBoost * 0.75, now, 0.05);
+    this.formantFilter2.frequency.setTargetAtTime(targetF2, now, 0.04);
+    this.formantFilter2.gain.setTargetAtTime(gainBoost * 0.78, now, 0.04);
   }
 
   async updateDiscordSink() {
     if (!this.ctx || !this.discordGain || !this.discordAudio) return;
     const now = this.ctx.currentTime;
     const sink = String(this.outputDeviceId || '').trim();
-    const isVirtual = Boolean(sink && sink !== 'default' && this.isValidOutputDevice(sink));
-    this.discordGain.gain.setTargetAtTime(isVirtual ? 1.2 : 0, now, 0.05);
+    let isVirtual = Boolean(sink && sink !== 'default' && this.isValidOutputDevice(sink));
+    this.routingWarning = '';
+    const statusChip = document.getElementById('vcStatusIndicatorChip');
+    if (statusChip?.title?.includes('Audio-Kreis')) {
+      statusChip.title = '';
+      statusChip.textContent = this.isActive ? 'Voice Changer aktiv' : 'Bereit';
+      statusChip.style.color = '';
+    }
+    if (isVirtual && this.isVirtualInput) {
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const outputLabel = devices.find(device => device.kind === 'audiooutput' && device.deviceId === sink)?.label || '';
+      const sameMixer = (/voicemeeter/i.test(this.inputLabel) && /voicemeeter/i.test(outputLabel))
+        || (/cable output/i.test(this.inputLabel) && /cable input/i.test(outputLabel))
+        || (/vb-audio virtual cable/i.test(this.inputLabel) && /vb-audio virtual cable/i.test(outputLabel));
+      if (sameMixer) {
+        isVirtual = false;
+        this.routingWarning = 'Virtueller Eingang und Ausgang bilden einen Audio-Kreis (Feedback). Ausgang stummgeschaltet.';
+        const chip = document.getElementById('vcStatusIndicatorChip');
+        if (chip) {
+          chip.textContent = 'Audio-Kreis verhindert';
+          chip.title = this.routingWarning;
+          chip.style.color = '#f59e0b';
+        }
+        console.warn('[VoiceChanger] Virtual input and output share an audio bus; output muted to prevent feedback.');
+      }
+    }
+    this.discordGain.gain.setTargetAtTime(0, now, 0.02);
 
     if (isVirtual && this.discordDest) {
       try {
@@ -842,40 +853,34 @@ class StreamPulseVoiceChanger {
         }
         this.discordAudio.volume = 1.0;
         this.discordAudio.muted = false;
-        try {
-          const p = this.discordAudio.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch (_) {}
-
-        if (typeof this.discordAudio.setSinkId === 'function') {
-          await Promise.race([
-            this.discordAudio.setSinkId(sink),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Discord setSinkId timeout')), 1200))
-          ]).catch((err) => {
-            console.warn('[VoiceChanger] Discord setSinkId warning (non-fatal):', err.message);
-          });
-        }
-      } catch (e) {}
+        if (typeof this.discordAudio.setSinkId !== 'function') throw new Error('Audio output selection unavailable');
+        await Promise.race([
+          this.discordAudio.setSinkId(sink),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Discord setSinkId timeout')), 1200))
+        ]);
+        await this.discordAudio.play();
+        this.discordGain.gain.setTargetAtTime(this._vmPreparing ? 0 : 1.0, this.ctx.currentTime, 0.05);
+        return true;
+      } catch (e) {
+        this.discordAudio.pause();
+        this.discordAudio.srcObject = null;
+        this.discordGain.gain.setTargetAtTime(0, now, 0.05);
+        console.warn('[VoiceChanger] Virtual output unavailable:', e);
+      }
     } else {
       try {
         this.discordAudio.pause();
         this.discordAudio.srcObject = null;
       } catch (e) {}
     }
+    return false;
   }
 
   async updateMonitorSink() {
-    if (!this.ctx || !this.monitorGain) return;
+    if (!this.ctx || !this.monitorGain) return { ok: false, reason: 'not_running' };
     const now = this.ctx.currentTime;
     const isMonEnabled = Boolean(this.params.monitorEnabled);
     const monVol = Math.max(0, Math.min(2.0, (this.params.monitorVolume ?? 100) / 100));
-
-    this.monitorGain.gain.setTargetAtTime(isMonEnabled ? monVol : 0, now, 0.04);
-
-    // ALWAYS keep directMonitorGain active so default headset/speakers hear live monitor
-    if (this.directMonitorGain) {
-      this.directMonitorGain.gain.setTargetAtTime(isMonEnabled ? 1.0 : 0, now, 0.02);
-    }
 
     let monSink = (this.monitorDeviceId && this.monitorDeviceId !== 'default' && this.isValidOutputDevice(this.monitorDeviceId))
       ? this.monitorDeviceId
@@ -885,31 +890,56 @@ class StreamPulseVoiceChanger {
       monSink = '';
     }
 
-    if (isMonEnabled && monSink && this.monitorAudio && this.monitorDest) {
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (monSink) {
+      const label = devices.find(device => device.kind === 'audiooutput' && device.deviceId === monSink)?.label || '';
+      if (StreamPulseVoiceChanger.isVirtualOrLoopbackInput(label)) monSink = '';
+    }
+    const mixerMode = Boolean(this._vmToken || this._vmPreparing || document.getElementById('vcVoiceMeeterModeToggle')?.checked);
+    const defaultOutput = devices.find(device => device.kind === 'audiooutput' && device.deviceId === 'default');
+    const defaultIsVirtual = StreamPulseVoiceChanger.isVirtualOrLoopbackInput(defaultOutput?.label || '');
+    const allowDefaultMonitor = !this.isVirtualInput && !mixerMode && !defaultIsVirtual;
+    const directMonitor = isMonEnabled && !monSink && allowDefaultMonitor;
+    const selectedMonitor = isMonEnabled && Boolean(monSink);
+
+    this.monitorGain.gain.setTargetAtTime(directMonitor ? monVol : 0, now, 0.02);
+
+    // Route monitoring to exactly one sink. Playing both paths doubles the sound.
+    if (this.directMonitorGain) {
+      this.directMonitorGain.gain.setTargetAtTime(directMonitor ? 1.0 : 0, now, 0.02);
+    }
+
+    if (selectedMonitor && this.monitorAudio && this.monitorDest) {
       try {
         if (this.monitorAudio.srcObject !== this.monitorDest.stream) {
           this.monitorAudio.srcObject = this.monitorDest.stream;
         }
         this.monitorAudio.volume = 1.0;
         this.monitorAudio.muted = false;
-        try {
-          const p = this.monitorAudio.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch (_) {}
-
-        if (typeof this.monitorAudio.setSinkId === 'function') {
-          await Promise.race([
-            this.monitorAudio.setSinkId(monSink),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Monitor setSinkId timeout')), 1200))
-          ]).catch(() => {});
-        }
-      } catch (e) {}
+        if (typeof this.monitorAudio.setSinkId !== 'function') throw new Error('Audio output selection unavailable');
+        await Promise.race([
+          this.monitorAudio.setSinkId(monSink),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Monitor setSinkId timeout')), 1200))
+        ]);
+        await this.monitorAudio.play();
+        this.monitorGain.gain.setTargetAtTime(monVol, this.ctx.currentTime, 0.04);
+        return { ok: true };
+      } catch (e) {
+        this.monitorAudio.pause();
+        this.monitorAudio.srcObject = null;
+        const fallbackDirect = isMonEnabled && allowDefaultMonitor;
+        this.monitorGain.gain.setTargetAtTime(fallbackDirect ? monVol : 0, now, 0.04);
+        if (this.directMonitorGain) this.directMonitorGain.gain.setTargetAtTime(fallbackDirect ? 1.0 : 0, now, 0.02);
+        console.warn('[VoiceChanger] Selected monitor output unavailable:', e);
+        return { ok: fallbackDirect, reason: 'device_unavailable' };
+      }
     } else if (this.monitorAudio) {
       try {
         this.monitorAudio.pause();
         this.monitorAudio.srcObject = null;
       } catch (e) {}
     }
+    return { ok: !isMonEnabled || directMonitor, reason: isMonEnabled ? 'select_headphones' : null };
   }
 
   setParameters(newParams = {}) {
@@ -947,8 +977,8 @@ class StreamPulseVoiceChanger {
       const d = Math.max(0, Math.min(100, Number(newParams.distortion)));
       this.shaperNode.curve = this.createDistortionCurve(d);
       const distMix = d / 100;
-      if (this.distortionDry) this.distortionDry.gain.setTargetAtTime(1 - distMix * 0.5, now, 0.05);
-      if (this.distortionWet) this.distortionWet.gain.setTargetAtTime(distMix * 0.65, now, 0.05);
+      if (this.distortionDry) this.distortionDry.gain.setTargetAtTime(1 - distMix, now, 0.05);
+      if (this.distortionWet) this.distortionWet.gain.setTargetAtTime(distMix, now, 0.05);
     }
 
     if (this.delayWet && newParams.echo !== undefined) {
@@ -972,6 +1002,10 @@ class StreamPulseVoiceChanger {
 
   applyPreset(preset) {
     if (!preset) return;
+    if (this._usingAi) {
+      this.setParameters({ pitch: 0, formant: 0, robot: 0, distortion: 0, reverb: 0, echo: 0, noiseGate: -55, eqBass: 0, eqMid: 0, eqTreble: 0 });
+      return;
+    }
     this.setParameters({
       pitch: preset.pitch ?? 0,
       formant: preset.formant ?? 0,
@@ -999,6 +1033,22 @@ class StreamPulseVoiceChanger {
     }
   }
 
+  async setNoiseSuppression(enabled) {
+    const next = Boolean(enabled);
+    if (this.noiseSuppressionEnabled === next) return;
+    this.noiseSuppressionEnabled = next;
+    if (!this.isActive) return;
+    const options = {
+      inputDeviceId: this.inputDeviceId,
+      outputDeviceId: this.outputDeviceId,
+      monitorDeviceId: this.monitorDeviceId,
+      monitorEnabled: this.params.monitorEnabled,
+      monitorVolume: this.params.monitorVolume
+    };
+    await this.stop(true);
+    await this.start(options);
+  }
+
   setOutputDevice(deviceId) {
     this.outputDeviceId = deviceId || '';
     this.updateDiscordSink();
@@ -1009,7 +1059,7 @@ class StreamPulseVoiceChanger {
     if (enabled !== null) this.params.monitorEnabled = Boolean(enabled);
     if (volume !== null) this.params.monitorVolume = Number(volume);
 
-    this.updateMonitorSink();
+    return this.updateMonitorSink();
   }
 
   getLevels() {
@@ -1050,14 +1100,12 @@ class StreamPulseVoiceChanger {
         inputDeviceId: this.inputDeviceId,
         outputDeviceId: this.outputDeviceId,
         monitorDeviceId: this.monitorDeviceId,
-        monitorEnabled: true,
+        monitorEnabled: this.params.monitorEnabled,
         monitorVolume: Math.max(90, this.params.monitorVolume || 100),
-        nonBlockingMic: true
+        nonBlockingMic: true,
+        allowNoMic: true,
+        skipVoiceMeeter: true
       });
-    } else {
-      // Ensure monitor is enabled so user hears the demo
-      this.params.monitorEnabled = true;
-      this.updateMonitorSink();
     }
 
     if (!this.ctx || !this.inputBus) return;
@@ -1080,18 +1128,67 @@ class StreamPulseVoiceChanger {
         this._cachedDemoBuffer = await this.ctx.decodeAudioData(arrBuf);
       }
 
+      // Isolate demo preview: NEVER leak demo speech to Discord/VoiceMeeter output,
+      // and ALWAYS make the demo audible locally even when Monitor is currently OFF!
+      const now = this.ctx.currentTime;
+      const savedDiscordGain = this._demoRestoreDiscordGain !== undefined
+        ? this._demoRestoreDiscordGain
+        : (this.discordGain ? this.discordGain.gain.value : 1);
+      const savedMonitorGain = this._demoRestoreMonitorGain !== undefined
+        ? this._demoRestoreMonitorGain
+        : (this.monitorGain ? this.monitorGain.gain.value : 0);
+      const savedDirectMonGain = this._demoRestoreDirectMonGain !== undefined
+        ? this._demoRestoreDirectMonGain
+        : (this.directMonitorGain ? this.directMonitorGain.gain.value : 0);
+      this._demoRestoreDiscordGain = savedDiscordGain;
+      this._demoRestoreMonitorGain = savedMonitorGain;
+      this._demoRestoreDirectMonGain = savedDirectMonGain;
+
+      if (this.discordGain) {
+        try { this.discordGain.gain.setTargetAtTime(0, now, 0.01); } catch (_) {}
+      }
+      if (this.monitorGain) {
+        const previewMon = Math.max(0.9, savedMonitorGain);
+        try { this.monitorGain.gain.setTargetAtTime(previewMon, now, 0.01); } catch (_) {}
+      }
+      // CRITICAL FIX: Unmute directMonitorGain when monitorAudio isn't playing, and fix monitorAudioEl -> monitorAudio typo!
+      const useAudioEl = Boolean(this.monitorAudio && this.monitorAudio.srcObject && this.monitorDeviceId && this.monitorDeviceId !== 'default');
+      if (useAudioEl) {
+        try { this.monitorAudio.play().catch(() => {}); } catch (_) {}
+      } else if (this.directMonitorGain) {
+        try { this.directMonitorGain.gain.setTargetAtTime(Math.max(0.95, savedDirectMonGain), now, 0.01); } catch (_) {}
+      }
+
       const bufSource = this.ctx.createBufferSource();
       bufSource.buffer = this._cachedDemoBuffer;
       const demoGain = this.ctx.createGain();
-      demoGain.gain.setValueAtTime(0.85, this.ctx.currentTime);
+      demoGain.gain.setValueAtTime(0.9, now);
 
       bufSource.connect(demoGain);
       demoGain.connect(this.inputBus);
+
+      const restoreGains = () => {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        if (this.discordGain && this._demoRestoreDiscordGain !== undefined) {
+          try { this.discordGain.gain.setTargetAtTime(this._demoRestoreDiscordGain, t, 0.02); } catch (_) {}
+        }
+        if (this.monitorGain && this._demoRestoreMonitorGain !== undefined) {
+          try { this.monitorGain.gain.setTargetAtTime(this._demoRestoreMonitorGain, t, 0.02); } catch (_) {}
+        }
+        if (this.directMonitorGain && this._demoRestoreDirectMonGain !== undefined) {
+          try { this.directMonitorGain.gain.setTargetAtTime(this._demoRestoreDirectMonGain, t, 0.02); } catch (_) {}
+        }
+        this._demoRestoreDiscordGain = undefined;
+        this._demoRestoreMonitorGain = undefined;
+        this._demoRestoreDirectMonGain = undefined;
+      };
 
       this._activeDemoSource = bufSource;
       bufSource.onended = () => {
         if (this._activeDemoSource === bufSource) {
           this._activeDemoSource = null;
+          restoreGains();
         }
       };
       bufSource.start(0);
@@ -1100,7 +1197,30 @@ class StreamPulseVoiceChanger {
     }
   }
 
-  stop(releaseMic = false) {
+  async voiceMeeterRequest(action, body) {
+    const response = await fetch(`/api/voicemeeter/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'VoiceMeeter nicht erreichbar.');
+    return data;
+  }
+
+  async releaseVoiceMeeter() {
+    clearInterval(this._vmPulse);
+    const token = this._vmToken;
+    this._vmToken = null;
+    if (token) {
+      const pending = this.voiceMeeterRequest('stop', { token });
+      this._vmReleasePromise = pending;
+      try { await pending; }
+      finally { if (this._vmReleasePromise === pending) this._vmReleasePromise = null; }
+    } else if (this._vmReleasePromise) await this._vmReleasePromise;
+  }
+
+  async stop(releaseMic = false, options = {}) {
+    const wasAi = this._usingAi;
+    this._usingAi = false;
+    this._vmPreparing = false;
+    this._runGeneration = (this._runGeneration || 0) + 1;
     this.isActive = false;
     this.cleanupStreamsAndGraph(!releaseMic);
     if (this.discordAudio) {
@@ -1115,8 +1235,14 @@ class StreamPulseVoiceChanger {
         this.monitorAudio.srcObject = null;
       } catch (e) {}
     }
+    await this.releaseVoiceMeeter();
+    if (wasAi && !options.keepAi) await fetch('/api/ai-voices/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   }
 }
 
 // Global Singleton Instance
 window.voiceChanger = new StreamPulseVoiceChanger();
+window.addEventListener?.('beforeunload', () => {
+  const token = window.voiceChanger?._vmToken;
+  if (token) navigator.sendBeacon('/api/voicemeeter/stop', new Blob([JSON.stringify({ token })], { type: 'application/json' }));
+});

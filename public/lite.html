@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>StreamPulse Lite</title>
+  <link rel="stylesheet" href="lite.css">
+  <link rel="stylesheet" href="lite-controls.css">
+  <script src="message-sound.js" defer></script>
+  <script src="lite-audio.js" defer></script>
+  <script src="lite-controls.js" defer></script>
+  <script src="lite.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">≋</span><span>StreamPulse <span class="lite-badge">LITE</span></span></div>
+      <button id="studioBtn" class="quiet">Vollständiges Studio <span aria-hidden="true">↗</span></button>
+    </header>
+    <main>
+      <div class="intro"><div><p class="eyebrow">DEIN CHAT. DEINE SPRACHE.</p><h1>Einfach verbunden.</h1><p>Chat lesen, verstehen und hören. Alles an einem Ort.</p></div><span class="language-badge">Alle erkannten Sprachen → Deutsch</span></div>
+      <ol class="quick-guide" aria-label="So geht es"><li><a href="#channel">Kanal eingeben und verbinden</a></li><li><a href="#soundSettings">Ton oder Vorlesen auswählen</a></li><li><a href="#displaySettings">Anzeige und Anzeigedauer einstellen</a></li></ol>
+      <section class="connect-card" aria-label="Twitch-Kanal verbinden">
+        <form id="connectForm"><label for="channel">Twitch-Kanal</label><div class="connect-row"><div class="channel-field"><span aria-hidden="true">#</span><input id="channel" placeholder="Kanalname oder twitch.tv/…" autocomplete="off" spellcheck="false" required maxlength="200"></div><button id="connectBtn" class="primary" type="submit">Verbinden</button><button id="disconnectBtn" type="button" class="quiet" hidden>Trennen</button></div></form>
+        <div id="connectionStatus" class="connection" role="status"><span class="status-dot"></span><span id="connectionLabel">Noch nicht verbunden</span></div>
+        <div id="recentChannelsBar" class="recent-channels" aria-label="Zuletzt verbundene Kanäle" hidden><span class="recent-label">Schnellwahl:</span><div id="recentChannelsList" class="recent-list"></div></div>
+      </section>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <p id="settingsStatus" class="save-status" role="status">Deine Einstellungen werden automatisch gespeichert.</p>
+      <div class="workspace">
+        <section class="chat-card" aria-label="Übersetzter Chat">
+          <div class="card-heading"><div><h2 id="chatHeading">Live-Chat</h2><p>Fremdsprachige Nachrichten automatisch auf Deutsch.</p></div><button id="clearBtn" class="quiet small" title="Leert nur die Anzeige in StreamPulse.">Chat leeren</button></div>
+          <div class="chat-toolbar" aria-label="Chat durchsuchen und filtern">
+            <input id="liteChatSearch" type="search" placeholder="Im Chat suchen (Name oder Text) …" autocomplete="off" aria-label="Chatnachrichten durchsuchen">
+            <div class="chat-filter-chips" role="group" aria-label="Nachrichtenfilter">
+              <button type="button" id="filterAllBtn" class="outline small" aria-pressed="true">Alle</button>
+              <button type="button" id="filterTranslatedBtn" class="outline small" aria-pressed="false">Nur Übersetzt</button>
+            </div>
+          </div>
+          <div id="messages" class="messages" tabindex="0" aria-label="Chatnachrichten"><div id="emptyChat" class="empty-chat"><span aria-hidden="true">↔</span><h3>Welchen Chat möchtest du lesen?</h3><p>Verbinde dich oben mit einem beliebigen Twitch-Kanal.<br>Ein Twitch-Login ist nicht nötig.</p></div></div>
+          <button id="newMessagesBtn" class="new-messages" hidden>Neue Nachrichten ↓</button>
+          <div class="chat-footer"><span><span class="tiny-dot"></span> Automatische Spracherkennung</span><span class="chat-stats"><span id="translatedCount">0 übersetzt</span> · <span id="messageCount">0 Nachrichten</span></span></div>
+        </section>
+        <aside class="controls" aria-label="Lite-Einstellungen">
+          <section class="control-card" id="soundSettings">
+            <div class="switch-heading"><div><h2>Ton bei neuer Nachricht</h2><p>Ein kurzer Hinweis, unabhängig vom Vorlesen.</p></div><label class="switch"><input type="checkbox" id="messageSoundEnabled" aria-label="Nachrichtenton einschalten"><span></span></label></div>
+            <p id="messageSoundState" class="setting-state">Aus</p>
+            <label class="field-label" for="messageSoundType">Welcher Ton? (12 Töne)</label>
+            <select id="messageSoundType">
+              <option value="pop">Sanfter Hinweis</option>
+              <option value="chime">Glocke</option>
+              <option value="arcade">Spielkonsole</option>
+              <option value="click">Kurzer Klick</option>
+              <option value="ping">Discord-Ping</option>
+              <option value="crystal">Kristall-Klang</option>
+              <option value="bubble">Wasser-Blase</option>
+              <option value="wooden">Holz-Klopf</option>
+              <option value="sonar">Sonar-Echo</option>
+              <option value="coin">Münze / Level-Up</option>
+              <option value="softbell">Sanfte Klingel</option>
+              <option value="sparkle">Funken-Akkord</option>
+            </select>
+            <label class="field-label" for="messageSoundAudioOutput">Ausgabegerät für Nachrichtenton</label>
+            <select id="messageSoundAudioOutput"><option value="">Wie Vorlesen (Standard)</option><option value="default">Windows-Standard</option></select>
+            <div class="audio-actions"><button id="refreshSoundAudioOutputs" class="quiet small" type="button">Geräte neu laden</button></div>
+            <p id="messageSoundOutputStatus" class="meta" role="status"></p>
+            <label class="field-label volume-label" for="messageSoundVolume">Lautstärke des Tons <output id="messageSoundVolumeValue">40 %</output></label><input id="messageSoundVolume" type="range" min="0" max="100" value="40">
+            <button id="testMessageSound" type="button" class="outline full">Gewählten Ton anhören</button><p id="messageSoundStatus" class="meta" role="status">Eigene Audioausgabe &amp; Lautstärke getrennt vom Vorlesen.</p>
+          </section>
+          <section class="control-card">
+            <div class="switch-heading"><div><h2>Nachrichten vorlesen</h2><p>Die Nachricht wird auf Deutsch gesprochen.</p></div><label class="switch"><input type="checkbox" id="ttsEnabled" aria-label="Nachrichten vorlesen"><span></span></label></div><p id="ttsState" class="setting-state">Aus</p>
+            <label class="field-label" for="voice">Stimme (14 Stimmen)</label>
+            <select id="voice">
+              <option value="de-DE-KatjaNeural">Katja · Deutsch (Klar)</option>
+              <option value="de-DE-ConradNeural">Conrad · Deutsch (Tief)</option>
+              <option value="de-DE-AmalaNeural">Amala · Deutsch (Warm)</option>
+              <option value="de-DE-KillianNeural">Killian · Deutsch (Jung)</option>
+              <option value="de-DE-FlorianMultilingualNeural">Florian · Deutsch (Multilingual)</option>
+              <option value="de-DE-SeraphinaMultilingualNeural">Seraphina · Deutsch (Multilingual)</option>
+              <option value="de-DE-MajaNeural">Maja · Deutsch (Lebhaft)</option>
+              <option value="de-DE-KasperNeural">Kasper · Deutsch (Ruhig)</option>
+              <option value="de-DE-LouisaNeural">Louisa · Deutsch (Freundlich)</option>
+              <option value="de-DE-RalfNeural">Ralf · Deutsch (Markant)</option>
+              <option value="de-AT-IngridNeural">Ingrid · Österreich (Weiblich)</option>
+              <option value="de-AT-JonasNeural">Jonas · Österreich (Männlich)</option>
+              <option value="de-CH-LeniNeural">Leni · Schweiz (Weiblich)</option>
+              <option value="de-CH-JanNeural">Jan · Schweiz (Männlich)</option>
+            </select>
+            <label class="field-label" for="ttsRate">Sprechtempo</label><select id="ttsRate"><option value="-15">Entspannt (-15 %)</option><option value="0">Normal (Standard)</option><option value="15">Flott (+15 %)</option><option value="30">Schnell (+30 %)</option></select>
+            <label class="design-field design-check inline-check" for="readUsername"><input type="checkbox" id="readUsername"><span>Namen vor der Nachricht nennen</span></label>
+            <label class="field-label" for="audioOutput">Ausgabegerät für Vorlesen (TTS)</label>
+            <select id="audioOutput"><option value="default">Windows-Standard</option></select>
+            <div class="audio-actions"><button id="refreshAudioOutputs" class="quiet small" type="button">Geräte neu laden</button><button id="testAudioOutput" class="quiet small" type="button">Ausgabe testen</button></div>
+            <p id="audioOutputStatus" class="meta" role="status"></p>
+            <label class="field-label volume-label" for="volume">Lautstärke <output id="volumeValue">75 %</output></label><input id="volume" type="range" min="0" max="100" value="75">
+            <div class="audio-actions"><button id="skipBtn" class="quiet small" type="button">Nachricht überspringen</button><button id="replayBtn" class="quiet small" type="button" disabled>Letzte wiederholen</button><button id="stopBtn" class="quiet small" type="button">Vorlesen ausschalten</button></div><p id="queueStatus" class="meta" role="status">Bereit zum Vorlesen</p>
+          </section>
+          <section class="control-card" id="displaySettings">
+            <div class="switch-heading"><div><h2>Nachrichten-Popups</h2><p>Neue Nachrichten erscheinen kurz über anderen Fenstern.</p></div><label class="switch"><input type="checkbox" id="popupEnabled" aria-label="Chat-Popups anzeigen"><span></span></label></div><p id="popupState" class="setting-state">Aus</p>
+            <label class="field-label" for="litePopupDuration">Wie lange bleibt ein Popup sichtbar?</label><div class="seconds-field"><input type="number" id="litePopupDuration" min="2" max="120" step="1" value="7"><span>Sekunden</span></div><p class="meta">Danach verschwindet es von allein.</p>
+            <div class="duration-presets" aria-label="Popup-Anzeigedauer schnell wählen"><button type="button" class="outline small" data-popup-seconds="5">5 Sek.</button><button type="button" class="outline small" data-popup-seconds="10">10 Sek.</button><button type="button" class="outline small" data-popup-seconds="20">20 Sek.</button></div>
+            <button id="popupDesignBtn" class="outline full small" type="button">Popups gestalten</button>
+            <div class="divider"></div><div class="switch-heading"><div><h2>Chat-Overlay</h2><p>Ein kleines, bewegliches Chatfenster.</p></div></div><button id="overlayBtn" class="outline full">Overlay öffnen</button>
+            <button id="positionBtn" class="quiet full small">Popup-Position anpassen</button><button id="positionDoneBtn" class="outline full small" hidden>Position übernehmen</button>
+            <label class="field-label" for="overlayTimerMode">Wie lange bleiben Nachrichten im Chatfenster?</label><select id="overlayTimerMode"><option value="keep">Nachrichten stehen lassen</option><option value="timed">Nach einer Zeit ausblenden</option></select><div id="overlayTimerFields" hidden><label class="field-label" for="liteOverlayDuration">Ausblenden nach</label><div class="seconds-field"><input type="number" id="liteOverlayDuration" min="1" max="300" step="1" value="10"><span>Sekunden</span></div></div><p class="meta">Die Zeit zählt ab dem Einblenden jeder Nachricht.</p>
+            <button id="overlayDesignBtn" class="outline full small" type="button">Overlay gestalten</button>
+          </section>
+          <div class="lite-note"><span aria-hidden="true">✦</span><p>Weniger Ablenkung.<br>Mehr Platz für deinen Chat.</p></div>
+        </aside>
+      </div>
+    </main><footer class="page-footer"><span id="version">StreamPulse Lite</span><span>Übersetzung und Vorlesen benötigen Internet.</span></footer>
+  </div>
+  <dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
+    <div class="design-header"><div><p class="eyebrow">DEIN LITE-DESIGN</p><h2 id="appearanceTitle">Popups &amp; Overlay gestalten</h2></div><button id="closeAppearance" class="outline" type="button">Fertig</button></div>
+    <div class="design-tabs" role="tablist" aria-label="Anzeige auswählen"><button type="button" id="popupDesignTab" role="tab" aria-controls="popupDesignFields" aria-selected="true">Popups</button><button type="button" id="overlayDesignTab" role="tab" aria-controls="overlayDesignFields" aria-selected="false">Chat-Overlay</button></div>
+    <div class="design-layout">
+      <div class="design-editor"><div class="design-presets"><button type="button" id="textDesignPreset" class="outline small">Nur Text · Hintergrund unsichtbar</button><button type="button" id="boxDesignPreset" class="outline small">Dezente Box</button><button type="button" id="mintDesignPreset" class="outline small">Cyber Mint</button><button type="button" id="violetDesignPreset" class="outline small">Twitch Violett</button><button type="button" id="oledDesignPreset" class="outline small">OLED Pur</button><button type="button" id="goldDesignPreset" class="outline small">Amber Gold</button><button type="button" id="resetDesignPreset" class="quiet small">Zurücksetzen</button></div><div id="popupDesignFields" role="tabpanel" aria-labelledby="popupDesignTab"></div><div id="overlayDesignFields" role="tabpanel" aria-labelledby="overlayDesignTab" hidden></div></div>
+      <aside class="design-preview"><div class="preview-heading"><h3>Vorschau</h3><button id="previewBackdropBtn" type="button" class="quiet small">Hell / Dunkel</button></div><p>Das Schachbrett zeigt durchsichtige Bereiche.</p><div id="designPreviewStage" class="preview-stage"><div id="designPreviewFrame"><article id="designPreviewCard"><div class="preview-meta"><span id="designPreviewName">StreamFan</span><time id="designPreviewTime">20:15</time></div><p id="designPreviewText">Hallo! Schön, dass du dabei bist.</p><p id="designPreviewOriginal">Original (EN): Hello! Glad you're here.</p><div id="designPreviewTimer"></div></article></div></div><p id="designSaveStatus" role="status">Änderungen werden direkt übernommen und gespeichert.</p><button id="testDesignPopup" class="outline full small" type="button">Test-Popup anzeigen</button></aside>
+    </div>
+  </dialog>
+</body>
+</html>

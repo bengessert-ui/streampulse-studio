@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, screen, shell, Tray, Menu, globalShortcut } = require('electron');
+const { app, BrowserWindow, session, screen, shell, Tray, Menu, globalShortcut, desktopCapturer } = require('electron');
 const path = require('path');
 
 // Ensure canonical userData directory across all versions and installers
@@ -10,6 +10,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-ipc-flooding-protection');
 
 const { startServer, registerWindowControllers, triggerEmergencyStop, notifyOverlayStatus, notifyStreamPipStatus, broadcastHotkeyAction } = require('./server');
+const { hasAiVoiceWork, shutdownAiVoices } = require('./server');
+const { notifySettingsChanged } = require('./server');
 const settingsManager = require('./settings-manager');
 const twitchManager = require('./twitch-client');
 
@@ -18,10 +20,12 @@ let overlayWindow = null;
 let popupWindow = null;
 let authWindow = null;
 let streamPiPWindow = null;
+let modWindow = null;
 let tray = null;
 let isQuitting = false;
 let popupDragModeActive = false;
 let activePort = 3333;
+let splitCamSelection = { sourceId: '', includeAudio: true };
 
 process.on('uncaughtException', (err) => {
   console.error('[Main] Abgefangener Fehler:', err);
@@ -57,6 +61,14 @@ function getAvailableDisplays() {
   }
 }
 
+function applyClickThrough(win, ignore) {
+  if (!win || win.isDestroyed()) return;
+  // CRITICAL: NEVER pass { forward: true } on Windows!
+  // { forward: true } installs a global WH_MOUSE_LL low-level mouse hook that breaks clicking
+  // minimized apps out of the Windows System Tray and blocks interaction with other windows.
+  win.setIgnoreMouseEvents(Boolean(ignore));
+}
+
 function computePopupBounds(settings) {
   const displays = screen.getAllDisplays();
   const displayIdx = Math.max(0, Math.min(displays.length - 1, Number(settings.popupDisplayIndex) || 0));
@@ -64,12 +76,17 @@ function computePopupBounds(settings) {
   const workArea = targetDisplay.workArea;
 
   const width = Math.max(260, Math.min(1000, Number(settings.popupWidth) || 410));
-  const height = Math.max(180, Math.min(1200, Number(settings.popupHeight) || 560));
+  const height = Math.max(180, Math.min(workArea.height, Math.min(1200, Number(settings.popupHeight) || 560)));
 
   if (settings.popupPosition === 'custom' && settings.popupCustomX !== null && settings.popupCustomY !== null) {
+    // Clamp custom popup strictly inside workArea so it NEVER covers the Windows Taskbar / System Tray!
+    const rawX = Math.round(Number(settings.popupCustomX));
+    const rawY = Math.round(Number(settings.popupCustomY));
+    const maxX = Math.max(workArea.x, workArea.x + workArea.width - width);
+    const maxY = Math.max(workArea.y, workArea.y + workArea.height - height);
     return {
-      x: Math.round(Number(settings.popupCustomX)),
-      y: Math.round(Number(settings.popupCustomY)),
+      x: Math.max(workArea.x, Math.min(maxX, rawX)),
+      y: Math.max(workArea.y, Math.min(maxY, rawY)),
       width,
       height
     };
@@ -148,10 +165,7 @@ function registerGlobalHotkeys(settings) {
       if (typeof triggerEmergencyStop === 'function') triggerEmergencyStop();
     });
 
-    safeRegister(settings.hotkeyPauseResumeTTS, 'pause_resume_tts', () => {
-      const current = settingsManager.get();
-      settingsManager.save({ ttsEnabled: !current.ttsEnabled });
-    });
+    safeRegister(settings.hotkeyPauseResumeTTS, 'pause_resume_tts');
 
     safeRegister(settings.hotkeySkipTTS, 'skip_tts');
     safeRegister(settings.hotkeyClearQueue, 'clear_queue');
@@ -213,21 +227,32 @@ async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 920,
-    minWidth: 1040,
-    minHeight: 720,
-    title: 'StreamPulse Studio v3.7.5 - Next-Gen Twitch Audio & Stream Suite',
+    minWidth: settings.liteMode ? 640 : 1040,
+    minHeight: settings.liteMode ? 600 : 720,
+    title: `StreamPulse ${settings.liteMode ? 'Lite' : 'Studio'} ${app.getVersion()}`,
     icon: iconPath,
     show: !settings.startMinimized,
     backgroundColor: '#090b10',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      webviewTag: true,
       backgroundThrottling: false,
       partition: 'persist:twitch_user'
     }
   });
 
   mainWindow.setMenuBarVisibility(false);
+
+  // Attach Face-Filter camera bridge preload to embedded Apps Hub <webview> (Ome.tv & Web Apps)
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (params && params.partition === 'persist:streampulse_apps') {
+      webPreferences.preload = path.join(__dirname, 'apps-webview-preload.js');
+      webPreferences.nodeIntegration = false;
+      webPreferences.contextIsolation = false; // Allows clean getUserMedia canvas hook inside page world
+      webPreferences.backgroundThrottling = false; // CRITICAL: Never freeze Ome.tv cam/audio when switching tabs!
+    }
+  });
 
   mainWindow.webContents.on('console-message', (e, level, msg) => {
     console.log('[Renderer]', msg);
@@ -255,6 +280,7 @@ async function createMainWindow() {
     }
     mainWindow = null;
     if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.close();
+    if (modWindow && !modWindow.isDestroyed()) modWindow.close();
     if (popupWindow && !popupWindow.isDestroyed()) popupWindow.close();
     if (streamPiPWindow && !streamPiPWindow.isDestroyed()) streamPiPWindow.close();
     if (authWindow && !authWindow.isDestroyed()) authWindow.close();
@@ -268,7 +294,7 @@ async function createMainWindow() {
     }
   });
 
-  await mainWindow.loadURL(`http://127.0.0.1:${activePort}/index.html`);
+  await mainWindow.loadURL(`http://127.0.0.1:${activePort}/${settings.liteMode ? 'lite.html' : 'index.html'}`);
 }
 
 function updateAutostartSettings(settings) {
@@ -314,8 +340,8 @@ function updateTrayMenu() {
   if (!tray) return;
   const settings = settingsManager.get();
   const contextMenu = Menu.buildFromTemplate([
-    { label: '⚡ StreamPulse Studio v3.0', enabled: false },
-    { label: `Kanal: #${settings.channel || 'crew_sun79'}`, enabled: false },
+    { label: `StreamPulse ${settings.liteMode ? 'Lite' : 'Studio'} ${app.getVersion()}`, enabled: false },
+    { label: settings.channel ? `Kanal: #${settings.channel}` : 'Kein Kanal verbunden', enabled: false },
     { type: 'separator' },
     {
       label: 'Hauptfenster anzeigen',
@@ -333,14 +359,14 @@ function updateTrayMenu() {
     },
     {
       label: '📺 Stream PiP-Player ein/aus',
+      visible: !settings.liteMode,
       click: () => toggleStreamPiPWindow(settings.channel || 'crew_sun79')
     },
     {
       label: settings.ttsEnabled ? '🔊 Sprachausgabe: Aktiv' : '🔇 Sprachausgabe: Stumm',
       click: () => {
         const next = !settings.ttsEnabled;
-        settingsManager.save({ ttsEnabled: next });
-        updateTrayMenu();
+        notifySettingsChanged(settingsManager.save({ ttsEnabled: next }));
       }
     },
     { type: 'separator' },
@@ -357,6 +383,7 @@ function updateTrayMenu() {
 
 function toggleStreamPiPWindow(channelName, explicitOpen = null) {
   const settings = settingsManager.get();
+  if (settings.liteMode && explicitOpen !== false) return false;
   const ch = (channelName || settings.activeChatTab || settings.channel || 'crew_sun79').toLowerCase().replace(/^#/, '');
 
   if (streamPiPWindow && !streamPiPWindow.isDestroyed()) {
@@ -412,12 +439,12 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
     }
   });
 
-  streamPiPWindow.setAlwaysOnTop(isPinned, 'screen-saver');
+  streamPiPWindow.setAlwaysOnTop(isPinned, 'floating');
   streamPiPWindow.setVisibleOnAllWorkspaces(true);
   streamPiPWindow.setOpacity(opacity);
 
   if (settings.streamPipClickThrough) {
-    streamPiPWindow.setIgnoreMouseEvents(true, { forward: true });
+    applyClickThrough(streamPiPWindow, true);
   }
 
   streamPiPWindow.loadURL(`http://127.0.0.1:${activePort}/stream-pip.html?channel=${encodeURIComponent(ch)}`);
@@ -426,11 +453,16 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
     notifyStreamPipStatus(true, ch);
   }
 
-  // Remember size when user resizes the PiP window
+  // Remember size when user resizes the PiP window (debounced 300ms to prevent disk I/O stutter!)
+  let pipResizeTimer = null;
   streamPiPWindow.on('resize', () => {
     if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
-    const [w, h] = streamPiPWindow.getSize();
-    settingsManager.save({ streamPipWidth: w, streamPipHeight: h });
+    if (pipResizeTimer) clearTimeout(pipResizeTimer);
+    pipResizeTimer = setTimeout(() => {
+      if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
+      const [w, h] = streamPiPWindow.getSize();
+      settingsManager.save({ streamPipWidth: w, streamPipHeight: h });
+    }, 300);
   });
 
   streamPiPWindow.on('closed', () => {
@@ -446,7 +478,7 @@ function toggleStreamPiPWindow(channelName, explicitOpen = null) {
 function updateStreamPiPWindow(settings) {
   if (!streamPiPWindow || streamPiPWindow.isDestroyed()) return;
   const isPinned = settings.streamPipAlwaysOnTop !== false;
-  streamPiPWindow.setAlwaysOnTop(isPinned, 'screen-saver');
+  streamPiPWindow.setAlwaysOnTop(isPinned, 'floating');
   streamPiPWindow.setVisibleOnAllWorkspaces(true);
 
   if (settings.streamPipOpacity !== undefined) {
@@ -455,7 +487,7 @@ function updateStreamPiPWindow(settings) {
   }
 
   if (settings.streamPipClickThrough !== undefined) {
-    streamPiPWindow.setIgnoreMouseEvents(Boolean(settings.streamPipClickThrough), { forward: true });
+    applyClickThrough(streamPiPWindow, Boolean(settings.streamPipClickThrough));
   }
 
   if (settings.streamPipWidth && settings.streamPipHeight) {
@@ -509,12 +541,13 @@ function createOverlayWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      webviewTag: true,
       backgroundThrottling: false,
       partition: 'persist:twitch_user'
     }
   });
 
-  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'screen-saver');
+  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'floating');
   overlayWindow.setVisibleOnAllWorkspaces(true);
 
   updateOverlayWindowSettings(settings);
@@ -577,8 +610,10 @@ function toggleOverlayWindow() {
 
 function updateOverlayWindowSettings(settings) {
   if (!overlayWindow || overlayWindow.isDestroyed()) return;
-  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'screen-saver');
-  overlayWindow.setIgnoreMouseEvents(Boolean(settings.overlayClickThrough), { forward: true });
+  const clickThrough = Boolean(settings.overlayClickThrough);
+  overlayWindow.setAlwaysOnTop(settings.overlayAlwaysOnTop !== false, 'floating');
+  overlayWindow.setFocusable(!clickThrough);
+  applyClickThrough(overlayWindow, clickThrough);
   const w = Math.max(240, Math.min(1200, Number(settings.overlayWidth) || 440));
   const h = Math.max(180, Math.min(1400, Number(settings.overlayHeight) || 640));
   const currentBounds = overlayWindow.getBounds();
@@ -590,6 +625,7 @@ function updateOverlayWindowSettings(settings) {
 function createOrUpdatePopupWindow(settings) {
   if (!settings.popupEnabled && !popupDragModeActive) {
     if (popupWindow && !popupWindow.isDestroyed()) {
+      applyClickThrough(popupWindow, true);
       popupWindow.hide();
     }
     return;
@@ -620,8 +656,8 @@ function createOrUpdatePopupWindow(settings) {
       }
     });
 
-    popupWindow.setAlwaysOnTop(true, 'screen-saver');
-    popupWindow.setIgnoreMouseEvents(!popupDragModeActive && settings.popupClickThrough !== false, { forward: true });
+    popupWindow.setAlwaysOnTop(true, 'floating');
+    applyClickThrough(popupWindow, !popupDragModeActive && settings.popupClickThrough !== false);
     popupWindow.loadURL(`http://127.0.0.1:${activePort}/popup.html`);
 
     popupWindow.once('ready-to-show', () => {
@@ -660,8 +696,9 @@ function createOrUpdatePopupWindow(settings) {
     } else {
       popupWindow.setSize(bounds.width, bounds.height);
     }
-    popupWindow.setAlwaysOnTop(true, 'screen-saver');
-    popupWindow.setIgnoreMouseEvents(!popupDragModeActive && settings.popupClickThrough !== false, { forward: true });
+    popupWindow.setFocusable(Boolean(popupDragModeActive));
+    popupWindow.setAlwaysOnTop(true, 'floating');
+    applyClickThrough(popupWindow, !popupDragModeActive && settings.popupClickThrough !== false);
     if (!popupWindow.isVisible()) {
       popupWindow.showInactive();
     }
@@ -677,7 +714,7 @@ function setPopupDragMode(enabled) {
   if (popupWindow && !popupWindow.isDestroyed()) {
     if (popupDragModeActive) {
       popupWindow.setFocusable(true);
-      popupWindow.setIgnoreMouseEvents(false);
+      applyClickThrough(popupWindow, false);
       popupWindow.show();
     } else {
       const b = popupWindow.getBounds();
@@ -690,7 +727,7 @@ function setPopupDragMode(enabled) {
         popupHeight: b.height
       });
       popupWindow.setFocusable(false);
-      popupWindow.setIgnoreMouseEvents(settings.popupClickThrough !== false, { forward: true });
+      applyClickThrough(popupWindow, settings.popupClickThrough !== false);
     }
   }
 }
@@ -894,7 +931,69 @@ function closeAuthWindow() {
   }
 }
 
+function createModWindow(channelName = '') {
+  const settings = settingsManager.get();
+  const ch = String(channelName || settings.activeChatTab || settings.channel || '').replace(/^#/, '').trim().toLowerCase();
+  const url = `http://127.0.0.1:${activePort}/mod-window.html${ch ? `?channel=${encodeURIComponent(ch)}` : ''}`;
+
+  if (modWindow && !modWindow.isDestroyed()) {
+    modWindow.loadURL(url).catch(() => {});
+    modWindow.show();
+    modWindow.focus();
+    return true;
+  }
+
+  const iconPath = path.join(__dirname, '..', 'public', 'icon.png');
+  modWindow = new BrowserWindow({
+    width: 920,
+    height: 680,
+    minWidth: 680,
+    minHeight: 500,
+    title: ch ? `StreamPulse Mod-Fenster · #${ch}` : 'StreamPulse Mod-Fenster',
+    icon: iconPath,
+    backgroundColor: '#09090d',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+
+  modWindow.setMenuBarVisibility(false);
+  modWindow.loadURL(url).catch(() => {});
+  modWindow.on('closed', () => { modWindow = null; });
+  return true;
+}
+
+function closeModWindow() {
+  if (modWindow && !modWindow.isDestroyed()) {
+    modWindow.close();
+    modWindow = null;
+  }
+}
+
+function setModWindowPinned(pinned) {
+  if (modWindow && !modWindow.isDestroyed()) {
+    modWindow.setAlwaysOnTop(Boolean(pinned), 'floating');
+  }
+}
+
 registerWindowControllers({
+  prepareAppModeChange: (liteMode) => {
+    if (popupDragModeActive) setPopupDragMode(false);
+    if (liteMode) {
+      if (streamPiPWindow && !streamPiPWindow.isDestroyed()) streamPiPWindow.close();
+      closeModWindow();
+      closeAuthWindow();
+    }
+  },
+  switchAppMode: (liteMode) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setMinimumSize(liteMode ? 640 : 1040, liteMode ? 600 : 720);
+      mainWindow.setTitle(`StreamPulse ${liteMode ? 'Lite' : 'Studio'} ${app.getVersion()}`);
+      mainWindow.loadURL(`http://127.0.0.1:${activePort}/${liteMode ? 'lite.html' : 'index.html'}`).catch(error => console.warn('[Ansicht]', error.message));
+    }
+  },
   openOverlay: createOverlayWindow,
   closeOverlay: closeOverlayWindow,
   toggleOverlay: toggleOverlayWindow,
@@ -902,11 +1001,57 @@ registerWindowControllers({
   isStreamPiPOpen: () => Boolean(streamPiPWindow && !streamPiPWindow.isDestroyed() && streamPiPWindow.isVisible()),
   toggleStreamPiP: toggleStreamPiPWindow,
   updateStreamPiP: updateStreamPiPWindow,
+  openModWindow: createModWindow,
+  closeModWindow: closeModWindow,
+  setModWindowPinned: setModWindowPinned,
   updateOverlayWindow: updateOverlayWindowSettings,
   updatePopupWindow: createOrUpdatePopupWindow,
   setPopupDragMode: setPopupDragMode,
   getDisplays: getAvailableDisplays,
   openExternalUrl: (url) => shell.openExternal(url),
+  getCaptureSources: async () => {
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['window', 'screen'],
+        thumbnailSize: { width: 220, height: 124 },
+        fetchWindowIcons: false
+      });
+      const list = sources
+        .filter((s) => s && s.id && s.name && !/StreamPulse Studio/i.test(s.name))
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          isDiscord: /discord/i.test(s.name),
+          isScreen: s.id.startsWith('screen:'),
+          thumbnail: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : ''
+        }));
+      // Put Discord windows right at the top for 1-click Co-Host Split-Cam!
+      list.sort((a, b) => (b.isDiscord ? 2 : b.isScreen ? 0 : 1) - (a.isDiscord ? 2 : a.isScreen ? 0 : 1));
+      return list;
+    } catch (err) {
+      console.warn('[CaptureSources] Error:', err.message);
+      return [];
+    }
+  },
+  setSplitCamSource: (cfg = {}) => {
+    splitCamSelection = {
+      sourceId: String(cfg.sourceId || ''),
+      includeAudio: cfg.includeAudio !== false
+    };
+    return splitCamSelection;
+  },
+  clearAppsSession: async () => {
+    try {
+      const appsSess = session.fromPartition('persist:streampulse_apps');
+      if (appsSess) {
+        await appsSess.clearStorageData({ storages: ['cookies', 'localstorage', 'sessionstorage', 'serviceworkers'] });
+        await appsSess.clearCache();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  },
   openAuthWindow: openAuthWindow,
   closeAuthWindow: closeAuthWindow,
   updateTray: updateTrayMenu,
@@ -918,8 +1063,17 @@ registerWindowControllers({
   }
 });
 
-app.on('before-quit', () => {
+let aiShutdownPending = false;
+let aiShutdownFinished = false;
+app.on('before-quit', (event) => {
   isQuitting = true;
+  if (hasAiVoiceWork() && !aiShutdownFinished) {
+    event.preventDefault();
+    if (!aiShutdownPending) {
+      aiShutdownPending = true;
+      shutdownAiVoices().catch(error => console.warn('[AI] Shutdown:', error.message)).finally(() => { aiShutdownFinished = true; app.quit(); });
+    }
+  }
   try {
     settingsManager.save();
   } catch (e) {}
@@ -933,15 +1087,61 @@ app.on('will-quit', () => {
 });
 
 app.whenReady().then(async () => {
-  // Grant microphone & media permissions to defaultSession and user partition (persist:twitch_user)
+  // Grant microphone, camera & media permissions to defaultSession, twitch_user & dedicated Apps Hub partition (Ome.tv!)
   if (session) {
-    const sessions = [session.defaultSession, session.fromPartition('persist:twitch_user')].filter(Boolean);
+    const appsSession = session.fromPartition('persist:streampulse_apps');
+    const sessions = [session.defaultSession, session.fromPartition('persist:twitch_user'), appsSession].filter(Boolean);
     sessions.forEach((sess) => {
       sess.setPermissionCheckHandler(() => true);
       sess.setPermissionRequestHandler((webContents, permission, callback) => {
         callback(true);
       });
+      if (typeof sess.setDisplayMediaRequestHandler === 'function') {
+        sess.setDisplayMediaRequestHandler(async (_request, callback) => {
+          try {
+            const sources = await desktopCapturer.getSources({ types: ['window', 'screen'] });
+            let target = null;
+            if (splitCamSelection.sourceId) {
+              target = sources.find((s) => s.id === splitCamSelection.sourceId);
+            }
+            if (!target) {
+              target = sources.find((s) => /discord/i.test(s.name || '')) || sources[0];
+            }
+            if (!target) return callback({});
+            const grant = { video: target };
+            if (splitCamSelection.includeAudio !== false) {
+              grant.audio = 'loopback';
+            }
+            callback(grant);
+          } catch (_) {
+            callback({});
+          }
+        });
+      }
     });
+    if (appsSession) {
+      // Allow standard web popups inside the Apps Hub session; Google Sign-In requires the user's real external browser (Chrome/Edge)
+      app.on('web-contents-created', (_ev, contents) => {
+        if (!contents || contents.session !== appsSession) return;
+        contents.setWindowOpenHandler(({ url }) => {
+          if (!url || !/^https?:\/\//i.test(url)) return { action: 'deny' };
+          return {
+            action: 'allow',
+            overrideBrowserWindowOptions: {
+              width: 520,
+              height: 700,
+              autoHideMenuBar: true,
+              title: 'Anmeldung — StreamPulse Apps',
+              webPreferences: {
+                partition: 'persist:streampulse_apps',
+                nodeIntegration: false,
+                contextIsolation: true
+              }
+            }
+          };
+        });
+      });
+    }
   }
 
   try {
@@ -954,10 +1154,11 @@ app.whenReady().then(async () => {
   updateAutostartSettings(initialSettings);
   registerGlobalHotkeys(initialSettings);
   createTray();
-  await checkTwitchSessionCookies();
 
   await createMainWindow();
   createOrUpdatePopupWindow(initialSettings);
+  // Run Twitch cookie validation asynchronously after mainWindow renders (cuts cold-start boot by 1-3s!)
+  checkTwitchSessionCookies().catch(() => {});
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

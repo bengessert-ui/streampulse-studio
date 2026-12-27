@@ -96,6 +96,8 @@ class ObsManager extends EventEmitter {
   }
 
   init() {
+    if (this.getSettings().liteMode) return;
+    this.manualDisconnect = false;
     this.syncWithObsPluginConfig(false);
     const s = this.getSettings();
     if (s.obsAutoConnect !== false) {
@@ -111,6 +113,7 @@ class ObsManager extends EventEmitter {
   }
 
   connect(silent = false) {
+    if (this.getSettings().liteMode) return;
     if (this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN)) {
       return;
     }
@@ -190,6 +193,12 @@ class ObsManager extends EventEmitter {
         this.emit('status', this.getStatus());
       }
     });
+  }
+
+  suspend() {
+    clearInterval(this.autoConnectTimer);
+    this.autoConnectTimer = null;
+    this.disconnect();
   }
 
   disconnect() {
@@ -316,7 +325,7 @@ class ObsManager extends EventEmitter {
       if (statsRes.status === 'fulfilled' && statsRes.value) {
         const s = statsRes.value;
         this.fps = Math.round(Number(s.activeFps || 60));
-        this.cpuUsage = Number(s.cpuUsage || 0).toFixed(1);
+        this.cpuUsage = Math.round(Number(s.cpuUsage || 0) * 10) / 10;
       }
 
       if (streamRes.status === 'fulfilled' && streamRes.value) {
@@ -451,13 +460,13 @@ class ObsManager extends EventEmitter {
     return isMuted;
   }
 
-  async createOverlayBrowserSource(overlayUrl) {
+  async createOverlayBrowserSource(overlayUrl, options = {}) {
     if (!this.currentScene) throw new Error('Keine aktive OBS-Szene gefunden');
-    const inputName = 'StreamPulse Chat-Overlay';
+    const inputName = String(options.name || 'StreamPulse Chat-Overlay').trim();
     const inputSettings = {
       url: overlayUrl,
-      width: 420,
-      height: 600,
+      width: Math.max(120, Math.min(3840, Number(options.width) || 420)),
+      height: Math.max(60, Math.min(2160, Number(options.height) || 600)),
       fps: 60,
       shutdown: false,
       restart_when_active: false
@@ -495,34 +504,42 @@ class ObsManager extends EventEmitter {
     settingsManager.save({ obsAutoConnect: true });
 
     if (process.platform === 'win32' && restartObsIfRunning) {
-      await new Promise((resolve) => {
-        const psCmd = `
-          $portOpen = Get-NetTCPConnection -LocalPort 4455 -State Listen -ErrorAction SilentlyContinue;
-          if (-not $portOpen) {
-            $proc = Get-Process obs64 -ErrorAction SilentlyContinue | Select-Object -First 1;
-            $exePath = 'C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe';
-            if ($proc) {
-              if ($proc.Path) { $exePath = $proc.Path; }
-              Stop-Process -Name obs64 -Force -ErrorAction SilentlyContinue;
-              Start-Sleep -Milliseconds 1200;
-            }
-            $cfgFile = Join-Path $env:APPDATA 'obs-studio\\plugin_config\\obs-websocket\\config.json';
-            if (Test-Path $cfgFile) {
-              $json = Get-Content $cfgFile -Raw | ConvertFrom-Json;
-              $json.server_enabled = $true;
-              $json.first_load = $false;
-              $json | ConvertTo-Json -Depth 5 | Set-Content $cfgFile -Encoding UTF8;
-            }
-            if ($exePath -and (Test-Path $exePath)) {
-              $workDir = Split-Path -Parent $exePath;
-              try { Start-Process -FilePath $exePath -WorkingDirectory $workDir -ErrorAction Stop; } catch {}
-            }
-          }
-        `.replace(/\r?\n/g, ' ');
-        exec(`powershell -NoProfile -ExecutionPolicy Bypass -Command "${psCmd.replace(/"/g, '\\"')}"`, () => {
-          resolve();
-        });
+      const net = require('net');
+      const { execFile, spawn } = require('child_process');
+      const isPortOpen = await new Promise((resolve) => {
+        const sock = net.createConnection({ host: '127.0.0.1', port: 4455 });
+        const done = (ok) => { try { sock.destroy(); } catch (_) {} resolve(ok); };
+        sock.setTimeout(600);
+        sock.once('connect', () => done(true));
+        sock.once('timeout', () => done(false));
+        sock.once('error', () => done(false));
       });
+      if (!isPortOpen) {
+        const obsExe = 'C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe';
+        await new Promise((resolve) => {
+          execFile('taskkill', ['/F', '/IM', 'obs64.exe'], { windowsHide: true, timeout: 4000 }, () => resolve());
+        });
+        await new Promise((r) => setTimeout(r, 1200));
+        try {
+          const cfgFile = path.join(process.env.APPDATA || '', 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json');
+          if (fs.existsSync(cfgFile)) {
+            const parsed = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+            parsed.server_enabled = true;
+            parsed.first_load = false;
+            fs.writeFileSync(cfgFile, JSON.stringify(parsed, null, 2), 'utf8');
+          }
+        } catch (_) {}
+        try {
+          if (fs.existsSync(obsExe)) {
+            const obsChild = spawn(obsExe, [], {
+              cwd: path.dirname(obsExe),
+              detached: true,
+              stdio: 'ignore'
+            });
+            obsChild.unref();
+          }
+        } catch (_) {}
+      }
       this.obsNeedsRestart = false;
       this.connect(false);
       setTimeout(() => this.connect(true), 2500);

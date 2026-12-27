@@ -1,21 +1,23 @@
 {
   "name": "streampulse-studio",
   "productName": "StreamPulse Studio",
-  "version": "3.7.7",
-  "description": "StreamPulse Studio - Next-Gen Twitch Audio & Stream Suite: Edge Neural TTS, 100.000+ Online Soundboard, Chat-Bot, Activity-Feed, Popups, Overlay & OBS Studio Regie",
+  "version": "6.4.7",
+  "description": "StreamPulse Studio — All-in-One Windows Suite für Twitch & Ome.tv: Neural Chat-TTS & Live-Übersetzer, Pro Soundboard & YouTube-Deck, Echtzeit Voice Changer, 3D Face-AR (478 Punkte), Multi-Cam Discord Split-Cam (Anti-Echo), OBS Regie & StreamPulse Lite",
   "author": "StreamPulse",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bengessert-ui/twitch-chat-tts.git"
+    "url": "https://github.com/bengessert-ui/streampulse-studio.git"
   },
-  "homepage": "https://github.com/bengessert-ui/twitch-chat-tts",
+  "homepage": "https://github.com/bengessert-ui/streampulse-studio",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "server": "node src/server.js",
     "build": "electron-builder --win nsis",
     "build:portable": "electron-builder --win portable",
-    "build:all": "electron-builder --win nsis portable"
+    "build:zip": "electron-builder --win zip",
+    "build:all": "electron-builder --win nsis portable",
+    "test": "node --test scripts/*.test.js"
   },
   "build": {
     "appId": "com.streampulse.studio",
@@ -24,7 +26,7 @@
       {
         "provider": "github",
         "owner": "bengessert-ui",
-        "repo": "twitch-chat-tts"
+        "repo": "streampulse-studio"
       }
     ],
     "directories": {
@@ -32,6 +34,7 @@
     },
     "win": {
       "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
       "target": [
         {
           "target": "nsis",
@@ -50,7 +53,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "allowElevation": true,
+      "allowElevation": false,
+      "packElevateHelper": false,
       "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
@@ -61,20 +65,32 @@
       "installerHeaderIcon": "build/icon.ico",
       "installerSidebar": "build/installerSidebar.bmp",
       "installerHeader": "build/installerHeader.bmp",
-      "installerLanguages": ["de_DE", "en_US"],
+      "installerLanguages": [
+        "de_DE",
+        "en_US"
+      ],
       "include": "build/installer.nsh",
-      "differentialPackage": false
+      "differentialPackage": false,
+      "artifactName": "StreamPulse-Studio-Setup-${version}.${ext}"
     },
     "portable": {
       "artifactName": "StreamPulse-Studio-Portable.exe"
     },
+    "asarUnpack": [
+      "src/voicemeeter-bridge.ps1",
+      "src/ai-voice-engine/**/*"
+    ],
     "files": [
+      "!**/__pycache__/**",
+      "!src/native/*.exe",
+      "!node_modules/@mediapipe/tasks-vision/wasm/**",
       "src/**/*",
       "public/**/*",
       "package.json"
     ]
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "express": "^4.21.2",
     "msedge-tts": "^2.1.1",
     "tmi.js": "^1.8.5",
