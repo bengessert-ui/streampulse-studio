@@ -8,22 +8,24 @@
   </p>
 
   <p>
-    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest">
-      <img src="https://img.shields.io/github/v/release/bengessert-ui/streampulse-studio?style=for-the-badge&color=9146ff&label=Download" alt="Latest Release" />
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest/download/StreamPulse-Studio-Setup.exe">
+      <img src="https://img.shields.io/github/v/release/bengessert-ui/streampulse-studio?style=for-the-badge&color=9146ff&label=Neueste%20Version%20laden" alt="Neueste Version direkt herunterladen" />
+    </a>
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest/download/StreamPulse-Studio-Portable.exe">
+      <img src="https://img.shields.io/badge/Portable%20(.exe)-Direkt--Download-00c2a8?style=for-the-badge" alt="Portable Direkt-Download" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078d4?style=for-the-badge&logo=windows" alt="Windows 10 / 11" />
     <img src="https://img.shields.io/badge/Electron-45-47848f?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 45" />
-    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
   </p>
 
   <p>
-    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest"><strong>⬇️ Setup-Installer &amp; Portable herunterladen</strong></a>
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest/download/StreamPulse-Studio-Setup.exe"><strong>⬇️ Neuesten Installer laden (.exe)</strong></a>
+    &nbsp;•&nbsp;
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases/latest"><strong>🆕 Neuestes Release &amp; Changelog</strong></a>
+    &nbsp;•&nbsp;
+    <a href="https://github.com/bengessert-ui/streampulse-studio/releases"><strong>🏷️ Alle Versionen (Archiv)</strong></a>
     &nbsp;•&nbsp;
     <a href="#-screenshots">📸 Screenshots</a>
-    &nbsp;•&nbsp;
-    <a href="#-features">✨ Features</a>
-    &nbsp;•&nbsp;
-    <a href="#-installation--schnellstart">🚀 Schnellstart</a>
   </p>
 </div>
 
@@ -94,11 +96,12 @@
 
 ## ⬇️ Installation & Schnellstart
 
-### Option 1: Windows Installer / Portable (Empfohlen)
-1. Lade die neueste Version auf der **[Releases-Seite](https://github.com/bengessert-ui/streampulse-studio/releases/latest)** herunter:
-   - **`StreamPulse-Studio-Setup-x.x.x.exe`** — 1-Klick Windows Installer (ohne Admin-Rechte, inkl. automatischer Updates)
-   - **`StreamPulse-Studio-Portable.exe`** — direkt ohne Installation startbar
-2. Starte **StreamPulse Studio**, wähle im oberen Tab einen Twitch-Kanal oder öffne direkt **Soundboard / Voice / Face / Apps**.
+### Option 1: Windows Installer / Portable (Immer aktuellste Version)
+Die Direkt-Links auf `main` führen über GitHub `/releases/latest` **automatisch immer zur neuesten Version** — ältere Versionen bleiben dauerhaft unter **[Alle Releases & Tags](https://github.com/bengessert-ui/streampulse-studio/releases)** erhalten:
+
+- **[⬇️ Neuesten Windows Installer herunterladen (`StreamPulse-Studio-Setup.exe`)](https://github.com/bengessert-ui/streampulse-studio/releases/latest/download/StreamPulse-Studio-Setup.exe)** *(1-Klick Setup ohne Admin-Rechte, inkl. Auto-Updater)*
+- **[📦 Neueste Portable-Version herunterladen (`StreamPulse-Studio-Portable.exe`)](https://github.com/bengessert-ui/streampulse-studio/releases/latest/download/StreamPulse-Studio-Portable.exe)** *(ohne Installation direkt startbar)*
+- **[🆕 Neueste Release-Seite &amp; Changelog ansehen](https://github.com/bengessert-ui/streampulse-studio/releases/latest)** · **[🏷️ Versions-Archiv (alle älteren Tags)](https://github.com/bengessert-ui/streampulse-studio/releases)**
 
 ### Option 2: Aus dem Quellcode starten (Entwickler)
 Voraussetzung: **Node.js 20+** auf Windows 10/11.
@@ -110,7 +113,7 @@ npm install
 npm start
 ```
 
-### Tests & Release-Build
+### Tests, Release-Build & Neues Versions-Tag erstellen
 ```bash
 # Alle Unit-Tests ausführen (108+ Tests)
 npm test
@@ -120,6 +123,9 @@ npm run build:all
 
 # Gebautes Release-Paket verifizieren
 node scripts/verify-release.js
+
+# Neuen Versions-Tag (z. B. v6.4.8) erstellen & pushen — ältere Versionen bleiben erhalten, Latest wird automatisch aktualisiert!
+npm run release:tag
 ```
 
 ---

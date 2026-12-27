@@ -17,6 +17,7 @@
     "build:portable": "electron-builder --win portable",
     "build:zip": "electron-builder --win zip",
     "build:all": "electron-builder --win nsis portable",
+    "release:tag": "node scripts/create-release-tag.js",
     "test": "node --test scripts/*.test.js"
   },
   "build": {

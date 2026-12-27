@@ -170,6 +170,7 @@ class UpdateManager extends EventEmitter {
                 (a) => a.name && a.name.toLowerCase().endsWith('.exe')
               );
               const installer =
+                exeAssets.find((a) => /setup-\d/i.test(a.name)) ||
                 exeAssets.find((a) => a.name.toLowerCase().includes('setup')) ||
                 exeAssets[0];
 
