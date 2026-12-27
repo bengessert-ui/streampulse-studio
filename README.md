@@ -25,6 +25,8 @@
     &nbsp;•&nbsp;
     <a href="https://github.com/bengessert-ui/streampulse-studio/releases"><strong>🏷️ Alle Versionen (Archiv)</strong></a>
     &nbsp;•&nbsp;
+    <a href="#-live-vorschau-animierte-demos">🎬 GIF-Vorschau</a>
+    &nbsp;•&nbsp;
     <a href="#-screenshots">📸 Screenshots</a>
   </p>
 </div>
@@ -39,6 +41,28 @@
 - 🔴 **Streamen:** Fix auf deinen eigenen Twitch-Kanal verknüpft — OBS Studio Live-Regie, Browser-Source Overlays, On-Screen Popups, Chat-Bot, Aktivitäten-Feed & Moderations-Dashboard.
 - 🌐 **Apps Hub (Ome.tv & Web-Apps):** Direktes Ome.tv Live-Cockpit mit 1-Klick-Filtern, Stimmen, Soundboard-Pads & **Multi-Cam Discord Split-Cam** (bis zu 3 Discord-Partner gleichzeitig + Echtzeit-Anti-Echo).
 - ⚡ **StreamPulse Lite Modus:** Ultrakompakter 1-Klick-Modus für reines Chat-Übersetzen, getrenntes Vorlesen + Nachrichtenton und transparente On-Screen-Popups.
+
+---
+
+## 🎬 Live-Vorschau (Animierte Demos)
+
+### ✨ Komplett-Tour durch StreamPulse Studio (TTS, Soundboard, Voice Changer, 3D Face-AR, Apps & Kontrollzentrum)
+<p align="center">
+  <img src="docs/screenshots/demo-studio-tour.gif" alt="StreamPulse Studio Komplett-Tour (GIF)" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/demo-splitcam-multicam.gif" alt="Multi-Cam Discord Split-Cam Demo (1–3 Partner + Anti-Echo)" width="100%" />
+      <p align="center"><sub><strong>👥 Multi-Cam Discord Split-Cam:</strong> 1 / 2 / 3 Partner-Cams, Standard &amp; Popout, Auto-Scan &amp; Echtzeit Anti-Echo (-32 dB)</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/demo-cockpit-decks.gif" alt="Ome.tv Live-Cockpit Visual Decks Demo" width="100%" />
+      <p align="center"><sub><strong>🎛️ Ome.tv Live-Cockpit Decks:</strong> 104 Face-Filter, 70+ Voices, Soundboard-Pads &amp; 1-Klick Makro-Kombos</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
