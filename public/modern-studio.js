@@ -719,7 +719,7 @@
     popover.innerHTML = `
       <div class="modern-cc-head">
         <strong>Kontrollzentrum</strong>
-        <span id="modernCcVersionLabel">v6.4.7</span>
+        <span id="modernCcVersionLabel">v6.4.9</span>
       </div>
       <div class="modern-workspace-bar" id="modernWorkspaceModeBar" title="1-Klick Studio-Workflow wechseln">
         <button type="button" class="ws-mode-btn" data-ws-mode="troll">🎮 Ome.tv Troll</button>

@@ -8,15 +8,18 @@
   const BUILTIN_APPS = [
     { id: 'ometv', name: 'Ome.tv', icon: '🎥', url: 'https://ome.tv', desc: 'Zufälliger Video-Chat mit Live-Filtern, Voice Changer & Sounds', builtin: true },
     { id: 'discord', name: 'Discord Web', icon: '💬', url: 'https://discord.com/app', desc: 'Discord direkt neben Soundboard & Voice Changer', builtin: true },
+    { id: 'ytmusic', name: 'YouTube Music', icon: '🎧', url: 'https://music.youtube.com', desc: 'YouTube Music mit Hintergrund-Wiedergabe & Live-Steuerleiste oben', builtin: true },
     { id: 'youtube', name: 'YouTube', icon: '📺', url: 'https://www.youtube.com', desc: 'Videos & Musik direkt im Studio ansehen', builtin: true },
     { id: 'spotify', name: 'Spotify', icon: '🎵', url: 'https://open.spotify.com', desc: 'Deine Playlists & Stream-Musik steuern', builtin: true },
     { id: 'tiktok', name: 'TikTok', icon: '🎬', url: 'https://www.tiktok.com', desc: 'TikTok Live & Clips durchstöbern', builtin: true }
   ];
 
-  let activeAppId = 'ometv';
+  let activeAppId = 'ytmusic';
   let webviewEl = null;
   let webviewReady = false;
   let currentLoadedUrl = '';
+  let musicWebviewEl = null;
+  let musicWebviewReady = false;
   let userPickedManualCam = false;
   let cachedFaceTopoSource = null;
   let cachedFaceMeshSource = null;
@@ -629,11 +632,101 @@
     return id === 'ometv' || id === 'discord' || !BUILTIN_APPS.some((b) => b.id === id);
   }
 
+  function ensurePersistentMusicWebview(visible = false) {
+    const stage = $('appsStageContainer');
+    if (!stage || !isElectronEnv()) return null;
+    if (!musicWebviewEl || !stage.contains(musicWebviewEl)) {
+      // Remove fallback box if present, while keeping #appsWebview intact!
+      stage.querySelectorAll('.apps-fallback-box').forEach((n) => n.remove());
+      musicWebviewEl = document.createElement('webview');
+      musicWebviewEl.id = 'appsMusicWebview';
+      musicWebviewEl.className = 'apps-webview-frame';
+      musicWebviewEl.setAttribute('partition', 'persist:streampulse_apps');
+      musicWebviewEl.setAttribute('allowpopups', '');
+      musicWebviewEl.style.display = visible ? 'flex' : 'none';
+      musicWebviewEl.addEventListener('dom-ready', () => {
+        musicWebviewReady = true;
+        if (activeAppId === 'ytmusic') {
+          const badge = $('appsActiveUrlBadge');
+          if (badge) badge.textContent = musicWebviewEl.getURL() || 'https://music.youtube.com';
+        }
+      });
+      musicWebviewEl.addEventListener('did-finish-load', () => {
+        musicWebviewReady = true;
+      });
+      musicWebviewEl.addEventListener('did-navigate', (e) => {
+        if (activeAppId === 'ytmusic' && e.url) {
+          const badge = $('appsActiveUrlBadge');
+          if (badge) badge.textContent = e.url;
+        }
+      });
+      musicWebviewEl.src = 'https://music.youtube.com';
+      stage.appendChild(musicWebviewEl);
+    } else {
+      musicWebviewEl.style.display = visible ? 'flex' : 'none';
+    }
+    return musicWebviewEl;
+  }
+
+  window.getAppsMusicWebview = () => (musicWebviewEl && musicWebviewReady ? musicWebviewEl : null);
+  window.getAppsPrimaryWebview = () => (webviewEl && webviewReady ? webviewEl : null);
+  window.openYouTubeMusicInStudio = () => {
+    // Switch cleanly to Apps Hub tab + YouTube Music!
+    const navApps = document.querySelector('.nav-btn[data-tab="tab-apps"]');
+    if (navApps) navApps.click();
+    else {
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+      $('tab-apps')?.classList.add('active');
+    }
+    openAppById('ytmusic', true);
+  };
+  window.ensureYouTubeMusicBackground = () => ensurePersistentMusicWebview(activeAppId === 'ytmusic');
+
+  function isOmeTvLoaded() {
+    return /ome\.tv/i.test(String(currentLoadedUrl || '')) || (webviewEl && /ome\.tv/i.test(String(webviewEl.getAttribute('src') || '')));
+  }
+
+  function stopOmeTvInBackground(reason = '') {
+    if (!webviewEl || !isOmeTvLoaded()) return false;
+    try {
+      if (webviewReady && typeof webviewEl.executeJavaScript === 'function') {
+        webviewEl.executeJavaScript(`(() => {
+          try {
+            const stopBtn = Array.from(document.querySelectorAll('button, .btn, div[role="button"]')).find((el) => /^(stopp?|stop)$/i.test((el.textContent || '').trim()));
+            if (stopBtn && !stopBtn.disabled && typeof stopBtn.click === 'function') stopBtn.click();
+          } catch (_) {}
+          try { if (typeof window.__spStopSplitCam === 'function') window.__spStopSplitCam(); } catch (_) {}
+          try { if (typeof window.__spReleaseWebviewCamera === 'function') window.__spReleaseWebviewCamera(); } catch (_) {}
+        })()`, false).catch(() => {});
+      }
+      splitState.active = false;
+      updateSplitCamButtonsUI();
+      webviewReady = false;
+      currentLoadedUrl = 'about:blank';
+      webviewEl.src = 'about:blank';
+      const badge = $('appsActiveUrlBadge');
+      if (badge && activeAppId !== 'ytmusic') badge.textContent = 'Ome.tv getrennt (Hintergrund-Schutz)';
+      if (reason) {
+        toast(`🛡️ Ome.tv automatisch getrennt (${reason}) — Kamera & Sitzung sind sicher aus!`, '#10b981');
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  window.stopOmeTvInBackground = stopOmeTvInBackground;
+
   async function ensureWebview(url) {
     const stage = $('appsStageContainer');
     if (!stage) return;
 
+    const isYtMusic = activeAppId === 'ytmusic';
     const needsCam = isCameraWebApp(activeAppId);
+
+    // SAFETY: NEVER leave Ome.tv running invisibly behind YouTube Music or any other web app!
+    if (activeAppId !== 'ometv' && isOmeTvLoaded()) {
+      stopOmeTvInBackground('App-Wechsel');
+    }
 
     // ALWAYS auto-start Studio's 478-point Zero-OBS 3D-Cam BEFORE Ome.tv opens the camera!
     // Result: Ome.tv opens "OBS Virtual Camera" from Frame 1 -> ZERO webcam lock fights, ZERO fake center-of-screen filters, instant 16ms 478-pt 3D switching!
@@ -644,7 +737,7 @@
       }
     } else if (needsCam && (window.isStreamPulseVirtualCamActive?.() || window.getFaceFilterState?.()?.enabled)) {
       await routeOmeTvToStudio3DCam(true);
-    } else if (typeof window.pauseFacePreviewForApps === 'function') {
+    } else if (!isYtMusic && typeof window.pauseFacePreviewForApps === 'function') {
       window.pauseFacePreviewForApps();
     }
 
@@ -653,15 +746,27 @@
         <div class="apps-fallback-box">
           <div class="apps-fallback-icon">🌐</div>
           <strong>${esc(url)}</strong>
-          <p class="hint">Eingebettete Apps (wie Ome.tv mit Kamera &amp; Live-Filtern) laufen nativ in der StreamPulse Desktop-App.</p>
+          <p class="hint">Eingebettete Apps (wie YouTube Music &amp; Ome.tv mit Kamera-Filtern) laufen nativ in der StreamPulse Desktop-App.</p>
           <a href="${esc(url)}" target="_blank" rel="noopener" class="btn primary">↗️ Im Browser öffnen</a>
         </div>
       `;
       return;
     }
 
+    // Dedicated persistent YouTube Music webview: keeps playing seamlessly in background while you use Ome.tv, Twitch or Soundboard!
+    if (isYtMusic) {
+      if (webviewEl) webviewEl.style.display = 'none';
+      const mw = ensurePersistentMusicWebview(true);
+      const badge = $('appsActiveUrlBadge');
+      if (badge) badge.textContent = (mw && musicWebviewReady && typeof mw.getURL === 'function' ? mw.getURL() : '') || url;
+      return;
+    }
+
+    // Showing a normal web app -> keep persistent YouTube Music alive & hidden in background!
+    if (musicWebviewEl) musicWebviewEl.style.display = 'none';
+
     if (!webviewEl || !stage.contains(webviewEl)) {
-      stage.innerHTML = '';
+      stage.querySelectorAll('.apps-fallback-box').forEach((n) => n.remove());
       webviewEl = document.createElement('webview');
       webviewEl.id = 'appsWebview';
       webviewEl.className = 'apps-webview-frame';
@@ -677,7 +782,7 @@
           }
         }
         const badge = $('appsActiveUrlBadge');
-        if (badge) badge.textContent = webviewEl.getURL() || url;
+        if (badge && activeAppId !== 'ytmusic') badge.textContent = webviewEl.getURL() || url;
       });
       webviewEl.addEventListener('did-finish-load', () => {
         webviewReady = true;
@@ -691,7 +796,7 @@
       });
       webviewEl.addEventListener('did-navigate', (e) => {
         const badge = $('appsActiveUrlBadge');
-        if (badge && e.url) badge.textContent = e.url;
+        if (badge && e.url && activeAppId !== 'ytmusic') badge.textContent = e.url;
         setTimeout(() => {
           pushFaceFilterStateToWebview();
           if (isCameraWebApp(activeAppId)) syncOmeTvMicRouting(true);
@@ -705,6 +810,7 @@
       stage.appendChild(webviewEl);
     }
 
+    webviewEl.style.display = 'flex';
     if (currentLoadedUrl !== url) {
       webviewReady = false;
       currentLoadedUrl = url;
@@ -1236,12 +1342,15 @@
 
     // Toolbar controls
     $('btnAppsReload')?.addEventListener('click', () => {
-      if (webviewEl && typeof webviewEl.reload === 'function') webviewEl.reload();
+      const targetWv = activeAppId === 'ytmusic' ? musicWebviewEl : webviewEl;
+      if (targetWv && typeof targetWv.reload === 'function') targetWv.reload();
       else openAppById(activeAppId, true);
     });
     $('btnAppsOpenExternal')?.addEventListener('click', () => {
       const target = getAllApps().find((a) => a.id === activeAppId);
-      const url = (webviewEl && webviewReady && typeof webviewEl.getURL === 'function' ? webviewEl.getURL() : '') || target?.url || 'https://ome.tv';
+      const targetWv = activeAppId === 'ytmusic' ? musicWebviewEl : webviewEl;
+      const ready = activeAppId === 'ytmusic' ? musicWebviewReady : webviewReady;
+      const url = (targetWv && ready && typeof targetWv.getURL === 'function' ? targetWv.getURL() : '') || target?.url || 'https://ome.tv';
       window.open(url, '_blank');
     });
     $('btnAppsFocusMode')?.addEventListener('click', (e) => {
@@ -1614,18 +1723,33 @@
       } catch (_) {}
     }, 200);
 
-    // Lazy-load active web app + camera list when opening tab-apps!
+    // Lazy-load active web app + camera list when opening tab-apps,
+    // AND ALWAYS disconnect Ome.tv cleanly when leaving tab-apps (prevents hidden AFK/black-screen auto-bans!).
+    // Note: YouTube Music (#appsMusicWebview) stays alive seamlessly in background!
     const pane = $('tab-apps');
     if (pane && typeof MutationObserver !== 'undefined') {
+      let wasAppsActive = pane.classList.contains('active');
       new MutationObserver(() => {
-        if (pane.classList.contains('active')) {
+        const isAppsActive = pane.classList.contains('active');
+        if (isAppsActive && !wasAppsActive) {
           populateQuickFunBar();
           populateAppsCameraSelect();
           if (typeof window.refreshCameraFixStatus === 'function') window.refreshCameraFixStatus();
           openAppById(activeAppId, true);
+        } else if (!isAppsActive && wasAppsActive) {
+          stopOmeTvInBackground('Tab verlassen');
         }
+        wasAppsActive = isAppsActive;
       }).observe(pane, { attributes: true, attributeFilter: ['class'] });
     }
+
+    // Also disconnect Ome.tv immediately if window is minimized or hidden to tray!
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopOmeTvInBackground('Fenster minimiert / Tray');
+      }
+    });
+    window.addEventListener('beforeunload', () => stopOmeTvInBackground(''));
 
     setInterval(async () => {
       if ($('tab-apps')?.classList.contains('active')) {

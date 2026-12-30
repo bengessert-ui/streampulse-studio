@@ -307,12 +307,7 @@ body.lite-mode .popup-user-wrap {
 }
 
 body.lite-mode .popup-badge {
-  display: inline-block;
-  vertical-align: 1px;
-  font-size: 0.62em;
-  padding: 1px 4px;
-  margin-right: 4px;
-  border-radius: 3px;
+  display: none !important;
 }
 
 body.lite-mode .popup-username {

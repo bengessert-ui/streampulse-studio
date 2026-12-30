@@ -275,6 +275,8 @@ async function createMainWindow() {
     const currentSettings = settingsManager.get();
     if (!isQuitting && currentSettings.closeToTray) {
       event.preventDefault();
+      // Safety: immediately disconnect any live Ome.tv session before hiding to tray!
+      mainWindow.webContents.executeJavaScript('if (typeof window.stopOmeTvInBackground === "function") window.stopOmeTvInBackground("Tray");', false).catch(() => {});
       mainWindow.hide();
       return false;
     }
@@ -290,6 +292,7 @@ async function createMainWindow() {
     const currentSettings = settingsManager.get();
     if (currentSettings.minimizeToTray) {
       event.preventDefault();
+      mainWindow.webContents.executeJavaScript('if (typeof window.stopOmeTvInBackground === "function") window.stopOmeTvInBackground("Tray");', false).catch(() => {});
       mainWindow.hide();
     }
   });

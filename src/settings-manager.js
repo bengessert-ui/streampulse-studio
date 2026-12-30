@@ -429,7 +429,7 @@ const DEFAULT_SETTINGS = {
     { id: 'macro_panic', name: 'Panic Anonym', icon: '🕵️', filterId: 'pixel_censor', voicePreset: '__stop__', reaction: '', soundId: '__stop__', color: '#38bdf8' }
   ],
   cameraFixEnabled: false,
-  activeWebAppId: 'ometv',
+  activeWebAppId: 'ytmusic',
   customWebApps: []
 };
 

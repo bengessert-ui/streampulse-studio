@@ -13,7 +13,8 @@ body.lite-mode .ov-msg.is-transparent {
 }
 body.lite-mode .ov-user { font-weight: 800; }
 body.lite-mode .ov-close-btn,
-body.lite-mode .overlay-close-btn { display: none !important; }
+body.lite-mode .overlay-close-btn,
+body.lite-mode .ov-badge { display: none !important; }
 .lite-mode.lite-hide-original .ov-orig,
 .lite-mode.lite-hide-username .ov-user,
 .lite-mode.lite-hide-time .ov-time { display:none; }

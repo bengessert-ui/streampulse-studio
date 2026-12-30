@@ -195,9 +195,9 @@ test('VoiceChanger library includes the 10 new Pro Studio & Creator presets (v4.
   }
 });
 
-test('v6.4.7 settings defaults and Windows tray/click-through safety in src/main.js', () => {
+test('v6.4.9 settings defaults and Windows tray/click-through safety in src/main.js', () => {
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '6.4.7');
+  assert.equal(pkg.version, '6.4.9');
   assert.equal(pkg.build?.nsis?.allowElevation, false);
   assert.equal(pkg.build?.nsis?.packElevateHelper, false);
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'asInvoker');
@@ -242,7 +242,7 @@ test('v6.4.7 settings defaults and Windows tray/click-through safety in src/main
   assert.match(src, /faceFilterZoom:\s*100/);
   assert.match(src, /faceFilterLookPreset:\s*'standard'/);
   assert.match(src, /cameraFixEnabled:\s*false/);
-  assert.match(src, /activeWebAppId:\s*'ometv'/);
+  assert.match(src, /activeWebAppId:\s*'ytmusic'/);
   assert.match(src, /customWebApps:\s*\[\]/);
 });
 
@@ -1112,4 +1112,110 @@ test('v6.4.7 Ome.tv Anti-Echo Killer, Double-Voice Guard, VoiceMeeter Routing Fi
   fakeWin.__spUpdateSplitCam({ camCount: 3, layout: 'quad-2x2', autoDetect: false });
   renderTickFn();
   assert.equal(drawCalls.length, 4, 'quad-2x2 layout must draw 4 camera panels (You + 3 Discord partners)!');
+});
+
+test('v6.4.8 YouTube Music media bridge, topbar MP3 player bar & Lite Popup/Overlay permanently hide Twitch badges', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+
+  // 1. Verify YouTube Music is a built-in app with persistent background webview in apps-hub.js
+  const appsHubSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'apps-hub.js'), 'utf8');
+  assert.match(appsHubSrc, /id:\s*'ytmusic'/, 'YouTube Music must be a built-in app in Apps Hub');
+  assert.match(appsHubSrc, /https:\/\/music\.youtube\.com/, 'YouTube Music URL must be music.youtube.com');
+  assert.match(appsHubSrc, /appsMusicWebview/, 'YouTube Music must use a persistent background webview');
+
+  // 2. Verify topbar Music & MP3 bar markup (with 0-200% Boost slider!) and script exist in index.html
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(indexHtml, /id="spMusicBar"/, 'Topbar music/MP3 bar must exist above workspace');
+  assert.match(indexHtml, /id="spMusicVolSlider"[^>]*max="200"/, 'Topbar volume slider must support 0-200% Boost mode');
+  assert.match(indexHtml, /src="music-player-bar\.js"/, 'music-player-bar.js must be loaded');
+  const musicBarJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'music-player-bar.js'), 'utf8');
+  assert.doesNotMatch(musicBarJs, /state\.volume\s*=\s*chosen\.volume/, 'music-player-bar.js must NEVER overwrite topbar volume with the web app volume!');
+  assert.match(musicBarJs, /syncAmp/, 'music-player-bar.js must sync its own separate volume into the webview Boost Amp');
+
+  // 3. Verify Lite mode permanently hides Twitch badges (Mod, VIP, Broadcaster, Sub) in popup & overlay JS + CSS
+  const popupJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'popup.js'), 'utf8');
+  const overlayJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'overlay.js'), 'utf8');
+  const popupCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'popup.css'), 'utf8');
+  const overlayCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'overlay.css'), 'utf8');
+  assert.match(popupJs, /!settings\.liteMode\s*&&\s*settings\.popupShowBadges/, 'Popup JS must never render badges in Lite mode');
+  assert.match(overlayJs, /!settings\.liteMode\s*&&\s*settings\.overlayShowBadges/, 'Overlay JS must never render badges in Lite mode');
+  assert.match(popupCss, /body\.lite-mode\s+\.popup-badge\s*\{[^}]*display:\s*none\s*!important/s, 'Popup CSS must force-hide badges in Lite mode');
+  assert.match(overlayCss, /body\.lite-mode\s+\.ov-badge\s*\{[^}]*display:\s*none\s*!important/s, 'Overlay CSS must force-hide badges in Lite mode');
+
+  // 4. Behavioral check of __spMediaGetState / __spMediaControl on music.youtube.com with SEPARATE 0-200% WebAudio Boost Amp!
+  const preloadCode = fs.readFileSync(path.join(__dirname, '..', 'src', 'apps-webview-preload.js'), 'utf8');
+  let ampGainNode = null;
+  class FakeAmpAudioContext {
+    constructor() { this.state = 'running'; this.currentTime = 1.0; this.destination = { kind: 'dest' }; }
+    resume() { return Promise.resolve(); }
+    createMediaElementSource() { return { connect() {} }; }
+    createGain() {
+      const g = { gain: { value: 1, setTargetAtTime(v) { this.value = v; } }, connect() {} };
+      ampGainNode = g;
+      return g;
+    }
+    createDynamicsCompressor() { return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect() {} }; }
+  }
+  const fakeMedia = {
+    paused: false, ended: false, readyState: 4, currentTime: 42, duration: 185, volume: 0.72, muted: false, currentSrc: 'blob:ytm', tagName: 'VIDEO',
+    play() { this.paused = false; return Promise.resolve(); },
+    pause() { this.paused = true; }
+  };
+  let nextClicked = false;
+  const fakeWin = {
+    location: { hostname: 'music.youtube.com' },
+    AudioContext: FakeAmpAudioContext,
+    addEventListener: () => {}
+  };
+  const fakeNav = {
+    mediaSession: { metadata: { title: 'Test Track', artist: 'StreamPulse Artist', artwork: [{ src: 'https://example.com/art.jpg' }] } }
+  };
+  const fakeDoc = {
+    title: 'Test Track - YouTube Music',
+    addEventListener: () => {},
+    querySelectorAll: (sel) => (sel === 'video, audio' ? [fakeMedia] : []),
+    querySelector: (sel) => (sel.includes('next-button') ? { click: () => { nextClicked = true; } } : null)
+  };
+  vm.runInContext(preloadCode, vm.createContext({
+    window: fakeWin, navigator: fakeNav, document: fakeDoc, console,
+    performance: { now: () => 1000 }, setInterval: () => 1, clearInterval: () => {}, cancelAnimationFrame: () => {},
+    Set, Map, WeakSet, Array, Object, String, Number, Boolean, Math, Date, Promise, Proxy, Reflect,
+    Uint8Array, Int16Array, Float32Array, Uint8ClampedArray, CustomEvent: class {}, Event: class {}
+  }));
+  const st = fakeWin.__spMediaGetState();
+  assert.equal(st.source, 'ytmusic');
+  assert.equal(st.playing, true);
+  assert.equal(st.title, 'Test Track');
+  assert.equal(st.artist, 'StreamPulse Artist');
+  assert.equal(st.ampAttached, true, 'WebAudio Boost Amp must attach to YouTube Music media element');
+
+  // 175% Boost MUST boost our separate GainNode to 1.75 while leaving fakeMedia.volume (0.72) COMPLETELY UNTOUCHED!
+  const boostRes = fakeWin.__spMediaControl('volume', 175);
+  assert.equal(boostRes.boostActive, true);
+  assert.equal(ampGainNode.gain.value, 1.75, 'Boost Amp GainNode must be 1.75 at 175%!');
+  assert.equal(fakeMedia.volume, 0.72, 'App own media.volume MUST stay completely separate and untouched!');
+
+  // Studio Mute MUST silence our GainNode (0) while leaving fakeMedia.muted (false) COMPLETELY UNTOUCHED!
+  fakeWin.__spMediaControl('mute', true);
+  assert.equal(ampGainNode.gain.value, 0, 'Studio mute must silence GainNode to 0');
+  assert.equal(fakeMedia.muted, false, 'App own media.muted MUST stay completely separate and untouched!');
+  fakeWin.__spMediaControl('mute', false);
+  assert.equal(ampGainNode.gain.value, 1.75, 'Unmute must restore exact 175% Boost gain');
+
+  fakeWin.__spMediaControl('pause');
+  assert.equal(fakeMedia.paused, true);
+  fakeWin.__spMediaControl('play');
+  assert.equal(fakeMedia.paused, false);
+  fakeWin.__spMediaControl('next');
+  assert.equal(nextClicked, true);
+  fakeWin.__spMediaControl('seek', 90);
+  // 5. Verify Ome.tv background auto-stop protection (prevents hidden AFK/black-screen bans!)
+  assert.match(appsHubSrc, /function stopOmeTvInBackground/, 'apps-hub.js must define stopOmeTvInBackground');
+  assert.match(appsHubSrc, /visibilitychange/, 'apps-hub.js must disconnect Ome.tv on minimize/tray hide');
+  assert.match(appsHubSrc, /activeAppId !== 'ometv' && isOmeTvLoaded\(\)/, 'Switching away from Ome.tv must immediately stop it instead of hiding with display:none');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(mainSrc, /stopOmeTvInBackground\("Tray"\)/, 'src/main.js must stop Ome.tv before hiding to Windows tray');
+  assert.match(preloadCode, /state\.studioDirectFeed \|\| !\/obs virtual camera\/i\.test/, 'Preload camera fallback must NEVER pick inactive OBS Virtual Camera logo when studioDirectFeed is false!');
 });

@@ -130,7 +130,7 @@ function showPopup(msg, forceTest = false) {
   const userWrap = document.createElement('div');
   userWrap.className = 'popup-user-wrap';
 
-  if (settings.popupShowBadges && Array.isArray(msg.badges)) {
+  if (!settings.liteMode && settings.popupShowBadges && Array.isArray(msg.badges)) {
     msg.badges.forEach((b) => {
       const badge = document.createElement('span');
       badge.className = `popup-badge badge-${b.toLowerCase()}`;

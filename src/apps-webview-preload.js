@@ -1507,10 +1507,13 @@
         try {
           nextStream = await origGUM({ video: vc, audio: false });
         } catch (firstErr) {
-          // Fallback: find any openable camera (preferring OBS Virtual Camera if studioDirectFeed is active)
+          // Fallback: ONLY prefer OBS Virtual Camera when Studio 3D-Cam is actually live!
+          // Otherwise exclude OBS Virtual Camera so Ome.tv NEVER receives the blue OBS placeholder logo (auto-ban!)
           const rawDevs = origEnumDevices ? await origEnumDevices() : await navigator.mediaDevices.enumerateDevices();
-          const devs = rawDevs.filter((d) => d.kind === 'videoinput' && !/meta quest|nvidia broadcast/i.test(d.label || ''));
-          devs.sort((a, b) => (/obs virtual camera/i.test(a.label || '') ? -1 : 0) - (/obs virtual camera/i.test(b.label || '') ? -1 : 0));
+          const devs = rawDevs.filter((d) => d.kind === 'videoinput' && !/meta quest|nvidia broadcast/i.test(d.label || '') && (state.studioDirectFeed || !/obs virtual camera/i.test(d.label || '')));
+          if (state.studioDirectFeed) {
+            devs.sort((a, b) => (/obs virtual camera/i.test(a.label || '') ? -1 : 0) - (/obs virtual camera/i.test(b.label || '') ? -1 : 0));
+          }
           for (const d of devs) {
             try {
               nextStream = await origGUM({ video: { deviceId: { exact: d.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
@@ -1744,11 +1747,14 @@
             const rawDevs = origEnumDevices ? await origEnumDevices() : await navigator.mediaDevices.enumerateDevices();
             const devs = rawDevs.filter((d) => d.kind === 'videoinput');
             let recovered = null;
-            const ordered = devs.filter((d) => !/meta quest|nvidia broadcast/i.test(d.label || '')).sort((a, b) => {
-              const aObs = /obs virtual camera/i.test(a.label || '') ? -1 : 0;
-              const bObs = /obs virtual camera/i.test(b.label || '') ? -1 : 0;
-              return aObs - bObs;
-            });
+            const ordered = devs
+              .filter((d) => !/meta quest|nvidia broadcast/i.test(d.label || '') && (state.studioDirectFeed || !/obs virtual camera/i.test(d.label || '')))
+              .sort((a, b) => {
+                if (!state.studioDirectFeed) return 0;
+                const aObs = /obs virtual camera/i.test(a.label || '') ? -1 : 0;
+                const bObs = /obs virtual camera/i.test(b.label || '') ? -1 : 0;
+                return aObs - bObs;
+              });
             for (const d of ordered) {
               try {
                 const tryC = {
@@ -1897,4 +1903,309 @@
       }
     };
   }
+
+  // ==========================================================================
+  // UNIVERSAL STUDIO MUSIC BRIDGE + SEPARATE 0-200% WEBAUDIO BOOST AMP
+  // Volume & Mute are 100% INDEPENDENT from the web app's own slider!
+  // Zero random resets to 100%, smooth click-free gain & brickwall limiter!
+  // ==========================================================================
+  const musicAmp = {
+    ctx: null,
+    gainNode: null,
+    limiter: null,
+    wired: new WeakSet(),
+    targetVolume: 85, // 0..200 (%)
+    muted: false,
+    hasAttachedAny: false
+  };
+
+  function getMusicAmpGain() {
+    if (musicAmp.muted) return 0;
+    const v = Number.isFinite(Number(musicAmp.targetVolume)) ? Number(musicAmp.targetVolume) : 85;
+    return Math.max(0, Math.min(2.0, v / 100));
+  }
+
+  function applyMusicAmpGain() {
+    if (!musicAmp.ctx || !musicAmp.gainNode) return;
+    try {
+      if (musicAmp.ctx.state === 'suspended') {
+        musicAmp.ctx.resume().catch(() => {});
+      }
+      const target = getMusicAmpGain();
+      const param = musicAmp.gainNode.gain;
+      if (typeof param.setTargetAtTime === 'function' && musicAmp.ctx.state === 'running') {
+        param.setTargetAtTime(target, musicAmp.ctx.currentTime, 0.015);
+      } else {
+        param.value = target;
+      }
+    } catch (_) {}
+  }
+
+  function isEligibleMusicElement(el) {
+    if (!el || el.__spInternal) return false;
+    if (el === splitCam.video || el === splitCam.audioPump) return false;
+    if (activeVideoComp && el === activeVideoComp.rawVideo) return false;
+    const h = String(window.location.hostname || '').toLowerCase();
+    if (/ome\.tv|discord\.com/.test(h)) return false;
+    return true;
+  }
+
+  function ensureMusicAmpAttached(media) {
+    if (!isEligibleMusicElement(media)) return false;
+    if (musicAmp.wired.has(media)) {
+      applyMusicAmpGain();
+      return true;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      if (!musicAmp.ctx || musicAmp.ctx.state === 'closed') {
+        const ctx = new AudioCtx();
+        const gainNode = ctx.createGain();
+        gainNode.gain.value = getMusicAmpGain();
+        // Soft brickwall limiter so 200% Boost stays crisp & punchy with ZERO digital clipping!
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -1.0;
+        limiter.knee.value = 3;
+        limiter.ratio.value = 16;
+        limiter.attack.value = 0.002;
+        limiter.release.value = 0.06;
+        gainNode.connect(limiter);
+        limiter.connect(ctx.destination);
+        musicAmp.ctx = ctx;
+        musicAmp.gainNode = gainNode;
+        musicAmp.limiter = limiter;
+      }
+      if (typeof musicAmp.ctx.createMediaElementSource !== 'function') return false;
+      const src = musicAmp.ctx.createMediaElementSource(media);
+      src.connect(musicAmp.gainNode);
+      musicAmp.wired.add(media);
+      musicAmp.hasAttachedAny = true;
+      applyMusicAmpGain();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('play', (ev) => {
+      const target = ev && ev.target;
+      if (target && (target.tagName === 'VIDEO' || target.tagName === 'AUDIO') && isEligibleMusicElement(target)) {
+        const src = detectMediaSourceType();
+        if (src === 'ytmusic' || src === 'youtube' || src === 'spotify') {
+          ensureMusicAmpAttached(target);
+        }
+      }
+    }, true);
+  }
+  if (typeof window.addEventListener === 'function') {
+    const resumeAmp = () => {
+      if (musicAmp.ctx && musicAmp.ctx.state === 'suspended') {
+        musicAmp.ctx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', resumeAmp, true);
+    window.addEventListener('keydown', resumeAmp, true);
+  }
+
+  function detectMediaSourceType() {
+    const h = String(window.location.hostname || '').toLowerCase();
+    if (/music\.youtube\.com/.test(h)) return 'ytmusic';
+    if (/youtube\.com|youtu\.be/.test(h)) return 'youtube';
+    if (/spotify\.com/.test(h)) return 'spotify';
+    return 'web';
+  }
+
+  function findPrimaryMediaElement() {
+    try {
+      const list = Array.from(document.querySelectorAll('video, audio')).filter((el) => {
+        if (!isEligibleMusicElement(el)) return false;
+        return Boolean(el.currentSrc || el.src || el.srcObject || el.readyState > 0 || (el.duration && Number.isFinite(el.duration)));
+      });
+      if (!list.length) return null;
+      return list.find((e) => !e.paused && !e.ended && e.readyState >= 2)
+        || list.find((e) => Number.isFinite(e.duration) && e.duration > 0)
+        || list[0];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function readSiteMetadata(source) {
+    let title = '';
+    let artist = '';
+    let artwork = '';
+    try {
+      const ms = navigator.mediaSession && navigator.mediaSession.metadata;
+      if (ms) {
+        if (ms.title) title = String(ms.title).trim();
+        if (ms.artist) artist = String(ms.artist).trim();
+        if (Array.isArray(ms.artwork) && ms.artwork.length) {
+          const best = ms.artwork[ms.artwork.length - 1] || ms.artwork[0];
+          if (best && best.src) artwork = String(best.src);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (source === 'ytmusic') {
+        if (!title) title = (document.querySelector('ytmusic-player-bar .title.ytmusic-player-bar')?.textContent || '').trim();
+        if (!artist) artist = (document.querySelector('ytmusic-player-bar .byline.ytmusic-player-bar')?.textContent || '').trim().split('•')[0].trim();
+        if (!artwork) artwork = document.querySelector('ytmusic-player-bar img.image.ytmusic-player-bar')?.src || '';
+      } else if (source === 'youtube') {
+        if (!title) title = (document.querySelector('h1.ytd-watch-metadata yt-formatted-string, .ytp-title-link')?.textContent || '').trim();
+        if (!artist) artist = (document.querySelector('#channel-name a, ytd-channel-name a')?.textContent || '').trim();
+      } else if (source === 'spotify') {
+        if (!title) title = (document.querySelector('[data-testid="context-item-info-title"]')?.textContent || '').trim();
+        if (!artist) artist = (document.querySelector('[data-testid="context-item-info-subtitles"]')?.textContent || '').trim();
+        if (!artwork) artwork = document.querySelector('[data-testid="cover-art-image"]')?.src || '';
+      }
+    } catch (_) {}
+
+    if (!title && typeof document !== 'undefined' && document.title) {
+      const cleaned = String(document.title).replace(/\s*[-–|]\s*(YouTube Music|YouTube|Spotify)\s*$/i, '').trim();
+      if (cleaned && !/^(YouTube Music|YouTube|Spotify)$/i.test(cleaned)) title = cleaned;
+    }
+    return { title, artist, artwork };
+  }
+
+  window.__spMediaGetState = () => {
+    const source = detectMediaSourceType();
+    if (/ome\.tv/i.test(window.location.hostname || '')) {
+      return { source: 'ometv', hasMedia: false, playing: false, title: '', artist: '', artwork: '', currentTime: 0, duration: 0, studioVolume: musicAmp.targetVolume, studioMuted: musicAmp.muted, boostActive: musicAmp.targetVolume > 100, ampAttached: false };
+    }
+    const media = findPrimaryMediaElement();
+    const meta = readSiteMetadata(source);
+    let playing = false;
+    let currentTime = 0;
+    let duration = 0;
+
+    if (media) {
+      playing = Boolean(!media.paused && !media.ended && media.readyState >= 2);
+      currentTime = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+      duration = Number.isFinite(media.duration) ? media.duration : 0;
+      if (playing && (source === 'ytmusic' || source === 'youtube' || source === 'spotify')) {
+        ensureMusicAmpAttached(media);
+      }
+    } else if (source === 'ytmusic') {
+      const ppBtn = document.querySelector('ytmusic-player-bar #play-pause-button');
+      const aria = String(ppBtn?.getAttribute('aria-label') || ppBtn?.getAttribute('title') || '').toLowerCase();
+      playing = /pause|pausieren/.test(aria);
+    }
+
+    return {
+      source,
+      hasMedia: Boolean(media || meta.title),
+      playing,
+      title: meta.title,
+      artist: meta.artist,
+      artwork: meta.artwork,
+      currentTime,
+      duration,
+      studioVolume: musicAmp.targetVolume,
+      studioMuted: musicAmp.muted,
+      boostActive: musicAmp.targetVolume > 100,
+      ampAttached: Boolean(media && musicAmp.wired.has(media))
+    };
+  };
+
+  window.__spMediaControl = (action, value) => {
+    const source = detectMediaSourceType();
+    const media = findPrimaryMediaElement();
+    const clickSel = (sels) => {
+      for (const s of sels) {
+        const el = document.querySelector(s);
+        if (el && typeof el.click === 'function') { el.click(); return true; }
+      }
+      return false;
+    };
+
+    try {
+      if (action === 'toggle') {
+        if (source === 'ytmusic' && clickSel(['ytmusic-player-bar #play-pause-button', '#play-pause-button'])) return { ok: true };
+        if (source === 'spotify' && clickSel(['[data-testid="control-button-playpause"]'])) return { ok: true };
+        if (media) {
+          ensureMusicAmpAttached(media);
+          if (media.paused) media.play().catch(() => {});
+          else media.pause();
+          return { ok: true };
+        }
+        return { ok: false };
+      }
+      if (action === 'play') {
+        if (media && media.paused) { ensureMusicAmpAttached(media); media.play().catch(() => {}); return { ok: true }; }
+        if (source === 'ytmusic' && !window.__spMediaGetState().playing) clickSel(['ytmusic-player-bar #play-pause-button']);
+        return { ok: true };
+      }
+      if (action === 'pause') {
+        if (media && !media.paused) { media.pause(); return { ok: true }; }
+        if (source === 'ytmusic' && window.__spMediaGetState().playing) clickSel(['ytmusic-player-bar #play-pause-button']);
+        return { ok: true };
+      }
+      if (action === 'next') {
+        if (source === 'ytmusic' && clickSel(['ytmusic-player-bar .next-button', '.next-button'])) return { ok: true };
+        if (source === 'youtube' && clickSel(['.ytp-next-button'])) return { ok: true };
+        if (source === 'spotify' && clickSel(['[data-testid="control-button-skip-forward"]'])) return { ok: true };
+        return { ok: false };
+      }
+      if (action === 'prev') {
+        if (media && media.currentTime > 4) { media.currentTime = 0; return { ok: true }; }
+        if (source === 'ytmusic' && clickSel(['ytmusic-player-bar .previous-button', '.previous-button'])) return { ok: true };
+        if (source === 'youtube' && clickSel(['.ytp-prev-button'])) return { ok: true };
+        if (source === 'spotify' && clickSel(['[data-testid="control-button-skip-backward"]'])) return { ok: true };
+        if (media) { media.currentTime = 0; return { ok: true }; }
+        return { ok: false };
+      }
+      if (action === 'syncAmp') {
+        if (value && typeof value === 'object') {
+          if (Number.isFinite(Number(value.volume))) {
+            musicAmp.targetVolume = Math.max(0, Math.min(200, Math.round(Number(value.volume))));
+          }
+          if (value.muted !== undefined) {
+            musicAmp.muted = Boolean(value.muted);
+          }
+          if (media) ensureMusicAmpAttached(media);
+          applyMusicAmpGain();
+        }
+        return { ok: true, volume: musicAmp.targetVolume, muted: musicAmp.muted };
+      }
+      if (action === 'volume') {
+        // SEPARATE Studio 0-200% Boost Amp — NEVER modifies the web app's own volume slider!
+        const vol = Math.max(0, Math.min(200, Math.round(Number(value))));
+        if (Number.isFinite(vol)) {
+          musicAmp.targetVolume = vol;
+          if (vol > 0 && musicAmp.muted) musicAmp.muted = false;
+          const attached = media ? ensureMusicAmpAttached(media) : false;
+          applyMusicAmpGain();
+          // Graceful fallback ONLY if WebAudio couldn't attach (e.g. non-MSE cross-origin audio)
+          if (!attached && media && !musicAmp.hasAttachedAny) {
+            media.volume = Math.max(0, Math.min(1, vol / 100));
+            if (vol > 0 && media.muted) media.muted = false;
+          }
+          return { ok: true, volume: vol, boostActive: vol > 100, ampAttached: attached };
+        }
+        return { ok: false };
+      }
+      if (action === 'mute') {
+        // SEPARATE Studio Mute — NEVER modifies the web app's own mute button!
+        musicAmp.muted = value !== undefined ? Boolean(value) : !musicAmp.muted;
+        const attached = media ? ensureMusicAmpAttached(media) : false;
+        applyMusicAmpGain();
+        if (!attached && media && !musicAmp.hasAttachedAny) {
+          media.muted = musicAmp.muted;
+        }
+        return { ok: true, muted: musicAmp.muted, ampAttached: attached };
+      }
+      if (action === 'seek') {
+        const sec = Number(value);
+        if (media && Number.isFinite(sec) && Number.isFinite(media.duration) && media.duration > 0) {
+          media.currentTime = Math.max(0, Math.min(media.duration, sec));
+          return { ok: true, currentTime: media.currentTime };
+        }
+        return { ok: false };
+      }
+    } catch (_) {}
+    return { ok: false };
+  };
 })();

@@ -197,7 +197,7 @@ function appendOverlayMessage(msg) {
     header.appendChild(timeEl);
   }
 
-  if (settings.overlayShowBadges && Array.isArray(msg.badges)) {
+  if (!settings.liteMode && settings.overlayShowBadges && Array.isArray(msg.badges)) {
     msg.badges.forEach((b) => {
       const badge = document.createElement('span');
       badge.className = `ov-badge ${b.toLowerCase()}`;

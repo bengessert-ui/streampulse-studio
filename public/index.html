@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreamPulse Studio v6.4.7 - Ome.tv Anti-Echo &amp; Doppelton-Fix + Multi-Cam Discord Split-Cam (1–3 Partner)</title>
+  <title>StreamPulse Studio v6.4.9 - Separate Musik-Lautstärke mit 200% Boost-Amp (Limiter) &amp; YouTube Music</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="modern-ui.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
         <img src="icon.svg" alt="StreamPulse Logo" onerror="this.onerror=null; this.src='icon.png';">
       </div>
       <div>
-        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v6.4.7</span></h1>
+        <h1><span class="brand-pulse-text">StreamPulse</span> Studio <span class="v-badge" id="headerAppVersionBadge" title="Update- &amp; Installations-Assistent öffnen" style="cursor:pointer;">v6.4.9</span></h1>
         <p class="subtitle">Next-Gen Twitch Audio &amp; Stream Suite</p>
       </div>
     </div>
@@ -47,6 +47,7 @@
     </div>
 
     <div class="topbar-QuickActions">
+      <button type="button" id="topbarMusicRestoreBtn" class="sp-music-restore-pill" title="Musik- &amp; MP3-Leiste wieder einblenden">🎵 Musik</button>
       <div id="connectionPill" class="conn-pill disconnected" title="Kanal-Verbindungsstatus">
         <span class="dot"></span>
         <span id="connText">Nicht verbunden</span>
@@ -73,6 +74,45 @@
       <button id="toggleOverlayBtn" class="top-btn primary" title="Chat-Overlay öffnen / schließen">💬 Overlay öffnen</button>
     </div>
   </header>
+
+  <!-- GLOBAL TOPBAR STUDIO MUSIC & MP3 PLAYER BAR (DIRECTLY ABOVE STREAM & CHAT!) -->
+  <div id="spMusicBar" class="sp-music-bar" role="region" aria-label="Musik- und MP3-Steuerung">
+    <div class="sp-music-left">
+      <div id="spMusicArt" class="sp-music-art" title="Aktueller Track">
+        <span class="sp-music-art-icon">🎵</span>
+      </div>
+      <button type="button" id="spMusicSourceBadge" class="sp-music-source-pill" data-source="ytmusic" title="YouTube Music im Studio öffnen">🎧 YT Music</button>
+      <div id="spMusicTrackInfo" class="sp-music-track-info" title="Klicken um YouTube Music zu öffnen">
+        <span id="spMusicTitle" class="sp-music-title">YouTube Music &amp; MP3-Player bereit</span>
+        <span id="spMusicArtist" class="sp-music-artist">Klicke „YT Music“ oder lade eigene MP3s</span>
+      </div>
+    </div>
+
+    <div class="sp-music-center">
+      <div class="sp-music-transport">
+        <button type="button" id="spMusicPrevBtn" class="sp-music-btn" title="Vorheriger Song">⏮</button>
+        <button type="button" id="spMusicPlayBtn" class="sp-music-btn is-play" title="Abspielen / Pause">▶</button>
+        <button type="button" id="spMusicNextBtn" class="sp-music-btn" title="Nächster Song">⏭</button>
+      </div>
+      <div class="sp-music-scrubber-wrap">
+        <input type="range" id="spMusicSeekSlider" class="sp-music-seek" min="0" max="100" step="1" value="0" aria-label="Song-Position">
+        <span id="spMusicTimeLabel" class="sp-music-time">0:00 / 0:00</span>
+      </div>
+    </div>
+
+    <div class="sp-music-right">
+      <div class="sp-music-vol-wrap" title="Eigene Studio-Lautstärke — 100% getrennt von der App! Bis 200% Boost-Amp mit Limiter (Doppelklick auf % = 100%).">
+        <button type="button" id="spMusicMuteBtn" class="sp-music-btn" title="Studio-Musik stumm / laut (getrennt von App)">🔊</button>
+        <input type="range" id="spMusicVolSlider" class="sp-music-vol-slider" min="0" max="200" step="1" value="85" aria-label="Separate Studio-Musik-Lautstärke bis 200% Boost">
+        <span id="spMusicVolVal" class="sp-music-vol-val" title="Doppelklick setzt auf 100% zurück">85%</span>
+      </div>
+      <button type="button" id="spMusicSwitchModeBtn" class="sp-music-action-btn" style="display:none;" title="Zwischen lokaler MP3-Playlist und YouTube Music wechseln">💿 MP3</button>
+      <button type="button" id="spMusicOpenYtBtn" class="sp-music-action-btn is-ytm" title="YouTube Music direkt im Studio öffnen (läuft im Hintergrund weiter!)">🎧 YT Music</button>
+      <button type="button" id="spMusicLoadMp3Btn" class="sp-music-action-btn" title="Eigene MP3/WAV/OGG-Dateien als Playlist laden &amp; abspielen">📂 MP3</button>
+      <input type="file" id="spMusicMp3Input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a" multiple style="display:none;">
+      <button type="button" id="spMusicCollapseBtn" class="sp-music-btn" title="Musikleiste einklappen">▲</button>
+    </div>
+  </div>
 
   <!-- MAIN WORKSPACE -->
   <div class="workspace" id="appWorkspace">
@@ -213,12 +253,12 @@
       <button class="nav-btn" data-tab="tab-changelog" id="navBtnChangelog">
         <span class="nav-icon">📜</span>
         <span>Changelog</span>
-        <span class="nav-badge-pill" id="navChangelogBadge" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v6.4.7</span>
+        <span class="nav-badge-pill" id="navChangelogBadge" style="background:#8b5cf6;color:#ffffff;font-weight:700;">v6.4.9</span>
       </button>
       <button class="nav-btn" data-tab="tab-info" id="navBtnInfo">
         <span class="nav-icon">ℹ️</span>
         <span>Info &amp; Updates</span>
-        <span class="nav-badge-pill" id="navInfoSubtext">v6.4.7</span>
+        <span class="nav-badge-pill" id="navInfoSubtext">v6.4.9</span>
       </button>
 
       <div class="sidebar-footer">
@@ -3757,7 +3797,7 @@
                 <h3>🚀 Automatische Updates &amp; Release-Kanal</h3>
                 <p class="hint">Automatische Benachrichtigung bei neuen Features und Fehlerbehebungen.</p>
               </div>
-              <span class="v-badge" id="appCurrentVersionBadge" style="cursor:default;">v6.4.7</span>
+              <span class="v-badge" id="appCurrentVersionBadge" style="cursor:default;">v6.4.9</span>
             </div>
 
             <div class="form-group check-row" style="margin-top: 14px;">
@@ -4438,7 +4478,23 @@
 
         <div class="changelog-container">
           <div class="changelog-release-card highlight-release">
-            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.4.7 (Aktuell)</div><span class="changelog-date">🔇 Ome.tv Echo- &amp; Doppelton-Killer + 👥 Multi-Cam Discord Split-Cam (1, 2 &amp; 3 Partner-Cams!)</span></div>
+            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.4.9 (Aktuell)</div><span class="changelog-date">🔊 Separate Studio-Lautstärke (0–200% Boost-Amp mit Limiter!) &amp; kein Springen auf 100% mehr!</span></div>
+            <ul class="changelog-list">
+              <li><strong>🔇 Kein zufälliges Zurückspringen auf 100 % mehr:</strong> Die obere Musik- &amp; MP3-Leiste übernimmt nie mehr die interne Lautstärke von YouTube Music, YouTube oder Spotify — dein eingestellter Pegel bleibt dauerhaft über alle Songs, Werbepausen und Tab-Wechsel erhalten!</li>
+              <li><strong>⚡ 100 % separate Steuerung + 200 % Boost-Modus mit Limiter:</strong> Eigener WebAudio-Verstärker (<code>0 % – 200 %</code>) mit sanftem Brickwall-Limiter (<code>-1,0 dB</code>) für <strong>YouTube Music, YouTube, Spotify &amp; lokale MP3s</strong> — lässt die App-Lautstärke komplett unberührt und leuchtet ab <code>101 %</code> als Boost-Modus auf (Doppelklick auf die %-Zahl setzt auf <code>100 %</code> zurück).</li>
+            </ul>
+          </div>
+          <div class="changelog-release-card">
+            <div class="changelog-release-header"><div class="changelog-tag-badge">v6.4.8</div><span class="changelog-date">🎧 YouTube Music im Hintergrund + 🎵 Globale MP3-/Musik-Steuerleiste oben + ≋ Lite ohne Twitch-Badges!</span></div>
+            <ul class="changelog-list">
+              <li><strong>🎧 Direktes YouTube Music im Apps Hub (läuft im Hintergrund weiter!):</strong> Neuer eigener Tab <strong>YouTube Music</strong> (<code>music.youtube.com</code>) mit eigenem persistenten Player — deine Musik läuft nahtlos weiter, auch wenn du zu Twitch-Streams, Soundboard, Voice Changer, Face-AR oder sogar zu Ome.tv wechselst!</li>
+              <li><strong>🎵 Globale Musik- &amp; MP3-Steuerleiste ganz oben über Stream &amp; Chat:</strong> Schlanke 40px-Player-Leiste mit Live-Songtitel, Künstler, Album-Cover/Equalizer, <code>⏮ ⏯ ⏭</code>, interaktiver Zeitleiste (Spulen), eigener Lautstärke + Stummschalter, 1-Klick <strong>🎧 YT Music</strong>-Öffner sowie <strong>📂 MP3-Playlist-Player</strong> für eigene lokale Audio-Dateien (jederzeit ein-/ausklappbar)!</li>
+              <li><strong>≋ StreamPulse Lite — Popups &amp; Overlay komplett ohne Twitch-Badges:</strong> Im Lite-Modus werden Twitch-Badges (Moderator, VIP, Broadcaster, Sub etc.) in Pop-ups und Overlays jetzt gar nicht mehr angezeigt — maximal sauber und aufgeräumt!</li>
+              <li><strong>🛡️ Ome.tv Hintergrund- &amp; OBS-Logo-Schutz (Anti-Ban Fix):</strong> Ome.tv wird jetzt <strong>sofort komplett getrennt &amp; entladen</strong>, sobald du den Apps-Tab verlässt, zu YouTube Music / einer anderen App wechselst oder StreamPulse ins Tray minimierst — außerdem wählt der Kamera-Fallback <strong>nie mehr das blaue inaktive OBS-Logo</strong>, wenn die 3D-Cam gar nicht läuft (exakte Ursache für den „irrelevantes Bild“-Bann!).</li>
+            </ul>
+          </div>
+          <div class="changelog-release-card">
+            <div class="changelog-release-header"><div class="changelog-tag-badge">v6.4.7</div><span class="changelog-date">🔇 Ome.tv Echo- &amp; Doppelton-Killer + 👥 Multi-Cam Discord Split-Cam (1, 2 &amp; 3 Partner-Cams!)</span></div>
             <ul class="changelog-list">
               <li><strong>🔇 Echtzeit Far-End Anti-Echo (Ome.tv-Partner hören sich nie mehr doppelt!):</strong> Neuer WebRTC-Beobachter im Ome.tv-Mixer erkennt sofort, wenn dein Gegenüber spricht, und duckt den Discord-Loopback dank 12 ms Lookahead-Delay um <code>-32 dB</code> (in 8 ms, ohne Klicken!) — inkl. automatischem VoiceMeeter VAIO-Bypass (<code>setSinkId</code>) direkt auf dein Headset!</li>
               <li><strong>🎙️ Doppelton-Schutz &amp; VoiceMeeter-Routing-Fix:</strong> Behebt den <code>voiceChangerVoicemeeterMode</code>-Routing-Bug in Ome.tv sowie den doppelten Roh-Mikrofon-Ton beim Starten von Stimmen im Ome.tv Voice-Deck, plus Echtzeit-Mikrofon-Priorität (<code>-18 dB</code>) gegen Monitor- &amp; Raum-Echo und Fix für 0%-Mute-Regler!</li>
@@ -5274,7 +5330,7 @@
             <div class="info-hero-details">
               <div class="info-title-row">
                 <h3>StreamPulse Studio</h3>
-                <span class="v-badge large-badge" id="infoAppVersionDisplay">v6.4.7</span>
+                <span class="v-badge large-badge" id="infoAppVersionDisplay">v6.4.9</span>
               </div>
               <p class="hint">Die Next-Gen Desktop-Suite für Twitch-Zuschauer &amp; Streamer: Neural Chat-TTS, Pro Soundboard, Echtzeit Voice Changer &amp; OBS Live-Regie.</p>
               <div class="info-tags-row">
@@ -5391,7 +5447,7 @@
               <div class="uptodate-shield-icon">🛡️</div>
               <div style="flex:1;">
                 <strong>StreamPulse Studio ist auf dem aktuellsten Stand!</strong>
-                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">6.4.7</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
+                <p class="hint">Installierte Version: <strong style="color:#00f5d4;">v<span id="infoCurrentVerEcho">6.4.9</span></strong> • Alle Module &amp; Sound-Bibliotheken sind aktiv.</p>
               </div>
               <div class="row-gap">
                 <button type="button" id="infoCheckAgainBtn" class="btn secondary">🔄 Erneut prüfen</button>
@@ -6032,9 +6088,9 @@
             <div class="update-modal-kicker">STREAMPULSE STUDIO • AUTO-UPDATER &amp; INSTALLER</div>
             <h3 id="updateModalTitle">StreamPulse Update &amp; Setup Assistent</h3>
             <div class="update-version-compare">
-              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v6.4.7</span>
+              <span class="ver-pill current" id="updateModalCurrentVer">Installiert: v6.4.9</span>
               <span class="ver-arrow">➔</span>
-              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v6.4.7</span>
+              <span class="update-version-tag" id="updateModalVersionBadge">Ziel: v6.4.9</span>
               <span class="update-modal-status-chip" id="updateModalStatusChip">✅ Aktuell</span>
             </div>
           </div>
@@ -6408,6 +6464,7 @@
   <script src="face-ar-core.js"></script>
   <script src="face-filter-engine.js"></script>
   <script src="apps-hub.js"></script>
+  <script src="music-player-bar.js"></script>
   <script src="modern-studio.js"></script>
   <script src="ai-voices.js"></script>
   <script src="voice-routing-ui.js"></script>
