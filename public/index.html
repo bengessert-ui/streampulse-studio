@@ -238,6 +238,7 @@
 
       <!-- GRUPPE 4: EINSTELLUNGEN -->
       <div class="sidebar-section-divider">EINSTELLUNGEN</div>
+      <button class="nav-btn" data-tab="tab-pulse-suite" id="navBtnPulseSuite"><span class="nav-icon">⚡</span><span class="nav-label">Pulse Suite</span><span class="nav-badge" id="dpEcoNavBadge" style="margin-left:auto;font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(139,92,246,0.28);color:#e9d5ff;">SUITE</span></button>
       <button class="nav-btn" data-tab="tab-appsettings">
         <span class="nav-icon">⚙️</span>
         <span>App &amp; System</span>
@@ -4469,6 +4470,9 @@
         </div>
       </section>
 
+      <!-- TAB: PULSE SUITE HUB -->
+      <section id="tab-pulse-suite" class="tab-pane"><div id="pulseSuiteHubMount"></div></section>
+
       <!-- TAB: CHANGELOG & VERSIONSHISTORIE -->
       <section id="tab-changelog" class="tab-pane">
         <div class="pane-header">
@@ -4480,7 +4484,17 @@
 
         <div class="changelog-container">
           <div class="changelog-release-card highlight-release">
-            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.5.0 (Aktuell)</div><span class="changelog-date">⚡ Pulse Suite · DeskPulse Studio Integration (Automatische Erkennung &amp; bidirektionale Brücke)</span></div>
+            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.6.0 (Aktuell)</div><span class="changelog-date">⚡ Pulse Suite Hub Tab, Live Accent-Sync, Stream-Automationen &amp; Twitch Chat-Promo</span></div>
+            <ul class="changelog-list">
+              <li><strong>⚡ Eigener Pulse Suite Hub-Tab:</strong> Neues zentrales Cockpit unter <em>Einstellungen → Pulse Suite</em> mit animiertem Dual-App-Hero (<code>StreamPulse Studio v6.6.0 ⇄ DeskPulse Studio</code>), kompakter Verknüpfung in den Einstellungen &amp; unter Info sowie Live-Status-Badge in der Sidebar (<code>LIVE</code> / <code>BEREIT</code> / <code>PRO</code>).</li>
+              <li><strong>📊 Live-PC-Telemetrie &amp; Media Quick-Deck:</strong> Echtzeit-Werte für CPU, RAM, GPU-Last, GPU-Temperatur, Lautstärke und aktuellen Media-Track sowie 1-Klick-Steuerung für DeskPulse, Gaming-Modus, Clean Desktop, Media-Playback (<code>⏮️ ⏯️ ⏭️</code>) und Inline-April-KI.</li>
+              <li><strong>🎨 Live Accent-Color Sync:</strong> Übernimmt auf Wunsch dynamisch deine aktive DeskPulse-Akzentfarbe für StreamPulse (<code>--accent</code> &amp; <code>--primary</code>) — beim Abschalten werden die Originalwerte sofort sauber wiederhergestellt.</li>
+              <li><strong>⚡ Live Stream-Automationen &amp; 📣 Twitch Chat-Promo:</strong> Konfigurierbare OBS-/Hype-Trigger (<code>obsAutoGaming</code>, <code>obsRestoreGaming</code>, <code>hypeReaction</code>) sowie ein editierbarer <code>!pulsesuite</code> Shoutout-Generator mit 1-Klick-Chat-Post &amp; Bot-Command-Kopie.</li>
+              <li><strong>✨ DeskPulse Discovery Showcase &amp; Sidebar-Banner:</strong> Ohne installiertes DeskPulse Studio erscheinen ein ausblendbares Sidebar-Upgrade-Banner, 6 Showcase-Karten, die Pulse-Suite-Vergleichstabelle und ein direkter GitHub-Download-Link.</li>
+            </ul>
+          </div>
+          <div class="changelog-release-card">
+            <div class="changelog-release-header"><div class="changelog-tag-badge">v6.5.0</div><span class="changelog-date">⚡ Pulse Suite · DeskPulse Studio Integration (Automatische Erkennung &amp; bidirektionale Brücke)</span></div>
             <ul class="changelog-list">
               <li><strong>⚡ Pulse Suite · DeskPulse Studio Integration:</strong> Automatische Erkennung von DeskPulse Studio über eine neue bidirektionale lokale Brücke (<code>/api/pulse-suite/*</code> &amp; <code>/api/deskpulse/*</code>) — inklusive Live-Status für Gaming-Modus, Desktop-Zustand, Theme &amp; April KI.</li>
               <li><strong>🧩 Bedingte Sidebar-Schnellleiste &amp; Ökosystem-Karte:</strong> Nur bei installiertem DeskPulse Studio erscheinen die schlanke Sidebar-Pill (<code>⚡ DeskPulse</code> + 1-Klick Gaming-Toggle) und die vollständige Steuerkarte in den Einstellungen &amp; unter Info (Starten, Gaming-Modus, Clean Desktop, April fragen). Ohne DeskPulse bleibt alles aufgeräumt mit einem dezenten Suite-Hinweis.</li>

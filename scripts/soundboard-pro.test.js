@@ -197,7 +197,7 @@ test('VoiceChanger library includes the 10 new Pro Studio & Creator presets (v4.
 
 test('v6.5.0 settings defaults and Windows tray/click-through safety in src/main.js', () => {
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '6.5.0');
+  assert.equal(pkg.version, '6.6.0');
   assert.equal(pkg.build?.nsis?.allowElevation, false);
   assert.equal(pkg.build?.nsis?.packElevateHelper, false);
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'asInvoker');

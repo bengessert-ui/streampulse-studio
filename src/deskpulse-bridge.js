@@ -43,13 +43,135 @@ const EXE_CACHE_TTL_MS = 15_000;
 const AUTH_CACHE_TTL_MS = 60_000;
 const PROBE_TIMEOUT_MS = 450;
 const ACTION_TIMEOUT_MS = 4_000;
+const EVENT_TIMEOUT_MS = 800;
 const AI_TIMEOUT_MS = 15_000;
+
+const HYPE_THRESHOLD = 75;
+const HYPE_COOLDOWN_MS = 180_000;
+const ACTIVITY_COOLDOWN_MS = 30_000;
+const ACTIVITY_TYPE_RE = /raid|sub|resub|gift|cheer|bits/;
+
+const DEFAULT_AUTOMATIONS = Object.freeze({
+  obsAutoGaming: false,
+  obsRestoreGaming: false,
+  hypeReaction: true,
+  chatPromoText: '⚡ Mein Setup läuft mit der kostenlosen Pulse Suite — StreamPulse Studio + DeskPulse Studio: https://github.com/bengessert-ui'
+});
 
 const VALID_MEDIA_ACTIONS = new Set(['play-pause', 'play', 'pause', 'prev', 'next', 'mute', 'stop']);
 const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 let exeCache = { path: null, checkedAt: 0 };
 let authCache = null; // { token, version, pcName, port, cachedAt }
+let automationsAttached = false;
+let lastObsStreaming = null;
+let lastHypeEventAt = 0;
+let lastActivityEventAt = 0;
+
+/**
+ * Resolves the dedicated Pulse Suite automation config file path.
+ * Strictly isolated from `settings.json`.
+ */
+function getPulseSuiteConfigPath() {
+  if (process.env.APPDATA && process.env.APPDATA.trim()) {
+    return path.join(process.env.APPDATA, 'StreamPulse Studio', 'pulse-suite-config.json');
+  }
+  return path.join(__dirname, '..', 'pulse-suite-config.json');
+}
+
+function normalizeAutomations(raw, base = DEFAULT_AUTOMATIONS) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const fallback = base && typeof base === 'object' ? base : DEFAULT_AUTOMATIONS;
+  const rawPromo = typeof src.chatPromoText === 'string' ? src.chatPromoText.trim() : undefined;
+  const basePromo = typeof fallback.chatPromoText === 'string' && fallback.chatPromoText.trim()
+    ? fallback.chatPromoText.trim()
+    : DEFAULT_AUTOMATIONS.chatPromoText;
+
+  return {
+    obsAutoGaming: typeof src.obsAutoGaming === 'boolean' ? src.obsAutoGaming : Boolean(fallback.obsAutoGaming),
+    obsRestoreGaming: typeof src.obsRestoreGaming === 'boolean' ? src.obsRestoreGaming : Boolean(fallback.obsRestoreGaming),
+    hypeReaction: typeof src.hypeReaction === 'boolean' ? src.hypeReaction : Boolean(fallback.hypeReaction),
+    chatPromoText: (rawPromo !== undefined && rawPromo.length > 0 ? rawPromo : basePromo).slice(0, 500)
+  };
+}
+
+/**
+ * Loads Pulse Suite automation settings safely from `pulse-suite-config.json`.
+ */
+function loadAutomations() {
+  const cfgPath = getPulseSuiteConfigPath();
+  try {
+    if (!fs.existsSync(cfgPath)) {
+      return { ...DEFAULT_AUTOMATIONS };
+    }
+    const raw = fs.readFileSync(cfgPath, 'utf8');
+    if (!raw || !raw.trim()) {
+      return { ...DEFAULT_AUTOMATIONS };
+    }
+    const parsed = JSON.parse(raw);
+    return normalizeAutomations(parsed, DEFAULT_AUTOMATIONS);
+  } catch (_) {
+    return { ...DEFAULT_AUTOMATIONS };
+  }
+}
+
+/**
+ * Merges and persists Pulse Suite automation settings atomically to `pulse-suite-config.json`.
+ */
+function saveAutomations(patch = {}) {
+  const current = loadAutomations();
+  const next = normalizeAutomations(patch, current);
+  const cfgPath = getPulseSuiteConfigPath();
+  const dir = path.dirname(cfgPath);
+  const serialized = JSON.stringify(next, null, 2);
+
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${cfgPath}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, serialized, 'utf8');
+      fs.renameSync(tmpPath, cfgPath);
+    } catch (_) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch (__) {
+        // Ignore cleanup failure.
+      }
+      fs.writeFileSync(cfgPath, serialized, 'utf8');
+    }
+  } catch (_) {
+    // Keep silent on filesystem errors so callers never crash.
+  }
+
+  return next;
+}
+
+function toFiniteNumberOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function extractRichTelemetry(telemetryPayload) {
+  const root = telemetryPayload && typeof telemetryPayload === 'object' ? telemetryPayload : {};
+  const telemetry = root.telemetry && typeof root.telemetry === 'object' ? root.telemetry : {};
+  const media = root.media && typeof root.media === 'object' ? root.media : {};
+  const audio = root.audio && typeof root.audio === 'object' ? root.audio : {};
+
+  const rawCpu = toFiniteNumberOrNull(telemetry.cpuPercent ?? telemetry.cpu);
+  const rawRam = toFiniteNumberOrNull(telemetry.memPercent ?? telemetry.ramPercent);
+  const rawGpuLoad = toFiniteNumberOrNull(telemetry.gpuPercent ?? telemetry.gpu);
+  const rawGpuTemp = toFiniteNumberOrNull(telemetry.gpuTemp);
+  const rawVolume = toFiniteNumberOrNull(audio.volume);
+
+  return {
+    cpu: rawCpu !== null ? Math.round(rawCpu) : null,
+    ram: rawRam !== null ? Math.round(rawRam) : null,
+    gpuLoad: rawGpuLoad !== null ? Math.round(rawGpuLoad) : null,
+    gpuTemp: rawGpuTemp !== null && rawGpuTemp > 0 ? Math.round(rawGpuTemp) : null,
+    volume: rawVolume !== null ? Math.round(Math.max(0, Math.min(100, rawVolume))) : null,
+    mediaTitle: typeof media.title === 'string' ? media.title : '',
+    mediaArtist: typeof media.artist === 'string' ? media.artist : ''
+  };
+}
 
 /**
  * Checks standard Windows installation paths for `deskpulse-studio.exe`.
@@ -264,8 +386,10 @@ async function getDeskPulseStatus() {
       httpJsonRequest({ method: 'GET', reqPath: '/api/design', port, token, timeoutMs: PROBE_TIMEOUT_MS })
     ]);
 
-    const states = telemetryRes.ok && telemetryRes.data && telemetryRes.data.states ? telemetryRes.data.states : {};
+    const telemetryData = telemetryRes.ok && telemetryRes.data ? telemetryRes.data : {};
+    const states = telemetryData.states && typeof telemetryData.states === 'object' ? telemetryData.states : {};
     const design = designRes.ok && designRes.data ? designRes.data : {};
+    const rich = extractRichTelemetry(telemetryData);
 
     return {
       installed: true,
@@ -277,7 +401,9 @@ async function getDeskPulseStatus() {
       fencesVisible: typeof states.fencesVisible === 'boolean' ? states.fencesVisible : null,
       themeId: typeof design.themeId === 'string' ? design.themeId : null,
       accentColor: typeof design.accentColor === 'string' ? design.accentColor : null,
-      url: DESKPULSE_RELEASE_URL
+      url: DESKPULSE_RELEASE_URL,
+      ...rich,
+      automations: loadAutomations()
     };
   }
 
@@ -287,7 +413,8 @@ async function getDeskPulseStatus() {
       running: true,
       autoPairDisabled: true,
       exePath,
-      url: DESKPULSE_RELEASE_URL
+      url: DESKPULSE_RELEASE_URL,
+      automations: loadAutomations()
     };
   }
 
@@ -296,14 +423,16 @@ async function getDeskPulseStatus() {
       installed: true,
       running: false,
       exePath,
-      url: DESKPULSE_RELEASE_URL
+      url: DESKPULSE_RELEASE_URL,
+      automations: loadAutomations()
     };
   }
 
   return {
     installed: false,
     running: false,
-    url: DESKPULSE_RELEASE_URL
+    url: DESKPULSE_RELEASE_URL,
+    automations: loadAutomations()
   };
 }
 
@@ -497,6 +626,195 @@ function safeCall(fn, fallback = null) {
 }
 
 /**
+ * Silently forwards a Pulse Suite automation event to DeskPulse Studio (`POST /api/pulse-suite/event`).
+ * Uses cached `X-DP-Token` with auto-refresh via `/api/lan-autopair` and an 800ms timeout.
+ */
+async function sendDeskPulseEvent({ eventType, title, message }) {
+  try {
+    await deskPulseAuthedRequest({
+      method: 'POST',
+      reqPath: '/api/pulse-suite/event',
+      body: {
+        eventType: String(eventType || 'info'),
+        title: String(title || 'Pulse Suite'),
+        message: String(message || '')
+      },
+      timeoutMs: EVENT_TIMEOUT_MS
+    });
+  } catch (_) {
+    // Silent by design when DeskPulse is offline or endpoint is unavailable.
+  }
+}
+
+async function getDeskPulseGamingModeState() {
+  try {
+    const res = await deskPulseAuthedRequest({
+      method: 'GET',
+      reqPath: '/api/telemetry',
+      timeoutMs: EVENT_TIMEOUT_MS
+    });
+    if (res.ok && res.data && res.data.states && typeof res.data.states.gamingMode === 'boolean') {
+      return res.data.states.gamingMode;
+    }
+  } catch (_) {
+    // Ignore transient errors.
+  }
+  return null;
+}
+
+function formatTwitchActivityEvent(kind, evt) {
+  const user = String((evt && (evt.displayName || evt.username)) || '').trim();
+  const who = user || 'Jemand';
+
+  if (kind.includes('raid')) {
+    const viewers = Number(evt && evt.viewers);
+    const countPart = Number.isFinite(viewers) && viewers > 0 ? ` mit ${Math.round(viewers)} Zuschauern` : '';
+    return {
+      title: '🚀 Raid!',
+      message: `${who} raidet den Stream${countPart}!`
+    };
+  }
+
+  if (kind.includes('massgift')) {
+    const count = Number(evt && (evt.count || evt.amount));
+    const countPart = Number.isFinite(count) && count > 0 ? `${Math.round(count)} Gift-Subs` : 'Gift-Subs';
+    return {
+      title: '🎁 Sub-Bomb!',
+      message: `${who} verschenkt ${countPart}!`
+    };
+  }
+
+  if (kind.includes('gift')) {
+    const recipient = String((evt && evt.recipient) || '').trim();
+    const toPart = recipient ? ` an ${recipient}` : '';
+    return {
+      title: '🎁 Gift-Sub!',
+      message: `${who} hat einen Sub${toPart} verschenkt!`
+    };
+  }
+
+  if (kind.includes('resub')) {
+    const months = Number(evt && (evt.months || evt.amount));
+    const monthsPart = Number.isFinite(months) && months > 0 ? ` (${Math.round(months)} Monate)` : '';
+    return {
+      title: '⭐ Resub!',
+      message: `${who} ist weiterhin Sub${monthsPart}!`
+    };
+  }
+
+  if (kind.includes('cheer') || kind.includes('bits')) {
+    const bits = Number(evt && (evt.bits || evt.amount));
+    const bitsPart = Number.isFinite(bits) && bits > 0 ? `${Math.round(bits)} Bits` : 'Bits';
+    return {
+      title: '💎 Bits!',
+      message: `${who} hat ${bitsPart} gecheert!`
+    };
+  }
+
+  const tier = String((evt && evt.tier) || '').trim();
+  const tierPart = tier ? ` (${tier})` : '';
+  return {
+    title: '⭐ Neuer Sub!',
+    message: `${who} hat abonniert${tierPart}!`
+  };
+}
+
+/**
+ * Attaches read-only event-driven Pulse Suite automation listeners (guarded against duplicates).
+ */
+function attachPulseSuiteAutomations(deps = {}) {
+  if (automationsAttached) {
+    return;
+  }
+  automationsAttached = true;
+
+  const { obsManager, statsManager, twitchManager } = deps;
+
+  if (obsManager && typeof obsManager.on === 'function') {
+    const initialObs = safeCall(() => obsManager.getStatus && obsManager.getStatus(), null);
+    if (initialObs && typeof initialObs.isStreaming === 'boolean') {
+      lastObsStreaming = initialObs.isStreaming;
+    }
+
+    obsManager.on('status', (st) => {
+      if (!st || typeof st.isStreaming !== 'boolean') return;
+      const prev = lastObsStreaming;
+      const next = st.isStreaming;
+      lastObsStreaming = next;
+      if (prev === null || prev === next) return;
+
+      const cfg = loadAutomations();
+      if (prev === false && next === true && cfg.obsAutoGaming) {
+        (async () => {
+          const gamingOn = await getDeskPulseGamingModeState();
+          if (gamingOn === false) {
+            await deskPulseAuthedRequest({
+              method: 'POST',
+              reqPath: '/api/deskpulse-toggle',
+              body: { key: 'gamingMode' },
+              timeoutMs: EVENT_TIMEOUT_MS
+            });
+          }
+          await sendDeskPulseEvent({
+            eventType: 'obs_live',
+            title: 'StreamPulse Live!',
+            message: 'OBS Stream gestartet — Gaming-Modus aktiviert.'
+          });
+        })().catch(() => {});
+      } else if (prev === true && next === false && cfg.obsRestoreGaming) {
+        (async () => {
+          const gamingOn = await getDeskPulseGamingModeState();
+          if (gamingOn === true) {
+            await deskPulseAuthedRequest({
+              method: 'POST',
+              reqPath: '/api/deskpulse-toggle',
+              body: { key: 'gamingMode' },
+              timeoutMs: EVENT_TIMEOUT_MS
+            });
+          }
+          await sendDeskPulseEvent({
+            eventType: 'obs_end',
+            title: 'Stream beendet',
+            message: 'OBS Stream gestoppt — Gaming-Modus wieder aus.'
+          });
+        })().catch(() => {});
+      }
+    });
+  }
+
+  if (statsManager && typeof statsManager.on === 'function') {
+    statsManager.on('hypeUpdated', (h) => {
+      const hypeScore = Number((h && (h.hypeScore ?? h.score)) || 0);
+      if (!Number.isFinite(hypeScore) || hypeScore < HYPE_THRESHOLD) return;
+      const cfg = loadAutomations();
+      if (!cfg.hypeReaction) return;
+      const now = Date.now();
+      if (now - lastHypeEventAt < HYPE_COOLDOWN_MS) return;
+      lastHypeEventAt = now;
+      sendDeskPulseEvent({
+        eventType: 'hype',
+        title: '🔥 Hype-Alarm!',
+        message: `StreamPulse Hype bei ${Math.round(hypeScore)}%!`
+      }).catch(() => {});
+    });
+  }
+
+  if (twitchManager && typeof twitchManager.on === 'function') {
+    twitchManager.on('activity', (evt) => {
+      const cfg = loadAutomations();
+      if (!cfg.hypeReaction) return;
+      const kind = String((evt && (evt.type || evt.kind)) || '').toLowerCase();
+      if (!ACTIVITY_TYPE_RE.test(kind)) return;
+      const now = Date.now();
+      if (now - lastActivityEventAt < ACTIVITY_COOLDOWN_MS) return;
+      lastActivityEventAt = now;
+      const { title, message } = formatTwitchActivityEvent(kind, evt);
+      sendDeskPulseEvent({ eventType: kind, title, message }).catch(() => {});
+    });
+  }
+}
+
+/**
  * Mounts additive Pulse Suite & DeskPulse Studio bridge routes on the Express app.
  * Leaves all existing StreamPulse Studio routes untouched.
  *
@@ -504,6 +822,8 @@ function safeCall(fn, fallback = null) {
  * @param {object} deps
  */
 function mountPulseSuiteRoutes(app, deps = {}) {
+  attachPulseSuiteAutomations(deps);
+
   const getControllers = () => {
     if (typeof deps.getWindowControllers === 'function') {
       return deps.getWindowControllers() || {};
@@ -573,6 +893,43 @@ function mountPulseSuiteRoutes(app, deps = {}) {
     res.json({ ok: true, text });
   });
 
+  app.post('/api/pulse-suite/chat-promo', requireLoopback, async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const customText = typeof body.text === 'string' ? body.text.trim() : '';
+    const text = (customText || loadAutomations().chatPromoText || '').trim().slice(0, 500);
+    if (!text) {
+      return res.json({ ok: false, error: 'Kein Promo-Text konfiguriert.' });
+    }
+
+    const tm = deps.twitchManager;
+    const status = safeCall(() => tm && tm.getStatus && tm.getStatus(), null);
+    if (!tm || typeof tm.sendChatMessage !== 'function' || !status || !status.connected || !status.isAuthenticated) {
+      return res.json({ ok: false, error: 'Twitch ist aktuell nicht verbunden oder nicht angemeldet.' });
+    }
+
+    const targetChannel = String(status.channel || '').trim();
+    if (!targetChannel) {
+      return res.json({ ok: false, error: 'Twitch ist aktuell nicht verbunden oder nicht angemeldet.' });
+    }
+
+    try {
+      await tm.sendChatMessage(text, targetChannel);
+      return res.json({ ok: true, channel: targetChannel, text });
+    } catch (err) {
+      return res.json({ ok: false, error: (err && err.message) || 'Twitch-Nachricht konnte nicht gesendet werden.' });
+    }
+  });
+
+  app.get('/api/deskpulse/automations', requireLoopback, (req, res) => {
+    res.json({ ok: true, automations: loadAutomations() });
+  });
+
+  app.post('/api/deskpulse/automations', requireLoopback, (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const automations = saveAutomations(body);
+    res.json({ ok: true, automations });
+  });
+
   app.get('/api/deskpulse/status', requireLoopback, async (req, res) => {
     const status = await getDeskPulseStatus();
     res.json(status);
@@ -594,5 +951,8 @@ module.exports = {
   detectDeskPulseExe,
   getDeskPulseStatus,
   triggerDeskPulseAction,
+  loadAutomations,
+  saveAutomations,
+  attachPulseSuiteAutomations,
   mountPulseSuiteRoutes
 };

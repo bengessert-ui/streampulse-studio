@@ -122,14 +122,36 @@
 
 **StreamPulse Studio** lässt sich nahtlos mit **[DeskPulse Studio](https://github.com/bengessert-ui/DeskPulse-Studio)** (native Rust Windows-11 Desktop-Suite mit April KI-Assistent, Live-Wallpapern, Smart-Kacheln & Handy-Fernbedienung) zur vernetzten **Pulse Suite** verbinden.
 
-Die Integration ist **vollständig bedingt und additiv**:
-- **Ohne DeskPulse Studio:** Alle bestehenden StreamPulse-Features bleiben unverändert; in den Einstellungen & unter *Info & Updates* erscheint lediglich ein dezenter Hinweis auf die kostenlose Ergänzung.
-- **Mit installiertem DeskPulse Studio:** Automatische Erkennung und Live-Kopplung mit bedingter Sidebar-Schnellleiste (`⚡ DeskPulse` + 1-Klick Gaming-Toggle) sowie Ökosystem-Steuerkarte (Starten/Fokussieren, Gaming-Modus, Clean Desktop, Live-Status-Chips & Inline-Fragen an **April KI**).
+Die Integration ist **vollständig bedingt und additiv** — alle bestehenden StreamPulse-Funktionen und deine `settings.json` bleiben komplett unberührt (Pulse-Suite-Automationen werden separat in `pulse-suite-config.json` gespeichert).
+
+### Synergie-Matrix: StreamPulse allein vs. Pulse Suite Kombo
+
+| Funktion | StreamPulse allein | Pulse Suite Kombo (StreamPulse + DeskPulse) |
+| :--- | :---: | :---: |
+| Neural Chat-TTS, Soundboard, Voice Changer & 3D Face-AR | ✅ | ✅ |
+| Live-PC-Telemetrie (CPU, RAM, GPU-Last/-Temp, Volume, Track) | — | ✅ Echtzeit-Bar im Pulse Suite Hub |
+| Live Accent-Color Sync (`--accent` & `--primary`) | — | ✅ Automatischer Theme-Abgleich |
+| Media & PC Quick-Deck (Gaming-Modus, Clean Desktop, Playback) | — | ✅ 1-Klick-Steuerung in StreamPulse |
+| OBS Go-Live / Stream-Ende → Gaming-Modus Automation | — | ✅ Automatisch via `pulse-suite-config.json` |
+| Raid / Sub / Hype ≥ 75% → April-Popup & Handy-Vibration | — | ✅ Live-Reaktion auf Desktop & Android |
+| April KI Inline-Chat & Voice Barge-In | — | ✅ Direkt aus dem Hub oder per „Hey April“ |
+| Twitch Chat-Promo Generator (`!pulsesuite` + Bot-Command) | ✅ | ✅ 1-Klick Share in den eigenen Chat |
+| 3-Monitor 0-Lag Live Wallpaper, 16 Shader & 18 Glass Themes | — | ✅ In DeskPulse Studio inklusive |
+
+### Automationen (`GET /api/deskpulse/automations` & `POST /api/deskpulse/automations`)
+- **`obsAutoGaming`:** Aktiviert beim OBS-Go-Live automatisch den DeskPulse Gaming-Modus.
+- **`obsRestoreGaming`:** Deaktiviert beim OBS-Stream-Ende den Gaming-Modus wieder.
+- **`hypeReaction`:** Löst bei Raid, Sub oder Hype ≥ 75 % ein April-Popup auf dem Desktop und eine Vibration in der Android Companion App aus.
+
+### Verhalten ohne / mit DeskPulse Studio
+- **Ohne DeskPulse Studio:** Alle PC-Steuerungen bleiben versteckt. Im neuen Tab **⚡ Pulse Suite** erscheint ein interaktiver Showcase (6 Feature-Karten, Vergleichstabelle & GitHub-Download-Link), ergänzt durch ein ausblendbares Sidebar-Upgrade-Banner (`dp_eco_promo_dismissed`).
+- **Mit installiertem DeskPulse Studio:** Automatische Erkennung und Live-Kopplung mit Sidebar-Statuspill (`⚡ DeskPulse` + grüner Statuspunkt + `🎮`), Live-Badge in der Navigation (`LIVE` / `BEREIT`), vollständigem **Pulse Suite Hub** und kompakten Schnellkarten in den Einstellungen & unter *Info & Updates*.
 
 **Technische Architektur:**
-- `src/deskpulse-bridge.js` — Lokale Erkennungs- & Kommunikationsbrücke (`GET /api/deskpulse/status`, `POST /api/deskpulse/launch`, `POST /api/deskpulse/action`)
-- `/api/pulse-suite/*` — Bidirektionale Pulse-Suite-Endpunkte für DeskPulse Taskbar, Kontrollfeld, April KI & Handy-App
-- `public/deskpulse-ecosystem.js` — Isoliertes, selbstinitialisierendes UI-Modul (`.dp-eco-*`, 8 s Status-Polling mit stiller Fehlerbehandlung)
+- `src/deskpulse-bridge.js` — Lokale Erkennungs- & Kommunikationsbrücke (`GET /api/deskpulse/status`, `POST /api/deskpulse/launch`, `POST /api/deskpulse/action`, `GET/POST /api/deskpulse/automations`)
+- `pulse-suite-config.json` — Separate Konfigurationsdatei für Pulse-Suite-Automationen (`settings.json` bleibt unverändert)
+- `/api/pulse-suite/*` — Bidirektionale Pulse-Suite-Endpunkte inkl. `POST /api/pulse-suite/chat-promo` für Twitch-Shoutouts
+- `public/deskpulse-ecosystem.js` — Isoliertes, selbstinitialisierendes UI-Modul (`.dp-eco-*`, dédié `tab-pulse-suite` Hub, Live Accent-Sync via `dp_eco_accent_sync_v1`, 8 s Status-Polling mit stiller Fehlerbehandlung)
 
 ---
 
