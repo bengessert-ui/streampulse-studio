@@ -3999,6 +3999,8 @@
             </div>
           </div>
         </div>
+
+        <div id="pulseSuiteEcosystemSettings"></div>
       </section>
 
       <!-- TAB 6: APP-DESIGN & THEMES STUDIO -->
@@ -4478,7 +4480,15 @@
 
         <div class="changelog-container">
           <div class="changelog-release-card highlight-release">
-            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.4.9 (Aktuell)</div><span class="changelog-date">🔊 Separate Studio-Lautstärke (0–200% Boost-Amp mit Limiter!) &amp; kein Springen auf 100% mehr!</span></div>
+            <div class="changelog-release-header"><div class="changelog-tag-badge current">v6.5.0 (Aktuell)</div><span class="changelog-date">⚡ Pulse Suite · DeskPulse Studio Integration (Automatische Erkennung &amp; bidirektionale Brücke)</span></div>
+            <ul class="changelog-list">
+              <li><strong>⚡ Pulse Suite · DeskPulse Studio Integration:</strong> Automatische Erkennung von DeskPulse Studio über eine neue bidirektionale lokale Brücke (<code>/api/pulse-suite/*</code> &amp; <code>/api/deskpulse/*</code>) — inklusive Live-Status für Gaming-Modus, Desktop-Zustand, Theme &amp; April KI.</li>
+              <li><strong>🧩 Bedingte Sidebar-Schnellleiste &amp; Ökosystem-Karte:</strong> Nur bei installiertem DeskPulse Studio erscheinen die schlanke Sidebar-Pill (<code>⚡ DeskPulse</code> + 1-Klick Gaming-Toggle) und die vollständige Steuerkarte in den Einstellungen &amp; unter Info (Starten, Gaming-Modus, Clean Desktop, April fragen). Ohne DeskPulse bleibt alles aufgeräumt mit einem dezenten Suite-Hinweis.</li>
+              <li><strong>🛡️ Vollständig additiv &amp; abwärtskompatibel:</strong> Alle bestehenden StreamPulse-Features, Overlays, Audio-Routings und Tabs bleiben unverändert erhalten.</li>
+            </ul>
+          </div>
+          <div class="changelog-release-card">
+            <div class="changelog-release-header"><div class="changelog-tag-badge">v6.4.9</div><span class="changelog-date">🔊 Separate Studio-Lautstärke (0–200% Boost-Amp mit Limiter!) &amp; kein Springen auf 100% mehr!</span></div>
             <ul class="changelog-list">
               <li><strong>🔇 Kein zufälliges Zurückspringen auf 100 % mehr:</strong> Die obere Musik- &amp; MP3-Leiste übernimmt nie mehr die interne Lautstärke von YouTube Music, YouTube oder Spotify — dein eingestellter Pegel bleibt dauerhaft über alle Songs, Werbepausen und Tab-Wechsel erhalten!</li>
               <li><strong>⚡ 100 % separate Steuerung + 200 % Boost-Modus mit Limiter:</strong> Eigener WebAudio-Verstärker (<code>0 % – 200 %</code>) mit sanftem Brickwall-Limiter (<code>-1,0 dB</code>) für <strong>YouTube Music, YouTube, Spotify &amp; lokale MP3s</strong> — lässt die App-Lautstärke komplett unberührt und leuchtet ab <code>101 %</code> als Boost-Modus auf (Doppelklick auf die %-Zahl setzt auf <code>100 %</code> zurück).</li>
@@ -5344,6 +5354,8 @@
             </div>
           </div>
         </div>
+
+        <div id="pulseSuiteEcosystemInfo"></div>
 
         <!-- SYSTEM- & AUDIO-GESUNDHEITSCHECK (v5.0.0) -->
         <div class="card" id="studioHealthCard">
@@ -6469,5 +6481,6 @@
   <script src="ai-voices.js"></script>
   <script src="voice-routing-ui.js"></script>
   <script src="mode-switch.js"></script>
+  <script src="deskpulse-ecosystem.js"></script>
 </body>
 </html>

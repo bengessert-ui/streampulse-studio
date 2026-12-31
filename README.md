@@ -118,6 +118,21 @@
 
 ---
 
+## ⚡ Pulse Suite — DeskPulse Studio Integration
+
+**StreamPulse Studio** lässt sich nahtlos mit **[DeskPulse Studio](https://github.com/bengessert-ui/DeskPulse-Studio)** (native Rust Windows-11 Desktop-Suite mit April KI-Assistent, Live-Wallpapern, Smart-Kacheln & Handy-Fernbedienung) zur vernetzten **Pulse Suite** verbinden.
+
+Die Integration ist **vollständig bedingt und additiv**:
+- **Ohne DeskPulse Studio:** Alle bestehenden StreamPulse-Features bleiben unverändert; in den Einstellungen & unter *Info & Updates* erscheint lediglich ein dezenter Hinweis auf die kostenlose Ergänzung.
+- **Mit installiertem DeskPulse Studio:** Automatische Erkennung und Live-Kopplung mit bedingter Sidebar-Schnellleiste (`⚡ DeskPulse` + 1-Klick Gaming-Toggle) sowie Ökosystem-Steuerkarte (Starten/Fokussieren, Gaming-Modus, Clean Desktop, Live-Status-Chips & Inline-Fragen an **April KI**).
+
+**Technische Architektur:**
+- `src/deskpulse-bridge.js` — Lokale Erkennungs- & Kommunikationsbrücke (`GET /api/deskpulse/status`, `POST /api/deskpulse/launch`, `POST /api/deskpulse/action`)
+- `/api/pulse-suite/*` — Bidirektionale Pulse-Suite-Endpunkte für DeskPulse Taskbar, Kontrollfeld, April KI & Handy-App
+- `public/deskpulse-ecosystem.js` — Isoliertes, selbstinitialisierendes UI-Modul (`.dp-eco-*`, 8 s Status-Polling mit stiller Fehlerbehandlung)
+
+---
+
 ## ⬇️ Installation & Schnellstart
 
 ### Option 1: Windows Installer / Portable (Immer aktuellste Version)

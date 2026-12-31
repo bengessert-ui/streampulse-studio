@@ -1001,6 +1001,15 @@ registerWindowControllers({
   closeOverlay: closeOverlayWindow,
   toggleOverlay: toggleOverlayWindow,
   isOverlayOpen: isOverlayWindowOpen,
+  focusMainWindow: () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      return true;
+    }
+    return false;
+  },
   isStreamPiPOpen: () => Boolean(streamPiPWindow && !streamPiPWindow.isDestroyed() && streamPiPWindow.isVisible()),
   toggleStreamPiP: toggleStreamPiPWindow,
   updateStreamPiP: updateStreamPiPWindow,

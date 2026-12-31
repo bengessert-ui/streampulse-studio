@@ -21,6 +21,7 @@ const chatSummarizer = require('./chat-summarizer');
 const voiceChangerLibrary = require('./voice-changer-library');
 const youtubeAudio = require('./youtube-audio');
 const { TtsEngine, GERMAN_VOICES } = require('./tts-engine');
+const { mountPulseSuiteRoutes } = require('./deskpulse-bridge');
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3333;
 
@@ -2270,6 +2271,16 @@ app.post('/api/health/fix-all', async (req, res) => {
   } catch (error) {
     res.status(500).json({ ok: false, error: error.message, actions });
   }
+});
+
+mountPulseSuiteRoutes(app, {
+  pkg,
+  twitchManager,
+  obsManager,
+  statsManager,
+  soundboardManager,
+  getWindowControllers: () => windowControllers,
+  broadcast
 });
 
 wss.on('connection', (ws, req) => {
